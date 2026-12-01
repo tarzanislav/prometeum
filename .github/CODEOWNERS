@@ -1,0 +1,13 @@
+# Každú zmenu musí schváliť vlastník projektu (pravidlo ochrany vetvy main: „Require review from Code Owners“).
+# Every change must be approved by the project owner.
+# Citlivé časti (trieda R3) sú uvedené zvlášť, aby boli viditeľné aj po pribudnutí ďalších ľudí.
+*                       @tarzanislav
+/.github/               @tarzanislav
+/pnpm-workspace.yaml    @tarzanislav
+/pnpm-lock.yaml         @tarzanislav
+/package.json           @tarzanislav
+/wrangler.jsonc         @tarzanislav
+/site/_headers          @tarzanislav
+/site/.well-known/      @tarzanislav
+/SECURITY.md            @tarzanislav
+/LICENSE                @tarzanislav

@@ -1,0 +1,24 @@
+# Politika závislostí Prometea – ADR-0003. Zmena tohto súboru je trieda R3 (revízia Strážcom).
+# Dependency policy – see docs/adr/0003. Changing this file is risk class R3.
+
+# Nová verzia balíka sa nainštaluje až 7 dní po zverejnení (čas na odhalenie podvrhu).
+minimumReleaseAge: 10080
+
+# Zlyhať, ak balík stratil dôveryhodnosť oproti predchádzajúcim verziám (napr. trusted publisher).
+trustPolicy: no-downgrade
+
+# Inštalačné skripty závislostí nebežia, kým nie sú výslovne povolené nižšie.
+strictDepBuilds: true
+
+# Nepriame závislosti nesmú pochádzať z gitu ani z priamych URL.
+blockExoticSubdeps: true
+
+# Presné verzie pri pridávaní balíkov (bez ^ a ~) a prísna kontrola verzie Node.js.
+savePrefix: ''
+engineStrict: true
+
+# Inštalačné skripty: povolené iba tu uvedené s hodnotou true. Zatiaľ žiadne –
+# esbuild a workerd fungujú aj bez nich (binárky prichádzajú ako voliteľné balíky).
+allowBuilds:
+  esbuild: false
+  workerd: false
