@@ -1,0 +1,22 @@
+// Dočasná stránka „Prometeum – pripravujeme“ (M0). Iba statické súbory, žiadny kód Workera.
+// Coming-soon page (M0). Static assets only, no Worker code. Changing this file is risk class R3.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "prometeum-pripravujeme",
+  "compatibility_date": "2026-11-23",
+  // Bez telemetrie Wrangleru (súkromie).
+  "send_metrics": false,
+  "assets": {
+    "directory": "./site",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  },
+  // Jediná verejná adresa je prometeum.app; adresa *.workers.dev je vypnutá.
+  "workers_dev": false,
+  // Verejné náhľady na *.workers.dev sú vypnuté: prezrádzali by subdoménu účtu a neschválený obsah.
+  // Workers Builds nasadzuje len z vetvy main (buildy ostatných vetiev vypnuté) – ADR-0003.
+  "preview_urls": false,
+  "routes": [
+    { "pattern": "prometeum.app", "custom_domain": true }
+  ]
+}

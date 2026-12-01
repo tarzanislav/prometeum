@@ -1,0 +1,11 @@
+# Aktualizácie GitHub Actions s oneskorením 7 dní (ADR-0003).
+# Závislosti npm aktualizuje agent A cez pnpm (rešpektuje minimumReleaseAge v pnpm-workspace.yaml).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3

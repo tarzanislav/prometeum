@@ -1,0 +1,26 @@
+# Závislosti a nástroje
+node_modules/
+.wrangler/
+.pnpm-store/
+dist/
+coverage/
+*.log
+
+# Tajomstvá – nikdy do repozitára (nastavujú sa len v Cloudflare)
+.env
+.env.*
+.dev.vars
+.dev.vars.*
+*.pem
+*.key
+
+# Osobné údaje a zálohy – nikdy do repozitára
+kniznica-zaloha/
+kniznica-skuska/
+*.zip
+PRACOVNY/
+
+# Systémové súbory
+.DS_Store
+Thumbs.db
+desktop.ini

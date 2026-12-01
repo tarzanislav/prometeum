@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Prometeum</title>
+  <defs>
+    <linearGradient id="o" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#b8430f"/>
+      <stop offset="1" stop-color="#f2a33a"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#o)" d="M32 4c3 10 15 16 15 31a15 15 0 0 1-30 0c0-8 4-13 8-17 0 6 2 9 5 10-2-9 1-17 2-24z"/>
+  <path fill="#fde7b0" d="M32 34c2 4 7 6 7 13a7 7 0 0 1-14 0c0-4 2-6 4-8 0 3 1 4 2 4-1-3 0-6 1-9z"/>
+</svg>

@@ -1,0 +1,48 @@
+# Automatické kontroly pri každej žiadosti o zmenu (PR), na vetve main a raz týždenne.
+# Akcie sú pripnuté na konkrétny commit (SHA), nie na značku – ochrana dodávateľského reťazca (ADR-0003).
+# Zmena tohto súboru je trieda R3.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    # Týždenne v pondelok ráno: stráži napr. platnosť security.txt.
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  WRANGLER_SEND_METRICS: 'false'
+
+jobs:
+  kontroly:
+    name: Kontroly / Checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1 (verzia pnpm z package.json)
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Inštalácia podľa lockfile / Install from lockfile
+        run: pnpm install --frozen-lockfile
+
+      - name: Kontroly stránky / Site checks
+        run: pnpm run check
+
+      - name: Overenie konfigurácie nasadenia / Validate deploy config (bez nasadenia)
+        run: pnpm exec wrangler deploy --dry-run
