@@ -1,6 +1,6 @@
 # ADR-0005: Koordinátor, agenti a rizikové triedy
 *English: One coordinator talks to the owner and directs AI agents; every change goes through a PR, CI, risk-based review and the owner's approval.*
-- Stav: prijaté · Dátum: 2026-12-01 · Schválil: vlastník
+- Stav: prijaté, technické vynútenie ľudskej brány upresňuje **[ADR-0009](0009-ludska-brana-pri-zlucovani.md)** · Dátum: 2026-12-01 · Schválil: vlastník
 
 ## Kontext
 Vlastník chce komunikovať s jediným partnerom, šetriť kredity a mať istotu, že nič nejde do produkcie bez kontroly.

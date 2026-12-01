@@ -14,7 +14,7 @@ Otvorený vzdelávací a kultúrny portál s vlastným redakčným systémom na 
 6. **Prístup:** všetko zakázané, kým nie je výslovne povolené; každá akcia sa overuje na serveri (rola + skupina + portál). Portály sú oddelené vlastnými databázami.
 7. **SQL len parametrizované.** Schéma a migrácie sú vo verziách.
 8. **Chyby a výnimky:** bezpečný stav pri zlyhaní (OWASP A10) – radšej odmietnuť než pustiť; používateľovi zrozumiteľná správa bez technických detailov.
-9. **Kto píše, ten neschvaľuje.** Do `main` ide všetko len cez PR a schválenie vlastníkom.
+9. **Kto píše, ten neschvaľuje.** Do `main` ide všetko len cez PR, ktorý zlučuje **iba vlastník**. Agenti ani koordinátor PR nikdy nezlučujú, neschvaľujú a nezapínajú auto-merge.
 
 ## 3. Rizikové triedy (ADR-0005)
 | Trieda | Príklady | Revízia |

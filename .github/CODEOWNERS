@@ -1,5 +1,6 @@
-# Každú zmenu musí schváliť vlastník projektu (pravidlo ochrany vetvy main: „Require review from Code Owners“).
-# Every change must be approved by the project owner.
+# Vlastník projektu zodpovedá za celý repozitár. Povinné schválenie Code Owners zatiaľ nie je zapnuté (ADR-0009):
+# PR vznikajú pod účtom vlastníka, ktorý nemôže schváliť vlastný PR. Zapne sa, keď bude mať Claude vlastnú identitu.
+# The project owner is responsible for the whole repository (code owner review is not enforced yet, see ADR-0009).
 # Citlivé časti (trieda R3) sú uvedené zvlášť, aby boli viditeľné aj po pribudnutí ďalších ľudí.
 *                       @tarzanislav
 /.github/               @tarzanislav

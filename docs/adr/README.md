@@ -8,11 +8,12 @@ Each significant decision has one short record, written in Slovak with an Englis
 | [0001](0001-obsah-ako-bloky.md) | Obsah ako štruktúrované bloky, nie HTML | prijaté |
 | [0002](0002-vlastny-renderer.md) | Vlastný renderer namiesto Astra | prijaté |
 | [0003](0003-tri-kruhy-a-zavislosti.md) | Tri kruhy originality a rozpočet závislostí | prijaté |
-| [0004](0004-verejny-repozitar.md) | Verejný repozitár na GitHube | prijaté |
+| [0004](0004-verejny-repozitar.md) | Verejný repozitár na GitHube | prijaté, čiastočne nahradené 0009 |
 | [0005](0005-system-prace.md) | Koordinátor, agenti a rizikové triedy | prijaté |
 | [0006](0006-licencia-agpl.md) | Licencia AGPL-3.0-only | prijaté |
 | [0007](0007-dva-rezimy-instalacie.md) | Dva režimy prevádzky: hostovaný a vlastná inštalácia | prijaté |
 | [0008](0008-jazyky-sk-cs-en.md) | Slovenčina, čeština a angličtina od začiatku | prijaté |
+| [0009](0009-ludska-brana-pri-zlucovani.md) | Ľudská brána pri zlučovaní – dočasne bez povinného schválenia | prijaté |
 
 ## Šablóna
 ```

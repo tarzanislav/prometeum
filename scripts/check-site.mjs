@@ -46,13 +46,24 @@ for (const raw of headersText.split(/\r?\n/)) {
 const globals = rules.filter((r) => r.pattern === '/*');
 if (globals.length !== 1) fail('_headers: musí existovať práve jedno pravidlo /*');
 for (const r of rules) {
-  for (const name of r.removed) fail(`_headers: pravidlo ${r.pattern} odstraňuje hlavičku ${name}`);
+  // „! Názov“ je povolené jedine na prepísanie Content-Type súboru security.txt (RFC 9116).
+  for (const name of r.removed) {
+    const ok = r.pattern === '/.well-known/security.txt' && name === 'content-type' && r.set.has(name);
+    if (!ok) fail(`_headers: pravidlo ${r.pattern} odstraňuje hlavičku ${name}`);
+  }
+  for (const [name, value] of r.set) {
+    if (name === 'content-type' && !(r.pattern === '/.well-known/security.txt' && value === 'text/plain; charset=utf-8')) {
+      fail(`_headers: pravidlo ${r.pattern} mení Content-Type`);
+    }
+  }
   if (r.pattern !== '/*') {
     for (const name of r.set.keys()) {
       if (SECURITY_HEADERS.includes(name)) fail(`_headers: bezpečnostnú hlavičku ${name} smie nastaviť len pravidlo /*`);
     }
   }
 }
+const secRule = rules.find((r) => r.pattern === '/.well-known/security.txt');
+if (secRule?.set.get('content-type') !== 'text/plain; charset=utf-8') fail('_headers: chýba Content-Type text/plain; charset=utf-8 pre security.txt');
 const headers = globals[0]?.set ?? new Map();
 
 // CSP sa overuje bielym zoznamom: povolené direktívy a len hodnoty 'none' / 'self'.
@@ -97,6 +108,8 @@ for (const f of ['camera', 'microphone', 'geolocation', 'payment', 'usb']) {
 
 // 2) security.txt (RFC 9116)
 const sec = await readFile(join(site, '.well-known', 'security.txt'), 'utf8');
+// Len ASCII: Cloudflare podáva .txt bez charset a prehliadač by diakritiku zobrazil zle.
+if (/[^\x09\x0a\x0d\x20-\x7e]/.test(sec)) fail('security.txt: obsahuje znaky mimo ASCII');
 if (!/^Contact: (mailto:|https:\/\/)\S+$/m.test(sec)) fail('security.txt: chýba platný Contact');
 const exp = /^Expires: (\S+)$/m.exec(sec);
 if (!exp) fail('security.txt: chýba Expires');

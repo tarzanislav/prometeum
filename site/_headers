@@ -12,3 +12,8 @@
   Cross-Origin-Resource-Policy: same-origin
   X-Permitted-Cross-Domain-Policies: none
   Origin-Agent-Cluster: ?1
+
+# RFC 9116 vyžaduje text/plain s charset=utf-8 (Cloudflare inak podáva .txt bez charset).
+/.well-known/security.txt
+  ! Content-Type
+  Content-Type: text/plain; charset=utf-8
