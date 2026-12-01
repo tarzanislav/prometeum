@@ -1,0 +1,14 @@
+{
+  "name": "@prometeum/jadro",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Prometeum core: languages, messages and (from M1) blocks and the renderer. Runtime-agnostic, no dependencies.",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json"
+  }
+}

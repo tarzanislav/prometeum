@@ -36,7 +36,9 @@ WCAG 2.2 AA (kontrast ≥ 4,5 : 1, ovládanie klávesnicou, viditeľné zamerani
 
 ## 6. Nástroje a postup
 - Node.js 24+, pnpm (verzia pripnutá v `package.json`), `pnpm install --frozen-lockfile`.
-- Pred PR: `pnpm run check` (a neskôr typy, testy). Nové správanie = nový test.
+- Pred PR: `pnpm run typecheck`, `pnpm run test` (pokrytie ≥ 90 %), `pnpm run check`. Nové správanie = nový test (`node:test`, súbory `packages/*/test/*.test.ts`).
+- TypeScript len s vymazateľnou syntaxou (bez `enum`, `namespace`, parametrových vlastností), importy s príponou `.ts`. Jadro (`packages/jadro`) nesmie používať DOM ani Node.js – len ECMAScript (ADR-0010). Každý balík má vlastný skript `typecheck`; koreňový ho spustí vo všetkých.
+- Každý nový text rozhrania pridaj do `packages/jadro/src/messages/` v sk, cs aj en.
 - Commity malé, správa v angličtine alebo slovenčine, čo a prečo. Adresa autora len `noreply` GitHubu.
 - Mení sa len to, čo je v zadaní. Nič „navyše“ – Strážca to kontroluje.
 

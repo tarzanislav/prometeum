@@ -11,9 +11,13 @@
   },
   "scripts": {
     "check": "node scripts/check-site.mjs",
+    "typecheck": "pnpm --recursive --workspace-concurrency=1 run typecheck",
+    "test": "node --test --experimental-test-coverage --test-coverage-include='packages/*/src/**' --test-coverage-lines=90 --test-coverage-branches=85 --test-coverage-functions=90 'packages/*/test/**/*.test.ts'",
     "dev": "wrangler dev"
   },
   "devDependencies": {
+    "@types/node": "24.19.2",
+    "typescript": "7.0.2",
     "wrangler": "4.167.0"
   }
 }

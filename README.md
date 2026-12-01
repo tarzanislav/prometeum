@@ -6,7 +6,7 @@
 
 Prometeum is an open, multilingual educational and cultural portal with its own content management system, built on Cloudflare. It is made for schools, libraries and everyone who is curious.
 
-> **Status: milestone M0 (preparation).** Only a coming-soon page lives at [prometeum.app](https://prometeum.app). The platform itself is not usable yet.
+> **Status: milestone M1 (platform core) in progress.** Only a coming-soon page lives at [prometeum.app](https://prometeum.app). The platform itself is not usable yet.
 
 ## What it will offer
 
@@ -30,16 +30,18 @@ Prometeum is an open, multilingual educational and cultural portal with its own 
 - **A – hosted:** a portal at `<name>.prometeum.app`, operated by the project owner.
 - **B – own installation:** your own Cloudflare account, your own domain and your own fork. You are then the operator and data controller. A guided installer, versioned releases and automatic data migrations are planned after the core is stable ([ADR-0007](docs/adr/0007-dva-rezimy-instalacie.md)).
 
-## Repository layout (M0)
+## Repository layout
 
 | Path | Purpose |
 |---|---|
 | `site/` | coming-soon page (Slovak, Czech, English), `security.txt`, security headers |
+| `packages/jadro/` | the core (“jadro”): languages and UI messages; blocks and the renderer follow in M1. Runs on Workers and Node.js, no dependencies |
+| `tsconfig.base.json` | shared strict TypeScript settings (type checking only) |
 | `scripts/check-site.mjs` | dependency-free checks run in CI |
 | `docs/adr/` | architecture decision records |
 | `CLAUDE.md` | working rules for AI agents |
 
-Development needs Node.js 24+ and pnpm (the exact version is pinned in `package.json`): `pnpm install`, `pnpm run check`, `pnpm run dev`.
+Development needs Node.js 24+ and pnpm (the exact version is pinned in `package.json`): `pnpm install`, `pnpm run typecheck`, `pnpm run test`, `pnpm run check`, `pnpm run dev`. Tools are described in [ADR-0010](docs/adr/0010-nastroje-m1.md).
 
 ## Security
 

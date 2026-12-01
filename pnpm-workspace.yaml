@@ -1,6 +1,10 @@
 # Politika závislostí Prometea – ADR-0003. Zmena tohto súboru je trieda R3 (revízia Strážcom).
 # Dependency policy – see docs/adr/0003. Changing this file is risk class R3.
 
+# Balíky monorepa (ADR-0010). / Workspace packages.
+packages:
+  - 'packages/*'
+
 # Nová verzia balíka sa nainštaluje až 7 dní po zverejnení (čas na odhalenie podvrhu).
 minimumReleaseAge: 10080
 

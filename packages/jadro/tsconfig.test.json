@@ -1,0 +1,9 @@
+// Testy bežia v Node.js (node:test), preto poznajú typy Node.js.
+// Tests run on Node.js (node:test) and may use Node.js types.
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "include": ["src/**/*.ts", "test/**/*.ts"]
+}

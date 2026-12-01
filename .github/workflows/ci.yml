@@ -41,6 +41,12 @@ jobs:
       - name: Inštalácia podľa lockfile / Install from lockfile
         run: pnpm install --frozen-lockfile
 
+      - name: Kontrola typov / Type check (TypeScript 7)
+        run: pnpm run typecheck
+
+      - name: Testy a pokrytie / Tests and coverage (node:test)
+        run: pnpm run test
+
       - name: Kontroly stránky / Site checks
         run: pnpm run check
 

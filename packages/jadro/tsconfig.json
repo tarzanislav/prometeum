@@ -1,0 +1,6 @@
+// Jadro beží vo Workers aj v Node.js, preto pozná len ECMAScript (bez DOM a bez Node.js).
+// The core runs in Workers and Node.js, so it may use ECMAScript only (no DOM, no Node.js globals).
+{
+  "extends": "../../tsconfig.base.json",
+  "include": ["src/**/*.ts"]
+}

@@ -14,6 +14,7 @@ Each significant decision has one short record, written in Slovak with an Englis
 | [0007](0007-dva-rezimy-instalacie.md) | Dva režimy prevádzky: hostovaný a vlastná inštalácia | prijaté |
 | [0008](0008-jazyky-sk-cs-en.md) | Slovenčina, čeština a angličtina od začiatku | prijaté |
 | [0009](0009-ludska-brana-pri-zlucovani.md) | Ľudská brána pri zlučovaní – dočasne bez povinného schválenia | prijaté |
+| [0010](0010-nastroje-m1.md) | Nástroje a štruktúra kódu pre M1 (TypeScript 7, `node:test`, jadro bez závislostí) | navrhnuté |
 
 ## Šablóna
 ```
