@@ -5,5 +5,6 @@ export const cs = {
   'language.name': 'čeština',
   'nav.skipToContent': 'Přeskočit na obsah',
   'error.notFound.title': 'Stránka nebyla nalezena',
-  'error.notFound.text': 'Adresa {$path} neexistuje nebo byla přesunuta.',
+  'error.notFound.text': 'Tato adresa neexistuje nebo byla přesunuta.',
+  'footer.copyright': '© {$year} Prometeum',
 } as const satisfies Catalog;

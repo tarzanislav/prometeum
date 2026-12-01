@@ -7,6 +7,10 @@
 /pnpm-workspace.yaml    @tarzanislav
 /pnpm-lock.yaml         @tarzanislav
 /package.json           @tarzanislav
+/packages/*/package.json @tarzanislav
+/tsconfig*.json         @tarzanislav
+/packages/*/tsconfig*.json @tarzanislav
+/scripts/               @tarzanislav
 /wrangler.jsonc         @tarzanislav
 /site/_headers          @tarzanislav
 /site/.well-known/      @tarzanislav

@@ -1,4 +1,4 @@
-// Spoločné nastavenia TypeScriptu pre všetky balíky (ADR-0010). Zmena je trieda R2.
+// Spoločné nastavenia TypeScriptu pre všetky balíky (ADR-0010). Zmena je trieda R3.
 // Shared TypeScript settings. TypeScript only checks types (noEmit): Node.js runs .ts
 // directly by stripping types and Wrangler bundles Workers, so only erasable syntax is allowed.
 {

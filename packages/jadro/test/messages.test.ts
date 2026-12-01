@@ -3,12 +3,12 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { LANGUAGES } from '../src/languages.ts';
-import { CATALOGS, PLACEHOLDER, message } from '../src/messages.ts';
+import { CATALOGS, message, placeholderNames } from '../src/messages.ts';
 import type { MessageKey } from '../src/messages.ts';
 
 const source = CATALOGS.sk;
 const keys = Object.keys(source).sort();
-const placeholders = (text: string): string[] => [...text.matchAll(PLACEHOLDER)].map((m) => m[1] ?? '').sort();
+const placeholders = (text: string): string[] => placeholderNames(text).sort();
 
 describe('message catalogs', () => {
   for (const language of LANGUAGES) {
@@ -40,24 +40,44 @@ describe('message catalogs', () => {
   }
 });
 
+describe('placeholderNames()', () => {
+  it('lists names in order and is safe to call repeatedly', () => {
+    const text = 'a {$x} b {$y-z} {$x}';
+    assert.deepEqual(placeholderNames(text), ['x', 'y-z', 'x']);
+    assert.deepEqual(placeholderNames(text), ['x', 'y-z', 'x']);
+    assert.deepEqual(placeholderNames('{x} {$} {$1a}'), []);
+  });
+});
+
 describe('message()', () => {
   it('fills in placeholders', () => {
-    assert.equal(message('sk', 'error.notFound.text', { path: '/x' }), 'Adresa /x neexistuje alebo bola presunutá.');
-    assert.equal(message('en', 'error.notFound.text', { path: '/x' }), 'The address /x does not exist or has moved.');
-  });
-
-  it('formats numbers by language', () => {
-    assert.equal(message('sk', 'error.notFound.text', { path: 12345 }), 'Adresa 12 345 neexistuje alebo bola presunutá.');
-    assert.equal(message('en', 'error.notFound.text', { path: 12345 }), 'The address 12,345 does not exist or has moved.');
+    assert.equal(message('sk', 'footer.copyright', { year: '2026' }), '© 2026 Prometeum');
+    assert.equal(message('en', 'footer.copyright', { year: '2026' }), '© 2026 Prometeum');
   });
 
   it('returns plain text and leaves escaping to the renderer', () => {
-    assert.equal(message('en', 'error.notFound.text', { path: '<b>' }), 'The address <b> does not exist or has moved.');
+    assert.equal(message('cs', 'footer.copyright', { year: '<b>' }), '© <b> Prometeum');
   });
 
-  it('throws on a missing parameter instead of rendering a hole', () => {
-    assert.throws(() => message('cs', 'error.notFound.text'), /Missing message parameter "path"/);
-    assert.throws(() => message('cs', 'error.notFound.text', Object.create({ path: 'inherited' })), /Missing/);
+  it('throws on a missing or non-text parameter instead of rendering a hole', () => {
+    assert.throws(() => message('cs', 'footer.copyright'), /Missing message parameter "year"/);
+    assert.throws(() => message('cs', 'footer.copyright', Object.create({ year: 'inherited' })), /Missing/);
+    const loose = (params: unknown) => message('sk', 'footer.copyright', params as Record<string, string>);
+    assert.throws(() => loose({ year: undefined }), /Missing/);
+    assert.throws(() => loose({ year: 2026 }), /Missing/);
+    assert.throws(() => loose({ year: { toString: () => 'x' } }), /Missing/);
+  });
+
+  it('ignores prototype keys in parameters', () => {
+    assert.equal(message('sk', 'footer.copyright', JSON.parse('{"year":"1","__proto__":{"year":"2"}}')), '© 1 Prometeum');
+    assert.throws(() => message('sk', 'footer.copyright', JSON.parse('{"__proto__":{"year":"2"}}')), /Missing/);
+  });
+
+  it('keeps catalogs and the language list immutable', () => {
+    assert.ok(Object.isFrozen(CATALOGS) && Object.isFrozen(CATALOGS.sk) && Object.isFrozen(LANGUAGES));
+    assert.throws(() => {
+      (CATALOGS.sk as Record<string, string>)['app.name'] = 'x';
+    }, TypeError);
   });
 
   it('returns texts without placeholders unchanged', () => {

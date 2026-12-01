@@ -37,7 +37,7 @@ Prometeum is an open, multilingual educational and cultural portal with its own 
 | `site/` | coming-soon page (Slovak, Czech, English), `security.txt`, security headers |
 | `packages/jadro/` | the core (“jadro”): languages and UI messages; blocks and the renderer follow in M1. Runs on Workers and Node.js, no dependencies |
 | `tsconfig.base.json` | shared strict TypeScript settings (type checking only) |
-| `scripts/check-site.mjs` | dependency-free checks run in CI |
+| `scripts/` | dependency-free checks run in CI: the coming-soon page (`check-site.mjs`) and repository policy, e.g. no install-time scripts (`check-policy.mjs`) |
 | `docs/adr/` | architecture decision records |
 | `CLAUDE.md` | working rules for AI agents |
 

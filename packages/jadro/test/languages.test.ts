@@ -40,9 +40,11 @@ describe('negotiateLanguage', () => {
     assert.equal(negotiateLanguage('en;q=0.000'), 'sk');
   });
 
-  it('maps the wildcard to the fallback', () => {
+  it('maps the wildcard to the fallback unless it was refused', () => {
     assert.equal(negotiateLanguage('de, *;q=0.5'), 'sk');
     assert.equal(negotiateLanguage('*', ['en', 'cs'], 'sk'), 'en');
+    assert.equal(negotiateLanguage('sk;q=0, *'), 'cs');
+    assert.equal(negotiateLanguage('sk;q=0, cs;q=0, en;q=0, *'), 'sk'); // nič neostalo → hlavný jazyk
   });
 
   it('ignores malformed entries instead of trusting them', () => {
@@ -52,11 +54,17 @@ describe('negotiateLanguage', () => {
     assert.equal(negotiateLanguage('<script>, cs'), 'cs');
     assert.equal(negotiateLanguage('en_US, cs'), 'cs');
     assert.equal(negotiateLanguage(';;;,,,'), 'sk');
+    assert.equal(negotiateLanguage('en;q=0.5;q=1, cs'), 'cs'); // duplicitný parameter
+    assert.equal(negotiateLanguage('en;q=1;x=1, cs'), 'cs');
   });
 
   it('stays bounded on oversized headers', () => {
     assert.equal(negotiateLanguage(`${'de,'.repeat(40)}en`), 'sk'); // en is past the entry limit
     assert.equal(negotiateLanguage(`${'x'.repeat(2000)},en`), 'sk'); // en is past the length limit
+    // Orezaná posledná položka sa zahodí: „en;q=0“ sa nesmie zmeniť na „en“.
+    const cut = `cs;q=0.1,${' '.repeat(1024 - 'cs;q=0.1,en'.length)}en;q=0`;
+    assert.equal(cut.length > 1024, true);
+    assert.equal(negotiateLanguage(cut), 'cs');
     const started = performance.now();
     negotiateLanguage(`${'a-'.repeat(100_000)}b`);
     assert.ok(performance.now() - started < 50, 'parsing must stay fast');

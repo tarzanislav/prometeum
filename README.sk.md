@@ -37,7 +37,7 @@ Prometeum je otvorený, viacjazyčný vzdelávací a kultúrny portál s vlastn�
 | `site/` | stránka „pripravujeme“ (SK, CS, EN), `security.txt`, bezpečnostné hlavičky |
 | `packages/jadro/` | jadro: jazyky a texty rozhrania, v M1 pribudnú bloky a renderer. Beží vo Workers aj v Node.js, bez závislostí |
 | `tsconfig.base.json` | spoločné prísne nastavenia TypeScriptu (len kontrola typov) |
-| `scripts/check-site.mjs` | kontroly bez závislostí, spúšťajú sa v CI |
+| `scripts/` | kontroly bez závislostí, spúšťajú sa v CI: dočasná stránka (`check-site.mjs`) a politika repozitára, napr. zákaz inštalačných skriptov (`check-policy.mjs`) |
 | `docs/adr/` | záznamy architektonických rozhodnutí |
 | `CLAUDE.md` | pravidlá práce pre AI agentov |
 

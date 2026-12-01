@@ -2,7 +2,7 @@
 // UI languages and choosing one from the browser's Accept-Language header (RFC 9110, section 12.5.4).
 
 /** Podporované jazyky; prvý je hlavný. / Supported languages; the first one is the primary language. */
-export const LANGUAGES = ['sk', 'cs', 'en'] as const;
+export const LANGUAGES = Object.freeze(['sk', 'cs', 'en'] as const);
 
 export type Language = (typeof LANGUAGES)[number];
 
@@ -25,21 +25,31 @@ interface Preference {
   readonly order: number;
 }
 
-function parseAcceptLanguage(header: string): Preference[] {
+interface ParsedHeader {
+  readonly preferences: Preference[];
+  /** Jazyky výslovne odmietnuté cez q=0. / Languages explicitly refused with q=0. */
+  readonly refused: ReadonlySet<string>;
+}
+
+function parseAcceptLanguage(header: string): ParsedHeader {
   const preferences: Preference[] = [];
+  const refused = new Set<string>();
   const entries = header.slice(0, MAX_HEADER_LENGTH).split(',', MAX_ENTRIES);
+  // Orezaná posledná položka by mohla zmeniť význam (napr. „en;q=0“ → „en“), preto ju zahodíme.
+  if (header.length > MAX_HEADER_LENGTH) entries.pop();
   entries.forEach((entry, order) => {
     const [rawTag = '', ...params] = entry.split(';').map((part) => part.trim());
-    if (!TAG.test(rawTag)) return;
-    let quality = 1;
-    for (const param of params) {
-      if (!QUALITY.test(param)) return; // neznámy alebo chybný parameter → položku ignorujeme
-      quality = Number(param.slice(2));
-    }
-    if (quality > 0) preferences.push({ tag: rawTag.toLowerCase(), quality, order });
+    if (!TAG.test(rawTag) || params.length > 1) return; // jediný povolený parameter je q
+    const [param] = params;
+    if (param !== undefined && !QUALITY.test(param)) return; // neznámy alebo chybný parameter → položku ignorujeme
+    const quality = param === undefined ? 1 : Number(param.slice(2));
+    const tag = rawTag.toLowerCase();
+    if (quality > 0) preferences.push({ tag, quality, order });
+    else refused.add(tag.split('-', 1)[0] ?? tag);
   });
   // Stabilné zoradenie: vyššia kvalita skôr, pri zhode poradie z hlavičky.
-  return preferences.sort((a, b) => b.quality - a.quality || a.order - b.order);
+  preferences.sort((a, b) => b.quality - a.quality || a.order - b.order);
+  return { preferences, refused };
 }
 
 /**
@@ -53,8 +63,14 @@ export function negotiateLanguage(
 ): Language {
   const safeFallback = available.includes(fallback) ? fallback : (available[0] ?? fallback);
   if (typeof header !== 'string' || header === '') return safeFallback;
-  for (const { tag } of parseAcceptLanguage(header)) {
-    if (tag === '*') return safeFallback;
+  const { preferences, refused } = parseAcceptLanguage(header);
+  for (const { tag } of preferences) {
+    if (tag === '*') {
+      // „*“ = hocijaký jazyk okrem odmietnutých; uprednostníme hlavný jazyk portálu.
+      const acceptable = [safeFallback, ...available].find((language) => !refused.has(language));
+      if (acceptable) return acceptable;
+      continue;
+    }
     const primary = tag.split('-', 1)[0];
     const match = available.find((language) => language === primary);
     if (match) return match;

@@ -4,7 +4,7 @@ import * as core from '../src/index.ts';
 import type { Catalog } from '../src/index.ts';
 
 it('exposes the public API', () => {
-  assert.deepEqual(Object.keys(core).sort(), ['CATALOGS', 'DEFAULT_LANGUAGE', 'LANGUAGES', 'PLACEHOLDER', 'isLanguage', 'message', 'negotiateLanguage']);
+  assert.deepEqual(Object.keys(core).sort(), ['CATALOGS', 'DEFAULT_LANGUAGE', 'LANGUAGES', 'isLanguage', 'message', 'negotiateLanguage', 'placeholderNames']);
 });
 
 // Kontroly typov: neúplný alebo rozšírený katalóg musí zlyhať už pri `pnpm run typecheck`.

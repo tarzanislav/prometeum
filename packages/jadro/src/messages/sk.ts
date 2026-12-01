@@ -5,5 +5,6 @@ export const sk = {
   'language.name': 'slovenčina',
   'nav.skipToContent': 'Preskočiť na obsah',
   'error.notFound.title': 'Stránka sa nenašla',
-  'error.notFound.text': 'Adresa {$path} neexistuje alebo bola presunutá.',
+  'error.notFound.text': 'Táto adresa neexistuje alebo bola presunutá.',
+  'footer.copyright': '© {$year} Prometeum',
 } as const;

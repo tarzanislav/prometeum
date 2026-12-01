@@ -10,22 +10,22 @@ export type MessageKey = keyof typeof sk;
 /** Každý jazyk musí mať presne tie isté kľúče ako slovenčina (kontroluje TypeScript aj test). */
 export type Catalog = { readonly [K in MessageKey]: string };
 
-export type MessageParams = Readonly<Record<string, string | number>>;
+/** Hodnoty sú len texty; čísla a dátumy formátuje volajúci (Intl), kým nepribudne MessageFormat 2. */
+export type MessageParams = Readonly<Record<string, string>>;
 
-export const CATALOGS: Readonly<Record<Language, Catalog>> = { sk, cs, en };
+// Katalógy sú zmrazené – zdieľajú sa medzi požiadavkami a nesmú sa dať zmeniť za behu.
+export const CATALOGS: Readonly<Record<Language, Catalog>> = Object.freeze({
+  sk: Object.freeze(sk),
+  cs: Object.freeze(cs),
+  en: Object.freeze(en),
+});
 
 /** Zástupný symbol {$meno}. / A {$name} placeholder. */
-export const PLACEHOLDER = /\{\$([A-Za-z_][A-Za-z0-9_-]*)\}/g;
+const PLACEHOLDER = /\{\$([A-Za-z_][A-Za-z0-9_-]*)\}/g;
 
-const numberFormats = new Map<Language, Intl.NumberFormat>();
-
-function formatNumber(language: Language, value: number): string {
-  let format = numberFormats.get(language);
-  if (!format) {
-    format = new Intl.NumberFormat(language);
-    numberFormats.set(language, format);
-  }
-  return format.format(value);
+/** Mená zástupných symbolov v texte (v poradí výskytu). / Placeholder names in order of appearance. */
+export function placeholderNames(text: string): string[] {
+  return Array.from(text.matchAll(PLACEHOLDER), (match) => match[1] ?? '');
 }
 
 /**
@@ -35,10 +35,10 @@ function formatNumber(language: Language, value: number): string {
 export function message(language: Language, key: MessageKey, params: MessageParams = {}): string {
   const template = CATALOGS[language][key];
   return template.replace(PLACEHOLDER, (_whole, name: string) => {
-    if (!Object.hasOwn(params, name)) {
+    const value: unknown = Object.hasOwn(params, name) ? params[name] : undefined;
+    if (typeof value !== 'string') {
       throw new Error(`Missing message parameter "${name}" for "${key}" (${language})`);
     }
-    const value = params[name];
-    return typeof value === 'number' ? formatNumber(language, value) : String(value);
+    return value;
   });
 }
