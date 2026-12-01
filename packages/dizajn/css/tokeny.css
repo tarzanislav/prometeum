@@ -1,0 +1,465 @@
+/* Prometeum – dizajnové tokeny v1 (ADR-0012). VYGENEROVANÝ SÚBOR – needitujte ho ručne.
+   Zdroj: packages/dizajn/src/*.ts · Nové vygenerovanie: pnpm --filter @prometeum/dizajn run generuj
+   Generated from the TypeScript sources; edit those and regenerate. */
+@layer tokeny, zaklad, rozlozenie, komponenty, pomocky;
+
+@layer tokeny {
+  :root {
+    /* Písma / Fonts */
+    --pismo-rozhranie: "Atkinson Hyperlegible Next", "Atkinson Hyperlegible", system-ui, "Segoe UI", "Roboto", "Noto Sans", "Helvetica Neue", "Arial", sans-serif;
+    --pismo-kniha: "Iowan Old Style", "Palatino Linotype", "Palatino", "Book Antiqua", "URW Palladio L", "P052", "Georgia", serif;
+    --pismo-kod: ui-monospace, "Cascadia Mono", "Segoe UI Mono", "Liberation Mono", "Menlo", "Consolas", monospace;
+
+    /* Typografia / Type scale */
+    --mierka-korena: 100%;
+    --typo-m1: clamp(0.8854rem, 0.8472rem + 0.1698vw, 1rem);
+    --typo-0: clamp(1.0625rem, 1rem + 0.2778vw, 1.25rem);
+    --typo-1: clamp(1.275rem, 1.1792rem + 0.4259vw, 1.5625rem);
+    --typo-2: clamp(1.53rem, 1.389rem + 0.6269vw, 1.9531rem);
+    --typo-3: clamp(1.836rem, 1.6342rem + 0.8969vw, 2.4414rem);
+    --typo-4: clamp(2.2032rem, 1.9203rem + 1.2571vw, 3.0518rem);
+    --typo-5: clamp(2.6438rem, 2.2536rem + 1.7346vw, 3.8147rem);
+    --typo-6: clamp(3.1726rem, 2.6407rem + 2.3641vw, 4.7684rem);
+    --riadkovanie-text: 1.6;
+    --riadkovanie-tesne: 1.35;
+    --riadkovanie-nadpis: 1.15;
+    --miera: 66ch;
+
+    /* Rozostupy / Spacing */
+    --medzera-1: clamp(0.2656rem, 0.25rem + 0.0694vw, 0.3125rem);
+    --medzera-2: clamp(0.5313rem, 0.5rem + 0.1389vw, 0.625rem);
+    --medzera-3: clamp(0.7969rem, 0.75rem + 0.2083vw, 0.9375rem);
+    --medzera-4: clamp(1.0625rem, 1rem + 0.2778vw, 1.25rem);
+    --medzera-5: clamp(1.5938rem, 1.5rem + 0.4167vw, 1.875rem);
+    --medzera-6: clamp(2.125rem, 2rem + 0.5556vw, 2.5rem);
+    --medzera-7: clamp(3.1875rem, 3rem + 0.8333vw, 3.75rem);
+    --medzera-8: clamp(4.25rem, 4rem + 1.1111vw, 5rem);
+    --medzera-9: clamp(6.375rem, 6rem + 1.6667vw, 7.5rem);
+
+    /* Zaoblenia, okraje a zameranie / Radii, borders and focus */
+    --zaoblenie-1: 0.25rem;
+    --zaoblenie-2: 0.5rem;
+    --zaoblenie-3: 1rem;
+    --zaoblenie-plne: 999rem;
+    --okraj-hrubka: 0.0625rem;
+    --zameranie-hrubka: 0.1875rem;
+    --zameranie-odsadenie: 0.125rem;
+
+    /* Pohyb / Motion */
+    --pohyb-rychly: 120ms;
+    --pohyb-stredny: 200ms;
+    --pohyb-pomaly: 350ms;
+    --krivka-standard: cubic-bezier(0.2, 0, 0, 1);
+    --krivka-vystup: cubic-bezier(0.3, 0, 0.8, 0.15);
+  }
+
+  :root[data-mierka="velka"] {
+    --mierka-korena: 125%;
+  }
+
+  :root[data-mierka="projektor"] {
+    --mierka-korena: 150%;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :root {
+      --pohyb-rychly: 0.01ms;
+      --pohyb-stredny: 0.01ms;
+      --pohyb-pomaly: 0.01ms;
+    }
+  }
+
+  /* Téma: svetlá (predvolená) / light (default) */
+  :root,
+  :root[data-tema="svetla"] {
+    color-scheme: light;
+    --farba-pozadie: oklch(97.5% 0.008 75);
+    --farba-plocha: oklch(99.5% 0.004 75);
+    --farba-plocha-tlmena: oklch(94.5% 0.012 70);
+    --farba-text: oklch(25% 0.02 50);
+    --farba-text-tlmeny: oklch(44% 0.03 55);
+    --farba-okraj: oklch(88% 0.02 70);
+    --farba-okraj-ovladac: oklch(56% 0.02 60);
+    --farba-akcent: oklch(52% 0.156 42);
+    --farba-akcent-na: oklch(99% 0.005 75);
+    --farba-akcent-plocha: oklch(94% 0.031 42);
+    --farba-odkaz: oklch(46% 0.138 42);
+    --farba-zameranie: oklch(45% 0.18 262);
+    --farba-zvyraznenie: oklch(90% 0.1 85);
+    --farba-vyber: oklch(87% 0.06 42);
+    --farba-uspech: oklch(45% 0.12 150);
+    --farba-uspech-plocha: oklch(95% 0.035 150);
+    --farba-varovanie: oklch(48% 0.1 70);
+    --farba-varovanie-plocha: oklch(95% 0.035 75);
+    --farba-chyba: oklch(48% 0.18 27);
+    --farba-chyba-plocha: oklch(95% 0.022 27);
+  }
+
+  /* Téma: tmavá / dark */
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --farba-pozadie: oklch(19% 0.012 50);
+      --farba-plocha: oklch(23% 0.014 50);
+      --farba-plocha-tlmena: oklch(16% 0.01 50);
+      --farba-text: oklch(94% 0.012 75);
+      --farba-text-tlmeny: oklch(78% 0.022 70);
+      --farba-okraj: oklch(34% 0.02 50);
+      --farba-okraj-ovladac: oklch(58% 0.02 60);
+      --farba-akcent: oklch(70% 0.17 42);
+      --farba-akcent-na: oklch(18% 0.02 45);
+      --farba-akcent-plocha: oklch(30% 0.043 42);
+      --farba-odkaz: oklch(80% 0.119 42);
+      --farba-zameranie: oklch(80% 0.1 250);
+      --farba-zvyraznenie: oklch(45% 0.08 75);
+      --farba-vyber: oklch(40% 0.068 42);
+      --farba-uspech: oklch(78% 0.13 150);
+      --farba-uspech-plocha: oklch(28% 0.04 150);
+      --farba-varovanie: oklch(82% 0.13 80);
+      --farba-varovanie-plocha: oklch(28% 0.04 75);
+      --farba-chyba: oklch(75% 0.14 25);
+      --farba-chyba-plocha: oklch(28% 0.04 25);
+    }
+  }
+
+  /* Téma: vysoký kontrast / high contrast */
+  @media (prefers-contrast: more) {
+    :root {
+      color-scheme: light;
+      --farba-pozadie: oklch(100% 0 0);
+      --farba-plocha: oklch(100% 0 0);
+      --farba-plocha-tlmena: oklch(96% 0.008 75);
+      --farba-text: oklch(15% 0.015 50);
+      --farba-text-tlmeny: oklch(30% 0.02 55);
+      --farba-okraj: oklch(30% 0.02 55);
+      --farba-okraj-ovladac: oklch(15% 0.015 50);
+      --farba-akcent: oklch(40% 0.12 42);
+      --farba-akcent-na: oklch(100% 0 0);
+      --farba-akcent-plocha: oklch(94% 0.031 42);
+      --farba-odkaz: oklch(36% 0.108 42);
+      --farba-zameranie: oklch(36% 0.16 262);
+      --farba-zvyraznenie: oklch(90% 0.12 90);
+      --farba-vyber: oklch(85% 0.068 42);
+      --farba-uspech: oklch(36% 0.09 150);
+      --farba-uspech-plocha: oklch(96% 0.025 150);
+      --farba-varovanie: oklch(38% 0.08 65);
+      --farba-varovanie-plocha: oklch(96% 0.025 75);
+      --farba-chyba: oklch(38% 0.15 27);
+      --farba-chyba-plocha: oklch(96% 0.018 27);
+    }
+  }
+
+  /* Téma: vysoký kontrast, tmavá / high contrast, dark */
+  @media (prefers-contrast: more) and (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --farba-pozadie: oklch(0% 0 0);
+      --farba-plocha: oklch(15% 0.012 50);
+      --farba-plocha-tlmena: oklch(10% 0.008 50);
+      --farba-text: oklch(100% 0 0);
+      --farba-text-tlmeny: oklch(88% 0.02 70);
+      --farba-okraj: oklch(80% 0.02 70);
+      --farba-okraj-ovladac: oklch(95% 0.01 75);
+      --farba-akcent: oklch(78% 0.134 42);
+      --farba-akcent-na: oklch(14% 0.02 45);
+      --farba-akcent-plocha: oklch(24% 0.051 42);
+      --farba-odkaz: oklch(86% 0.079 42);
+      --farba-zameranie: oklch(86% 0.07 250);
+      --farba-zvyraznenie: oklch(40% 0.08 85);
+      --farba-vyber: oklch(38% 0.077 42);
+      --farba-uspech: oklch(84% 0.13 150);
+      --farba-uspech-plocha: oklch(18% 0.03 150);
+      --farba-varovanie: oklch(88% 0.12 85);
+      --farba-varovanie-plocha: oklch(18% 0.03 75);
+      --farba-chyba: oklch(80% 0.11 25);
+      --farba-chyba-plocha: oklch(18% 0.03 25);
+    }
+  }
+
+  /* Téma: tmavá / dark */
+  :root[data-tema="tmava"] {
+    color-scheme: dark;
+    --farba-pozadie: oklch(19% 0.012 50);
+    --farba-plocha: oklch(23% 0.014 50);
+    --farba-plocha-tlmena: oklch(16% 0.01 50);
+    --farba-text: oklch(94% 0.012 75);
+    --farba-text-tlmeny: oklch(78% 0.022 70);
+    --farba-okraj: oklch(34% 0.02 50);
+    --farba-okraj-ovladac: oklch(58% 0.02 60);
+    --farba-akcent: oklch(70% 0.17 42);
+    --farba-akcent-na: oklch(18% 0.02 45);
+    --farba-akcent-plocha: oklch(30% 0.043 42);
+    --farba-odkaz: oklch(80% 0.119 42);
+    --farba-zameranie: oklch(80% 0.1 250);
+    --farba-zvyraznenie: oklch(45% 0.08 75);
+    --farba-vyber: oklch(40% 0.068 42);
+    --farba-uspech: oklch(78% 0.13 150);
+    --farba-uspech-plocha: oklch(28% 0.04 150);
+    --farba-varovanie: oklch(82% 0.13 80);
+    --farba-varovanie-plocha: oklch(28% 0.04 75);
+    --farba-chyba: oklch(75% 0.14 25);
+    --farba-chyba-plocha: oklch(28% 0.04 25);
+  }
+
+  /* Téma: vysoký kontrast / high contrast */
+  :root[data-tema="kontrast"] {
+    color-scheme: light;
+    --farba-pozadie: oklch(100% 0 0);
+    --farba-plocha: oklch(100% 0 0);
+    --farba-plocha-tlmena: oklch(96% 0.008 75);
+    --farba-text: oklch(15% 0.015 50);
+    --farba-text-tlmeny: oklch(30% 0.02 55);
+    --farba-okraj: oklch(30% 0.02 55);
+    --farba-okraj-ovladac: oklch(15% 0.015 50);
+    --farba-akcent: oklch(40% 0.12 42);
+    --farba-akcent-na: oklch(100% 0 0);
+    --farba-akcent-plocha: oklch(94% 0.031 42);
+    --farba-odkaz: oklch(36% 0.108 42);
+    --farba-zameranie: oklch(36% 0.16 262);
+    --farba-zvyraznenie: oklch(90% 0.12 90);
+    --farba-vyber: oklch(85% 0.068 42);
+    --farba-uspech: oklch(36% 0.09 150);
+    --farba-uspech-plocha: oklch(96% 0.025 150);
+    --farba-varovanie: oklch(38% 0.08 65);
+    --farba-varovanie-plocha: oklch(96% 0.025 75);
+    --farba-chyba: oklch(38% 0.15 27);
+    --farba-chyba-plocha: oklch(96% 0.018 27);
+  }
+
+  /* Téma: vysoký kontrast, tmavá / high contrast, dark */
+  :root[data-tema="kontrast-tmava"] {
+    color-scheme: dark;
+    --farba-pozadie: oklch(0% 0 0);
+    --farba-plocha: oklch(15% 0.012 50);
+    --farba-plocha-tlmena: oklch(10% 0.008 50);
+    --farba-text: oklch(100% 0 0);
+    --farba-text-tlmeny: oklch(88% 0.02 70);
+    --farba-okraj: oklch(80% 0.02 70);
+    --farba-okraj-ovladac: oklch(95% 0.01 75);
+    --farba-akcent: oklch(78% 0.134 42);
+    --farba-akcent-na: oklch(14% 0.02 45);
+    --farba-akcent-plocha: oklch(24% 0.051 42);
+    --farba-odkaz: oklch(86% 0.079 42);
+    --farba-zameranie: oklch(86% 0.07 250);
+    --farba-zvyraznenie: oklch(40% 0.08 85);
+    --farba-vyber: oklch(38% 0.077 42);
+    --farba-uspech: oklch(84% 0.13 150);
+    --farba-uspech-plocha: oklch(18% 0.03 150);
+    --farba-varovanie: oklch(88% 0.12 85);
+    --farba-varovanie-plocha: oklch(18% 0.03 75);
+    --farba-chyba: oklch(80% 0.11 25);
+    --farba-chyba-plocha: oklch(18% 0.03 25);
+  }
+
+  /* Prehliadače bez OKLCH (napr. staršie školské PC) dostanú tie isté farby v sRGB. */
+  @supports not (color: oklch(0% 0 0)) {
+    /* Téma: svetlá (predvolená) / light (default) */
+    :root,
+    :root[data-tema="svetla"] {
+      color-scheme: light;
+      --farba-pozadie: #faf6f1;
+      --farba-plocha: #fffdfa;
+      --farba-plocha-tlmena: #f2ece4;
+      --farba-text: #2a1f19;
+      --farba-text-tlmeny: #604e43;
+      --farba-okraj: #e0d6ca;
+      --farba-okraj-ovladac: #7e7269;
+      --farba-akcent: #af4002;
+      --farba-akcent-na: #fefbf8;
+      --farba-akcent-plocha: #fee5db;
+      --farba-odkaz: #943501;
+      --farba-zameranie: #144bb7;
+      --farba-zvyraznenie: #fdd990;
+      --farba-vyber: #f8c8b6;
+      --farba-uspech: #09672e;
+      --farba-uspech-plocha: #dff6e2;
+      --farba-varovanie: #81520a;
+      --farba-varovanie-plocha: #fdecd5;
+      --farba-chyba: #ac1a1c;
+      --farba-chyba-plocha: #fde9e7;
+    }
+
+    /* Téma: tmavá / dark */
+    @media (prefers-color-scheme: dark) {
+      :root {
+        color-scheme: dark;
+        --farba-pozadie: #18120f;
+        --farba-plocha: #231b17;
+        --farba-plocha-tlmena: #110c09;
+        --farba-text: #f0eae3;
+        --farba-text-tlmeny: #c1b5a9;
+        --farba-okraj: #41352f;
+        --farba-okraj-ovladac: #84786f;
+        --farba-akcent: #f3743f;
+        --farba-akcent-na: #190f0a;
+        --farba-akcent-plocha: #40261c;
+        --farba-odkaz: #fea380;
+        --farba-zameranie: #8cc3fc;
+        --farba-zvyraznenie: #6f4e1a;
+        --farba-vyber: #663b29;
+        --farba-uspech: #76cf8a;
+        --farba-uspech-plocha: #1a2e1e;
+        --farba-varovanie: #f0ba59;
+        --farba-varovanie-plocha: #342611;
+        --farba-chyba: #fa8880;
+        --farba-chyba-plocha: #3a211f;
+      }
+    }
+
+    /* Téma: vysoký kontrast / high contrast */
+    @media (prefers-contrast: more) {
+      :root {
+        color-scheme: light;
+        --farba-pozadie: #ffffff;
+        --farba-plocha: #ffffff;
+        --farba-plocha-tlmena: #f5f1ec;
+        --farba-text: #100906;
+        --farba-text-tlmeny: #362b24;
+        --farba-okraj: #362b24;
+        --farba-okraj-ovladac: #100906;
+        --farba-akcent: #7a2a01;
+        --farba-akcent-na: #ffffff;
+        --farba-akcent-plocha: #fee5db;
+        --farba-odkaz: #692401;
+        --farba-zameranie: #03328f;
+        --farba-zvyraznenie: #fddb7c;
+        --farba-vyber: #f5c0ab;
+        --farba-uspech: #0d4a22;
+        --farba-uspech-plocha: #e7f7e9;
+        --farba-varovanie: #5f3808;
+        --farba-varovanie-plocha: #fcf0e0;
+        --farba-chyba: #80070d;
+        --farba-chyba-plocha: #feeeeb;
+      }
+    }
+
+    /* Téma: vysoký kontrast, tmavá / high contrast, dark */
+    @media (prefers-contrast: more) and (prefers-color-scheme: dark) {
+      :root {
+        color-scheme: dark;
+        --farba-pozadie: #000000;
+        --farba-plocha: #0f0a07;
+        --farba-plocha-tlmena: #050302;
+        --farba-text: #ffffff;
+        --farba-text-tlmeny: #e0d6ca;
+        --farba-okraj: #c6bcb0;
+        --farba-okraj-ovladac: #f2eee7;
+        --farba-akcent: #ff9971;
+        --farba-akcent-na: #100704;
+        --farba-akcent-plocha: #33160a;
+        --farba-odkaz: #ffc1a9;
+        --farba-zameranie: #afd5fe;
+        --farba-zvyraznenie: #5b4404;
+        --farba-vyber: #64331f;
+        --farba-uspech: #89e29d;
+        --farba-uspech-plocha: #07150a;
+        --farba-varovanie: #fcd176;
+        --farba-varovanie-plocha: #190f03;
+        --farba-chyba: #fda19a;
+        --farba-chyba-plocha: #1d0c0b;
+      }
+    }
+
+    /* Téma: tmavá / dark */
+    :root[data-tema="tmava"] {
+      color-scheme: dark;
+      --farba-pozadie: #18120f;
+      --farba-plocha: #231b17;
+      --farba-plocha-tlmena: #110c09;
+      --farba-text: #f0eae3;
+      --farba-text-tlmeny: #c1b5a9;
+      --farba-okraj: #41352f;
+      --farba-okraj-ovladac: #84786f;
+      --farba-akcent: #f3743f;
+      --farba-akcent-na: #190f0a;
+      --farba-akcent-plocha: #40261c;
+      --farba-odkaz: #fea380;
+      --farba-zameranie: #8cc3fc;
+      --farba-zvyraznenie: #6f4e1a;
+      --farba-vyber: #663b29;
+      --farba-uspech: #76cf8a;
+      --farba-uspech-plocha: #1a2e1e;
+      --farba-varovanie: #f0ba59;
+      --farba-varovanie-plocha: #342611;
+      --farba-chyba: #fa8880;
+      --farba-chyba-plocha: #3a211f;
+    }
+
+    /* Téma: vysoký kontrast / high contrast */
+    :root[data-tema="kontrast"] {
+      color-scheme: light;
+      --farba-pozadie: #ffffff;
+      --farba-plocha: #ffffff;
+      --farba-plocha-tlmena: #f5f1ec;
+      --farba-text: #100906;
+      --farba-text-tlmeny: #362b24;
+      --farba-okraj: #362b24;
+      --farba-okraj-ovladac: #100906;
+      --farba-akcent: #7a2a01;
+      --farba-akcent-na: #ffffff;
+      --farba-akcent-plocha: #fee5db;
+      --farba-odkaz: #692401;
+      --farba-zameranie: #03328f;
+      --farba-zvyraznenie: #fddb7c;
+      --farba-vyber: #f5c0ab;
+      --farba-uspech: #0d4a22;
+      --farba-uspech-plocha: #e7f7e9;
+      --farba-varovanie: #5f3808;
+      --farba-varovanie-plocha: #fcf0e0;
+      --farba-chyba: #80070d;
+      --farba-chyba-plocha: #feeeeb;
+    }
+
+    /* Téma: vysoký kontrast, tmavá / high contrast, dark */
+    :root[data-tema="kontrast-tmava"] {
+      color-scheme: dark;
+      --farba-pozadie: #000000;
+      --farba-plocha: #0f0a07;
+      --farba-plocha-tlmena: #050302;
+      --farba-text: #ffffff;
+      --farba-text-tlmeny: #e0d6ca;
+      --farba-okraj: #c6bcb0;
+      --farba-okraj-ovladac: #f2eee7;
+      --farba-akcent: #ff9971;
+      --farba-akcent-na: #100704;
+      --farba-akcent-plocha: #33160a;
+      --farba-odkaz: #ffc1a9;
+      --farba-zameranie: #afd5fe;
+      --farba-zvyraznenie: #5b4404;
+      --farba-vyber: #64331f;
+      --farba-uspech: #89e29d;
+      --farba-uspech-plocha: #07150a;
+      --farba-varovanie: #fcd176;
+      --farba-varovanie-plocha: #190f03;
+      --farba-chyba: #fda19a;
+      --farba-chyba-plocha: #1d0c0b;
+    }
+  }
+
+  /* Nútené farby (kontrastné motívy Windows): systémové farby. / Forced colours: system colours. */
+  @media (forced-colors: active) {
+    :root,
+    :root[data-tema] {
+      --farba-pozadie: Canvas;
+      --farba-plocha: Canvas;
+      --farba-plocha-tlmena: Canvas;
+      --farba-text: CanvasText;
+      --farba-text-tlmeny: CanvasText;
+      --farba-okraj: CanvasText;
+      --farba-okraj-ovladac: CanvasText;
+      --farba-akcent: Highlight;
+      --farba-akcent-na: HighlightText;
+      --farba-akcent-plocha: Canvas;
+      --farba-odkaz: LinkText;
+      --farba-zameranie: Highlight;
+      --farba-zvyraznenie: Mark;
+      --farba-vyber: Highlight;
+      --farba-uspech: CanvasText;
+      --farba-uspech-plocha: Canvas;
+      --farba-varovanie: CanvasText;
+      --farba-varovanie-plocha: Canvas;
+      --farba-chyba: CanvasText;
+      --farba-chyba-plocha: Canvas;
+    }
+  }
+}

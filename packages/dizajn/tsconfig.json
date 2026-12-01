@@ -1,0 +1,6 @@
+// Tokeny a generátor CSS bežia vo Workers aj v Node.js, preto poznajú len ECMAScript (ako jadro).
+// Tokens and the CSS generator run in Workers and Node.js, so they may use ECMAScript only.
+{
+  "extends": "../../tsconfig.base.json",
+  "include": ["src/**/*.ts"]
+}

@@ -1,0 +1,17 @@
+{
+  "name": "@prometeum/dizajn",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Prometeum design tokens v1 (OKLCH themes with contrast checks, fluid type scale) generated into CSS, plus base styles. No dependencies.",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./css/tokeny.css": "./css/tokeny.css",
+    "./css/zaklad.css": "./css/zaklad.css"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json",
+    "generuj": "node scripts/generuj.ts"
+  }
+}
