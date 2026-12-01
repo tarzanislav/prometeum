@@ -1,6 +1,6 @@
 # ADR-0004: Verejný repozitár na GitHube
 *English: The repository is public; security relies on design, not secrecy (Kerckhoffs's principle).*
-- Stav: prijaté · Dátum: 2026-12-01 · Schválil: vlastník
+- Stav: prijaté, časť o vynútenom schválení **nahradená [ADR-0009](0009-ludska-brana-pri-zlucovani.md)** · Dátum: 2026-12-01 · Schválil: vlastník
 
 ## Kontext
 Vlastník má obmedzený rozpočet. Na bezplatnom pláne súkromný repozitár nemá chránené vetvy a má 2 000 minút CI mesačne. Verejný repozitár má chránené vetvy, povinné schválenia a štandardné Actions zadarmo bez limitu. Kolegovia si systém budú inštalovať sami.
