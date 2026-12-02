@@ -28,3 +28,20 @@ export { ISSUE_CODES, RENDER_ERROR_CODES, RenderError } from './blocks/issues.ts
 export type { Issue, IssueCode, RenderErrorCode } from './blocks/issues.ts';
 export { parseDocument, renderDocument } from './blocks/document.ts';
 export type { ParseResult, RenderContext } from './blocks/document.ts';
+export { escapeHtml } from './html.ts';
+export { classifyHost, normalizeHost } from './portals/host.ts';
+export type { HostClass } from './portals/host.ts';
+export { RESERVED_NAMES, isReservedName } from './portals/reserved.ts';
+export {
+  EMPTY_REGISTRY,
+  PORTAL_STATUSES,
+  REGISTRY_ISSUE_CODES,
+  REGISTRY_LIMITS,
+  REGISTRY_SCHEMA_VERSION,
+  findPortal,
+  parseRegistry,
+  portalName,
+} from './portals/registry.ts';
+export type { Portal, PortalRegistry, PortalStatus, RegistryIssue, RegistryIssueCode, RegistryResult } from './portals/registry.ts';
+export { ALLOWED_METHODS, SECURITY_TXT_PATH, routeRequest } from './portals/route.ts';
+export type { Route, RouteRequest } from './portals/route.ts';
