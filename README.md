@@ -34,14 +34,16 @@ Prometeum is an open, multilingual educational and cultural portal with its own 
 
 | Path | Purpose |
 |---|---|
-| `site/` | coming-soon page (Slovak, Czech, English), `security.txt`, security headers |
-| `packages/jadro/` | the core (“jadro”): languages and UI messages; blocks and the renderer follow in M1. Runs on Workers and Node.js, no dependencies |
+| `site/` | the gateway’s coming-soon page (Slovak, Czech, English), `security.txt`, security headers |
+| `packages/jadro/` | the core (“jadro”): languages, UI messages, content blocks and the renderer, the portal registry and routing. Runs on Workers and Node.js, no dependencies |
+| `packages/verejna/` | the public Worker: by host it serves the gateway (`prometeum.app`), a portal (`<name>.prometeum.app`) or one generic 404, with security headers on every response ([ADR-0013](docs/adr/0013-register-portalov-a-smerovanie.md)) |
+| `portaly/register.json` | the portal registry (data, not code), checked against the schema in CI |
 | `tsconfig.base.json` | shared strict TypeScript settings (type checking only) |
 | `scripts/` | dependency-free checks run in CI: the coming-soon page (`check-site.mjs`) and repository policy, e.g. no install-time scripts (`check-policy.mjs`) |
 | `docs/adr/` | architecture decision records |
 | `CLAUDE.md` | working rules for AI agents |
 
-Development needs Node.js 24+ and pnpm (the exact version is pinned in `package.json`): `pnpm install`, `pnpm run typecheck`, `pnpm run test`, `pnpm run check`, `pnpm run dev`. Tools are described in [ADR-0010](docs/adr/0010-nastroje-m1.md).
+Development needs Node.js 24+ and pnpm (the exact version is pinned in `package.json`): `pnpm install`, `pnpm run typecheck`, `pnpm run test`, `pnpm run check`, `pnpm run dev` (the gateway; a portal: `pnpm run dev -- --host kniznica.prometeum.app`). Tools are described in [ADR-0010](docs/adr/0010-nastroje-m1.md). After changing `wrangler.jsonc`, regenerate the Worker types: `pnpm exec wrangler types packages/verejna/worker-configuration.d.ts`.
 
 ## Security
 
