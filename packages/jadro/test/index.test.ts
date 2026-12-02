@@ -24,7 +24,6 @@ it('exposes the public API', () => {
     'SCHEMA_VERSION',
     'SECURITY_TXT_PATH',
     'classifyHost',
-    'escapeHtml',
     'findPortal',
     'isLanguage',
     'isReservedName',
@@ -36,6 +35,7 @@ it('exposes the public API', () => {
     'placeholderNames',
     'portalName',
     'renderDocument',
+    'renderPage',
     'routeRequest',
   ]);
 });

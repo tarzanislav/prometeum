@@ -8,7 +8,7 @@ import registerData from '../../../portaly/register.json' with { type: 'json' };
 import { handle, loadRegistry } from '../src/handler.ts';
 import type { Assets, Context } from '../src/handler.ts';
 import { SECURITY_HEADERS, SECURITY_TXT_CONTENT_TYPE, secure } from '../src/headers.ts';
-import { notFoundPage, portalPage, renderPage, serverErrorText } from '../src/pages.ts';
+import { notFoundPage, paragraph, portalPage, serverErrorText } from '../src/pages.ts';
 
 const DOMAIN = 'prometeum.app';
 const registry = loadRegistry(registerData);
@@ -258,13 +258,16 @@ describe('pages', () => {
     assertSafeHtml(notFoundPage('cs', DOMAIN));
   });
 
-  it('renders the text through the block renderer with Slovak typography', () => {
-    const html = renderPage({ language: 'sk', domain: DOMAIN, title: 't', heading: 'h', text: 'Ide o test.', noindex: false });
-    assert.ok(html.includes('<p>Ide o\u00a0test.</p>'));
+  it('renders the content through the block renderer and the heading as plain text', () => {
+    const html = notFoundPage('sk', DOMAIN);
+    assert.ok(html.includes('<p>Táto adresa neexistuje alebo bola presunutá.</p>'));
+    assert.equal(paragraph('sk', 'Ide o test.').blocks.length, 1);
+    const forged = { ...registry.portals[0], name: { sk: 'Ide o test' } } as Portal;
+    assert.ok(portalPage(forged, 'sk', DOMAIN).includes('<h1>Ide o test</h1>'), 'headings are plain escaped text');
   });
 
-  it('refuses to render content the block model rejects', () => {
-    assert.throws(() => renderPage({ language: 'en', domain: DOMAIN, title: 't', heading: 'h', text: 'a\u202eb', noindex: true }), /Invalid page content/);
+  it('refuses content the block model rejects', () => {
+    assert.throws(() => paragraph('en', 'a\u202eb'), /Invalid page content/);
   });
 });
 

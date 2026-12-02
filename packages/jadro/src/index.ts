@@ -28,7 +28,8 @@ export { ISSUE_CODES, RENDER_ERROR_CODES, RenderError } from './blocks/issues.ts
 export type { Issue, IssueCode, RenderErrorCode } from './blocks/issues.ts';
 export { parseDocument, renderDocument } from './blocks/document.ts';
 export type { ParseResult, RenderContext } from './blocks/document.ts';
-export { escapeHtml } from './html.ts';
+export { renderPage } from './page.ts';
+export type { PageOptions } from './page.ts';
 export { classifyHost, normalizeHost } from './portals/host.ts';
 export type { HostClass } from './portals/host.ts';
 export { RESERVED_NAMES, isReservedName } from './portals/reserved.ts';

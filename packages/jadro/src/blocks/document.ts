@@ -154,15 +154,25 @@ class Services implements RenderServices {
  * Renders a validated document to a deterministic HTML fragment; throws RenderError instead of emitting anything unsafe.
  */
 export function renderDocument(document: ContentDocument, context: RenderContext = {}): string {
+  return writeDocument(document, context).toString();
+}
+
+/**
+ * To isté ako renderDocument(), ale vráti uzavretý fragment pre HtmlWriter.append() (šablóna stránky). Interné –
+ * nie je vo verejnom API jadra. / Same as renderDocument() but returns a closed fragment writer; internal.
+ */
+export function writeDocument(document: ContentDocument, context: RenderContext = {}): HtmlWriter {
   if (!VALIDATED.has(document)) throw new RenderError('document.notParsed', '');
   const services = new Services(document.language, context);
-  const parts: string[] = [];
+  const out = new HtmlWriter();
   document.blocks.forEach((block, index) => {
     services.path = `/blocks/${index}`;
-    const out = new HtmlWriter();
+    // Každý blok má vlastný zapisovač – append() overí, že je uzavretý. / Each block must close what it opens.
+    const part = new HtmlWriter();
     const definition: BlockDefinition<Block> = BLOCKS[block.type];
-    definition.render(out, block, services);
-    parts.push(out.toString());
+    definition.render(part, block, services);
+    if (index > 0) out.text('\n');
+    out.append(part);
   });
-  return parts.join('\n');
+  return out;
 }

@@ -46,6 +46,67 @@ describe('HtmlWriter', () => {
     assert.equal(out.toString(), '');
   });
 
+  it('keeps page shell tags and attributes out of fragments', () => {
+    const out = new HtmlWriter();
+    // @ts-expect-error – kostra stránky nepatrí do fragmentu / page tags are not fragment tags
+    assert.throws(() => out.open('html'), /tag not allowed/);
+    // @ts-expect-error – meta len v stránke / meta only in a page
+    assert.throws(() => out.empty('meta'), /tag not allowed/);
+    // @ts-expect-error – class len v stránke / class only in a page
+    assert.throws(() => out.open('p', [['class', 'x']]), /attribute not allowed/);
+    assert.equal(out.toString(), '');
+  });
+
+  it('writes a page shell with a doctype and its own allowlist', () => {
+    const page = HtmlWriter.page();
+    page.open('html', [['lang', 'sk']]);
+    page.open('head');
+    page.empty('meta', [['charset', 'utf-8']]);
+    page.empty('link', [['rel', 'stylesheet'], ['href', '/a.css']]);
+    page.open('title');
+    page.text('</title><script>');
+    page.close('title');
+    page.close('head');
+    page.open('body');
+    page.open('p', [['class', 'stav']]);
+    page.close('p');
+    page.close('body');
+    page.close('html');
+    assert.equal(
+      page.toString(),
+      '<!doctype html><html lang="sk"><head><meta charset="utf-8"><link rel="stylesheet" href="/a.css"><title>&lt;/title&gt;&lt;script&gt;</title></head><body><p class="stav"></p></body></html>',
+    );
+    for (const tag of ['script', 'style', 'iframe', 'base', 'form']) assert.throws(() => page.open(tag as ContainerTag), /tag not allowed/, tag);
+    assert.throws(() => page.empty('meta', [['http-equiv' as AttributeName, 'refresh']]), /attribute not allowed/);
+    assert.throws(() => page.open('p', [['style' as AttributeName, 'x']]), /attribute not allowed/);
+  });
+
+  it('appends only closed fragments, never raw HTML or a page', () => {
+    const fragment = new HtmlWriter();
+    fragment.open('p');
+    fragment.text('<b>');
+    fragment.close('p');
+    const page = HtmlWriter.page();
+    page.append(fragment);
+    assert.equal(page.toString(), '<!doctype html><p>&lt;b&gt;</p>');
+    const open = new HtmlWriter();
+    open.open('p');
+    assert.throws(() => page.append(open), /unclosed/);
+    assert.throws(() => new HtmlWriter().append(HtmlWriter.page() as unknown as HtmlWriter), /only a fragment/);
+    assert.throws(() => page.append({ toString: () => '<script>' } as unknown as HtmlWriter), TypeError);
+    // Podtrieda nemôže podstrčiť surové HTML cez toString(). / A subclass cannot inject raw HTML via toString().
+    class Sneaky extends HtmlWriter {
+      override toString(): string {
+        return '<script>alert(1)</script>';
+      }
+    }
+    const sneaky = new Sneaky();
+    sneaky.text('ok');
+    const target = new HtmlWriter();
+    target.append(sneaky);
+    assert.equal(target.toString(), 'ok');
+  });
+
   it('refuses mismatched and unclosed elements', () => {
     const out = new HtmlWriter();
     out.open('ul');

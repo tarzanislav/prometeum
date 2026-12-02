@@ -9,10 +9,38 @@ const CONTAINER_TAGS = [
 const VOID_TAGS = ['br', 'hr', 'img'] as const;
 const ATTRIBUTE_NAMES = ['id', 'href', 'rel', 'src', 'alt', 'width', 'height', 'loading', 'decoding', 'fetchpriority'] as const;
 
+// Kostra stránky (šablóna stránky, ADR-0013) – povolené len v zapisovači z HtmlWriter.page(), nikdy v blokoch.
+// Page shell tags and attributes, allowed only in a writer from HtmlWriter.page(), never in block output.
+const PAGE_CONTAINER_TAGS = ['html', 'head', 'title', 'body', 'nav', 'main', 'footer', 'h1'] as const;
+const PAGE_VOID_TAGS = ['meta', 'link'] as const;
+const PAGE_ATTRIBUTE_NAMES = ['lang', 'charset', 'name', 'content', 'type', 'class'] as const;
+
 export type ContainerTag = (typeof CONTAINER_TAGS)[number];
 export type VoidTag = (typeof VOID_TAGS)[number];
 export type AttributeName = (typeof ATTRIBUTE_NAMES)[number];
 export type Attribute = readonly [name: AttributeName, value: string];
+export type PageContainerTag = (typeof PAGE_CONTAINER_TAGS)[number];
+export type PageVoidTag = (typeof PAGE_VOID_TAGS)[number];
+export type PageAttribute = readonly [name: AttributeName | (typeof PAGE_ATTRIBUTE_NAMES)[number], value: string];
+
+/** Druh zapisovača: fragment (bloky) alebo celá stránka. / Writer kind: a fragment (blocks) or a whole page. */
+export type WriterKind = 'fragment' | 'page';
+type ContainerOf<K extends WriterKind> = K extends 'page' ? ContainerTag | PageContainerTag : ContainerTag;
+type VoidOf<K extends WriterKind> = K extends 'page' ? VoidTag | PageVoidTag : VoidTag;
+type AttributeOf<K extends WriterKind> = K extends 'page' ? PageAttribute : Attribute;
+
+interface Profile {
+  readonly containers: readonly string[];
+  readonly voids: readonly string[];
+  readonly attributes: readonly string[];
+}
+
+const FRAGMENT: Profile = Object.freeze({ containers: CONTAINER_TAGS, voids: VOID_TAGS, attributes: ATTRIBUTE_NAMES });
+const PAGE: Profile = Object.freeze({
+  containers: Object.freeze([...CONTAINER_TAGS, ...PAGE_CONTAINER_TAGS]),
+  voids: Object.freeze([...VOID_TAGS, ...PAGE_VOID_TAGS]),
+  attributes: Object.freeze([...ATTRIBUTE_NAMES, ...PAGE_ATTRIBUTE_NAMES]),
+});
 
 const SPECIAL = /[&<>"']/g;
 
@@ -39,39 +67,64 @@ function escapeChar(char: string): string {
   }
 }
 
-function serialize(attributes: readonly Attribute[]): string {
+function serialize(attributes: readonly (readonly [name: string, value: string])[], allowed: readonly string[]): string {
   let out = '';
   for (const [name, value] of attributes) {
-    if (!(ATTRIBUTE_NAMES as readonly string[]).includes(name)) throw new Error('HtmlWriter: attribute not allowed');
+    if (!allowed.includes(name)) throw new Error('HtmlWriter: attribute not allowed');
     out += ` ${name}="${escapeHtml(value)}"`;
   }
   return out;
 }
 
-/** Zapisovač HTML fragmentu; výsledok je vždy dobre vnorený. / Writes a well-formed HTML fragment. */
-export class HtmlWriter {
+/**
+ * Zapisovač HTML; výsledok je vždy dobre vnorený. `new HtmlWriter()` píše fragment (bloky), `HtmlWriter.page()`
+ * celú stránku s kostrou. Metóda na surové HTML neexistuje – pripojiť sa dá len iný uzavretý fragment.
+ * Writes well-formed HTML: a fragment by default, a whole page from HtmlWriter.page(). There is no raw-HTML method;
+ * only another closed fragment writer can be appended.
+ */
+export class HtmlWriter<K extends WriterKind = 'fragment'> {
   readonly #parts: string[] = [];
-  readonly #open: ContainerTag[] = [];
+  readonly #open: string[] = [];
+  #profile: Profile = FRAGMENT;
 
-  open(tag: ContainerTag, attributes: readonly Attribute[] = []): void {
-    if (!(CONTAINER_TAGS as readonly string[]).includes(tag)) throw new Error('HtmlWriter: tag not allowed');
-    this.#parts.push(`<${tag}${serialize(attributes)}>`);
+  /** Zapisovač celej stránky: začne <!doctype html> a povolí aj značky kostry. / A writer for a whole page. */
+  static page(): HtmlWriter<'page'> {
+    const out = new HtmlWriter<'page'>();
+    out.#profile = PAGE;
+    out.#parts.push('<!doctype html>');
+    return out;
+  }
+
+  open(tag: ContainerOf<K>, attributes: readonly AttributeOf<K>[] = []): void {
+    if (!this.#profile.containers.includes(tag)) throw new Error('HtmlWriter: tag not allowed');
+    this.#parts.push(`<${tag}${serialize(attributes, this.#profile.attributes)}>`);
     this.#open.push(tag);
   }
 
-  close(tag: ContainerTag): void {
+  close(tag: ContainerOf<K>): void {
     if (this.#open.pop() !== tag) throw new Error('HtmlWriter: mismatched closing tag');
     this.#parts.push(`</${tag}>`);
   }
 
-  /** Prázdny prvok (br, hr, img). / A void element. */
-  empty(tag: VoidTag, attributes: readonly Attribute[] = []): void {
-    if (!(VOID_TAGS as readonly string[]).includes(tag)) throw new Error('HtmlWriter: tag not allowed');
-    this.#parts.push(`<${tag}${serialize(attributes)}>`);
+  /** Prázdny prvok (br, hr, img; v stránke aj meta, link). / A void element. */
+  empty(tag: VoidOf<K>, attributes: readonly AttributeOf<K>[] = []): void {
+    if (!this.#profile.voids.includes(tag)) throw new Error('HtmlWriter: tag not allowed');
+    this.#parts.push(`<${tag}${serialize(attributes, this.#profile.attributes)}>`);
   }
 
   text(value: string): void {
     this.#parts.push(escapeHtml(value));
+  }
+
+  /**
+   * Pripojí obsah iného uzavretého fragmentu. Číta jeho vnútorné časti (nie toString(), ktorý by podtrieda mohla
+   * prepísať), takže sa pripojí len to, čo vzniklo cez bezpečné metódy. Stránku pripojiť nemožno.
+   * Appends another closed fragment writer by reading its private parts, never its (overridable) toString().
+   */
+  append(fragment: HtmlWriter): void {
+    if (fragment.#profile !== FRAGMENT) throw new Error('HtmlWriter: only a fragment can be appended');
+    if (fragment.#open.length > 0) throw new Error('HtmlWriter: unclosed tag');
+    this.#parts.push(...fragment.#parts);
   }
 
   toString(): string {
