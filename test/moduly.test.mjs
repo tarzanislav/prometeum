@@ -1,6 +1,7 @@
 // Načíta každý modul v packages/*/src, aby meranie pokrytia videlo aj súbory bez testov (nález Strážcu S2, M1-1).
 // Imports every source module so that coverage also counts files no test imports yet.
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { it } from 'node:test';
@@ -21,7 +22,8 @@ async function sources(dir) {
 it('every source module loads', async () => {
   const files = [];
   for (const pkg of await readdir(packagesDir, { withFileTypes: true })) {
-    if (pkg.isDirectory()) files.push(...(await sources(join(packagesDir, pkg.name, 'src'))));
+    const src = join(packagesDir, pkg.name, 'src');
+    if (pkg.isDirectory() && existsSync(src)) files.push(...(await sources(src)));
   }
   assert.ok(files.length > 0, 'no source modules found');
   for (const file of files) await import(pathToFileURL(file).href);
