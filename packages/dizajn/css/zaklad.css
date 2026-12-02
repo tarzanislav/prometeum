@@ -1,0 +1,255 @@
+/* Prometeum – základné štýly v1 (ADR-0012). Ručne písané; hodnoty berie len z tokenov (tokeny.css).
+   Base styles: load after tokeny.css. Layers keep specificity flat, so nothing needs !important. */
+@layer tokeny, zaklad, rozlozenie, komponenty, pomocky;
+
+@layer zaklad {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  html {
+    font-size: var(--mierka-korena);
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    background: var(--farba-pozadie);
+  }
+
+  body {
+    margin: 0;
+    min-block-size: 100vh;
+    min-block-size: 100dvh;
+    background: var(--farba-pozadie);
+    color: var(--farba-text);
+    font-family: var(--pismo-rozhranie);
+    font-size: var(--typo-0);
+    line-height: var(--riadkovanie-text);
+    overflow-wrap: break-word;
+  }
+
+  /* Nadpisy: knižné písmo, vyvážené riadky. / Headings: book face, balanced lines. */
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    margin-block: 0 var(--medzera-4);
+    font-family: var(--pismo-kniha);
+    font-weight: 600;
+    line-height: var(--riadkovanie-nadpis);
+    text-wrap: balance;
+    hyphens: manual;
+  }
+
+  h1 {
+    font-size: var(--typo-5);
+  }
+
+  h2 {
+    font-size: var(--typo-4);
+  }
+
+  h3 {
+    font-size: var(--typo-3);
+  }
+
+  h4 {
+    font-size: var(--typo-2);
+  }
+
+  h5 {
+    font-size: var(--typo-1);
+  }
+
+  h6 {
+    font-size: var(--typo-0);
+  }
+
+  p,
+  ul,
+  ol,
+  dl,
+  blockquote,
+  figure,
+  pre,
+  table {
+    margin-block: 0 var(--medzera-4);
+  }
+
+  /* Súvislý text: pekné zalomenie a delenie slov podľa jazyka v atribúte lang.
+     Running text: pretty wrapping; hyphenation follows the element's lang (dictionary of the browser). */
+  p,
+  li,
+  dd,
+  blockquote,
+  figcaption,
+  td {
+    text-wrap: pretty;
+  }
+
+  :where([lang]) :is(p, li, dd, blockquote, figcaption) {
+    -webkit-hyphens: auto;
+    hyphens: auto;
+    hyphenate-limit-chars: 6 3 3;
+  }
+
+  :is(code, kbd, pre, samp, a[href^="http"]) {
+    hyphens: manual;
+  }
+
+  small {
+    font-size: var(--typo-m1);
+  }
+
+  a {
+    color: var(--farba-odkaz);
+    text-decoration-thickness: 0.07em;
+    text-underline-offset: 0.18em;
+  }
+
+  a:hover {
+    text-decoration-thickness: 0.14em;
+  }
+
+  /* Zameranie klávesnicou: vždy viditeľné, aj v režime nútených farieb (obrys sa nestratí). */
+  :focus-visible {
+    outline: var(--zameranie-hrubka) solid var(--farba-zameranie);
+    outline-offset: var(--zameranie-odsadenie);
+  }
+
+  :target {
+    scroll-margin-block: var(--medzera-7);
+  }
+
+  mark {
+    background: var(--farba-zvyraznenie);
+    color: var(--farba-text);
+    padding-inline: 0.1em;
+    border-radius: var(--zaoblenie-1);
+  }
+
+  ::selection {
+    background: var(--farba-vyber);
+    color: var(--farba-text);
+  }
+
+  code,
+  kbd,
+  pre,
+  samp {
+    font-family: var(--pismo-kod);
+    font-size: 0.92em;
+  }
+
+  pre {
+    overflow-x: auto;
+    padding: var(--medzera-4);
+    background: var(--farba-plocha-tlmena);
+    border-radius: var(--zaoblenie-2);
+    line-height: var(--riadkovanie-tesne);
+  }
+
+  blockquote {
+    margin-inline: 0;
+    padding-inline-start: var(--medzera-5);
+    border-inline-start: calc(3 * var(--okraj-hrubka)) solid var(--farba-akcent);
+    font-family: var(--pismo-kniha);
+  }
+
+  hr {
+    margin-block: var(--medzera-7);
+    border: 0;
+    border-block-start: var(--okraj-hrubka) solid var(--farba-okraj);
+  }
+
+  table {
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+  }
+
+  th,
+  td {
+    padding: var(--medzera-2) var(--medzera-3);
+    border-block-end: var(--okraj-hrubka) solid var(--farba-okraj);
+    text-align: start;
+  }
+
+  abbr[title] {
+    text-decoration: underline dotted;
+  }
+
+  img,
+  picture,
+  svg,
+  video,
+  canvas {
+    display: block;
+    max-inline-size: 100%;
+    block-size: auto;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+    color: inherit;
+  }
+
+  input,
+  select,
+  textarea {
+    border: var(--okraj-hrubka) solid var(--farba-okraj-ovladac);
+    border-radius: var(--zaoblenie-1);
+    background: var(--farba-plocha);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    html:focus-within {
+      scroll-behavior: smooth;
+    }
+  }
+}
+
+/* Rozloženie: kontajnery pre container queries a tok obsahu. / Layout primitives. */
+@layer rozlozenie {
+  /* Komponent sa prispôsobí šírke svojho kontajnera (@container obsah (min-width: …)), nie oknu. */
+  .kontajner {
+    container: obsah / inline-size;
+  }
+
+  .obal {
+    inline-size: min(100% - 2 * var(--medzera-4), 72rem);
+    margin-inline: auto;
+  }
+
+  .citanie {
+    max-inline-size: var(--miera);
+    font-family: var(--pismo-kniha);
+  }
+
+  .tok > * {
+    margin-block: 0;
+  }
+
+  .tok > * + * {
+    margin-block-start: var(--tok-medzera, var(--medzera-4));
+  }
+}
+
+@layer pomocky {
+  /* Text len pre čítačky obrazovky. / Visually hidden, still read by screen readers. */
+  .vizualne-skryte:not(:focus, :active) {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+}

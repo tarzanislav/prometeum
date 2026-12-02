@@ -1,0 +1,9 @@
+// Testy a skript generátora bežia v Node.js, preto poznajú typy Node.js.
+// Tests and the generator script run on Node.js and may use Node.js types.
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "include": ["src/**/*.ts", "scripts/**/*.ts", "test/**/*.ts"]
+}
