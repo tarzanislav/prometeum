@@ -6,5 +6,10 @@ export const sk = {
   'nav.skipToContent': 'Preskočiť na obsah',
   'error.notFound.title': 'Stránka sa nenašla',
   'error.notFound.text': 'Táto adresa neexistuje alebo bola presunutá.',
+  'error.notFound.pageTitle': 'Stránka sa nenašla – Prometeum',
+  'error.server': 'Nastala chyba na našej strane. Skúste to, prosím, o chvíľu znova.',
+  'portal.preparing.title': '{$name} – pripravujeme',
+  'portal.preparing.status': 'Pripravujeme',
+  'portal.preparing.text': 'Tento portál platformy Prometeum práve pripravujeme. Čoskoro tu nájdete jeho obsah.',
   'footer.copyright': '© {$year} Prometeum',
 } as const;

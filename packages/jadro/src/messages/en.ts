@@ -6,5 +6,10 @@ export const en = {
   'nav.skipToContent': 'Skip to content',
   'error.notFound.title': 'Page not found',
   'error.notFound.text': 'This address does not exist or has moved.',
+  'error.notFound.pageTitle': 'Page not found – Prometeum',
+  'error.server': 'Something went wrong on our side. Please try again in a moment.',
+  'portal.preparing.title': '{$name} – coming soon',
+  'portal.preparing.status': 'Coming soon',
+  'portal.preparing.text': 'This Prometeum portal is being prepared. Its content will appear here soon.',
   'footer.copyright': '© {$year} Prometeum',
 } as const satisfies Catalog;

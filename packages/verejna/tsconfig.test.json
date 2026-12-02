@@ -1,0 +1,11 @@
+// Testy bežia v Node.js (node:test) a poznajú typy Node.js. Kontrolujú sa len testy a moduly, ktoré importujú
+// (spoločné webové API Request/Response); vstupný bod index.ts s typmi Workers kontroluje tsconfig.json.
+// Tests run on Node.js; only tests and the modules they import (plain web APIs) are checked here.
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "resolveJsonModule": true
+  },
+  "include": ["test/**/*.ts"]
+}

@@ -1,0 +1,14 @@
+{
+  "name": "@prometeum/verejna",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Prometeum public Worker: by host it serves the platform gateway, a registered portal or one generic 404. Read-only, no storage bindings.",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "dependencies": {
+    "@prometeum/jadro": "workspace:*"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json"
+  }
+}
