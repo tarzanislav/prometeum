@@ -18,11 +18,19 @@ for (const f of files) {
   const name = f.split('/').at(-1);
   if (/^\.?pnpmfile\./i.test(name)) fail(`${f}: súbory pnpmfile sú zakázané (spúšťajú kód pri inštalácii)`);
   if (name === '.npmrc' || name === '.yarnrc' || name === '.yarnrc.yml') fail(`${f}: nastavenia správcu balíkov patria len do pnpm-workspace.yaml`);
+  // binding.gyp spúšťa node-gyp ako skrytý inštalačný skript.
+  if (/\.gypi?$/i.test(name)) fail(`${f}: súbory .gyp sú zakázané (node-gyp by ich zostavil pri inštalácii)`);
+}
+
+// pnpm dosadzuje do pnpm-workspace.yaml premenné prostredia (${VAR}), takže v CI a vo Workers Builds
+// by mohol platiť iný obsah. Premenné v ňom preto nepripúšťame vôbec (nález Strážcu S4).
+if (/\$\{/.test(await readFile(join(root, 'pnpm-workspace.yaml'), 'utf8'))) {
+  fail('pnpm-workspace.yaml: premenné prostredia (${…}) sú zakázané – nastavenie musí byť rovnaké všade');
 }
 
 // 2) Politika pnpm musí platiť tak, ako ju vidí samotný pnpm (nie podľa textu súboru – ten sa dá oklamať).
-//    Premenné prostredia npm_config_* a pnpm_config_* sa ignorujú, aby výsledok nezávisel od počítača.
-const cleanEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(npm|pnpm)_config_/i.test(k)));
+//    pnpm sa spúšťa s minimálnym prostredím (len PATH a HOME), aby výsledok nezávisel od počítača ani od CI.
+const cleanEnv = { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? root };
 const pnpmConfig = (key) => execFileSync('pnpm', ['config', 'get', key], { cwd: root, env: cleanEnv, encoding: 'utf8' }).trim();
 const EXPECTED = { ignoreScripts: 'true', strictDepBuilds: 'true', blockExoticSubdeps: 'true', trustPolicy: 'no-downgrade', engineStrict: 'true', pnpmfile: 'undefined', globalPnpmfile: 'undefined' };
 for (const [key, value] of Object.entries(EXPECTED)) {
@@ -33,7 +41,8 @@ const age = Number(pnpmConfig('minimumReleaseAge'));
 if (!(age >= 10080)) fail('pnpm: minimumReleaseAge musí byť aspoň 10080 (7 dní)');
 let allowBuilds = {};
 try {
-  allowBuilds = JSON.parse(pnpmConfig('allowBuilds') || '{}');
+  const raw = pnpmConfig('allowBuilds');
+  allowBuilds = raw === '' || raw === 'undefined' ? {} : JSON.parse(raw);
 } catch {
   fail('pnpm: allowBuilds sa nedá prečítať');
 }
@@ -43,7 +52,7 @@ for (const [pkg, allowed] of Object.entries(allowBuilds ?? {})) {
 
 // 3) Každý package.json: len vymenované skripty. Ostatné (postinstall, prepare, pnpm:devPreinstall…)
 //    by pnpm mohol spustiť sám pri inštalácii alebo zverejnení. Nový skript = zmena tohto zoznamu (R3).
-const ALLOWED_SCRIPTS = new Set(['check', 'typecheck', 'test', 'dev', 'generuj']);
+const ALLOWED_SCRIPTS = new Set(['check', 'typecheck', 'test', 'dev']);
 const manifests = files.filter((f) => f.split('/').at(-1) === 'package.json');
 for (const f of manifests) {
   const pkg = JSON.parse(await readFile(join(root, f), 'utf8'));
