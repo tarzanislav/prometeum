@@ -2,7 +2,7 @@
   "name": "@prometeum/jadro",
   "version": "0.0.0",
   "private": true,
-  "description": "Prometeum core: languages, messages and (from M1) blocks and the renderer. Runtime-agnostic, no dependencies.",
+  "description": "Prometeum core: languages, messages, content blocks and the HTML renderer. Runtime-agnostic, no dependencies.",
   "license": "AGPL-3.0-only",
   "type": "module",
   "exports": {

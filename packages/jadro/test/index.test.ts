@@ -1,11 +1,47 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import * as core from '../src/index.ts';
-import type { Catalog } from '../src/index.ts';
+import type { Block, BlockType, Catalog, ContentDocument, Issue, ParseResult } from '../src/index.ts';
 
 it('exposes the public API', () => {
-  assert.deepEqual(Object.keys(core).sort(), ['CATALOGS', 'DEFAULT_LANGUAGE', 'LANGUAGES', 'isLanguage', 'message', 'negotiateLanguage', 'placeholderNames']);
+  assert.deepEqual(Object.keys(core).sort(), [
+    'BLOCK_TYPES',
+    'CATALOGS',
+    'DEFAULT_LANGUAGE',
+    'ISSUE_CODES',
+    'LANGUAGES',
+    'LIMITS',
+    'MARKS',
+    'RENDER_ERROR_CODES',
+    'RenderError',
+    'SCHEMA_VERSION',
+    'isLanguage',
+    'message',
+    'negotiateLanguage',
+    'parseDocument',
+    'placeholderNames',
+    'renderDocument',
+  ]);
 });
+
+it('parses and renders through the public API', () => {
+  const result: ParseResult = core.parseDocument({
+    schema: core.SCHEMA_VERSION,
+    language: core.DEFAULT_LANGUAGE,
+    blocks: [{ id: 'a', type: 'paragraph', content: [{ type: 'text', text: 'Ahoj <svet>' }] }],
+  });
+  assert.ok(result.ok);
+  const document: ContentDocument = result.document;
+  assert.equal(core.renderDocument(document), '<p>Ahoj &lt;svet&gt;</p>');
+  const failed = core.parseDocument({});
+  const issues: readonly Issue[] = failed.ok ? [] : failed.issues;
+  assert.deepEqual(JSON.parse(JSON.stringify(issues)), [{ path: '/schema', code: 'field.missing' }]);
+});
+
+// Typ bloku z únie Block sa musí zhodovať so zoznamom BLOCK_TYPES. / Block['type'] must equal BlockType.
+type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
+const blockTypesMatch: Equal<Block['type'], BlockType> = true;
+void blockTypesMatch;
 
 // Kontroly typov: neúplný alebo rozšírený katalóg musí zlyhať už pri `pnpm run typecheck`.
 // Type-level checks: an incomplete or extended catalog must fail type checking.
