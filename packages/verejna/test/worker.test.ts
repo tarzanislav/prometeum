@@ -1,8 +1,10 @@
-// Integračné testy skutočného Workera v lokálnom workerd cez Wrangler (createTestHarness, ADR-0013):
-// rovnaký wrangler.jsonc, statické súbory zo site/, _headers aj run_worker_first ako v produkcii.
+// Integračné testy skutočného Workera prometeum-verejna v lokálnom workerd cez Wrangler (createTestHarness,
+// ADR-0013): jeho produkčný packages/verejna/wrangler.jsonc, statické súbory zo site/, _headers a run_worker_first.
 // Hostiteľa určuje absolútna adresa požiadavky. Harness podáva Workeru adresu ako http:// – smerovanie od schémy
 // nezávisí. Nič sa nesťahuje zo siete (CLOUDFLARE_CF_FETCH_ENABLED=false) a nič sa nenasadzuje.
-// Integration tests of the real Worker in local workerd through Wrangler's test harness, with the production config.
+// V produkcii podáva prometeum.app statický Worker z koreňového wrangler.jsonc; tu sa brána overuje cez kód
+// Workera (rovnaké súbory a hlavičky), statickú bránu kontroluje scripts/check-site.mjs.
+// Integration tests of the prometeum-verejna Worker in local workerd with its production config.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { after, before, describe, it } from 'node:test';
@@ -15,7 +17,7 @@ process.env['CLOUDFLARE_CF_FETCH_ENABLED'] = 'false';
 process.env['WRANGLER_SEND_METRICS'] = 'false';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
-const server = createTestHarness({ root, workers: [{ configPath: './wrangler.jsonc' }] });
+const server = createTestHarness({ root, workers: [{ configPath: './packages/verejna/wrangler.jsonc' }] });
 
 before(async () => {
   await server.listen();
@@ -41,7 +43,7 @@ function assertSecurityHeaders(result: Result, label: string): void {
 }
 
 describe('public Worker (workerd)', () => {
-  it('serves the gateway (coming-soon page) on prometeum.app', async () => {
+  it('serves the gateway (coming-soon page) on prometeum.app through the Worker code', async () => {
     const home = await get('https://prometeum.app/');
     assert.equal(home.status, 200);
     assert.match(home.headers.get('Content-Type') ?? '', /^text\/html/);

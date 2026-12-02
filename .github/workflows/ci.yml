@@ -47,12 +47,13 @@ jobs:
       - name: Inštalácia podľa lockfile / Install from lockfile
         run: pnpm install --frozen-lockfile --config.ignore-scripts=false
 
-      # Typy prostredia Workers sú vygenerované (wrangler types) a uložené v repozitári (ADR-0013). --check porovná
-      # len odtlačok v hlavičke súboru, preto ich ešte vygenerujeme znova a porovnáme celý súbor (aj ručnú úpravu).
+      # Typy prostredia Workers sú vygenerované (wrangler types) a uložené v repozitári (ADR-0013). Súbor sa najprv
+      # zmaže a vygeneruje znova z packages/verejna/wrangler.jsonc, potom sa celý porovná s commitom – odhalí
+      # zastarané typy aj ručnú úpravu (--check porovná len odtlačok v hlavičke).
       - name: Typy Workera / Worker types (wrangler types)
         run: |
-          pnpm exec wrangler types packages/verejna/worker-configuration.d.ts --check
-          pnpm exec wrangler types packages/verejna/worker-configuration.d.ts
+          rm packages/verejna/worker-configuration.d.ts
+          pnpm exec wrangler types -c packages/verejna/wrangler.jsonc packages/verejna/worker-configuration.d.ts
           git diff --exit-code -- packages/verejna/worker-configuration.d.ts
 
       - name: Kontrola typov / Type check (TypeScript 7)
@@ -65,5 +66,8 @@ jobs:
       - name: Kontroly stránky / Site checks
         run: pnpm run check
 
+      # Dva Workery (ADR-0013): statická brána prometeum.app a verejný Worker pre subdomény.
       - name: Overenie konfigurácie nasadenia / Validate deploy config (bez nasadenia)
-        run: pnpm exec wrangler deploy --dry-run
+        run: |
+          pnpm exec wrangler deploy --dry-run
+          pnpm exec wrangler deploy --dry-run -c packages/verejna/wrangler.jsonc

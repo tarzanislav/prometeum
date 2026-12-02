@@ -1,37 +1,24 @@
-// Verejná časť Prometea (M1-4, ADR-0013): Worker podľa hostiteľa podá bránu platformy (dnes stránka
-// „pripravujeme“ zo site/), portál z registra (portaly/register.json, pribalený k Workeru) alebo všeobecnú 404.
-// Žiadne väzby na D1, KV ani R2 – verejná časť nemá cestu na zápis. Zmena tohto súboru je trieda R3.
-// Public site: routes by host to the gateway, a registered portal or a generic 404. No storage bindings.
-// Po zmene väzieb či premenných: pnpm exec wrangler types packages/verejna/worker-configuration.d.ts
+// Dočasná stránka „Prometeum – pripravujeme“ (M0). Iba statické súbory, žiadny kód Workera.
+// Coming-soon page (M0). Static assets only, no Worker code. Changing this file is risk class R3.
+// Brána ostáva statická – zadarmo a bez denného limitu Workers. Portály, www a 404 subdomén obsluhuje samostatný
+// Worker prometeum-verejna (packages/verejna/wrangler.jsonc) – ADR-0013. Gateway stays static; see ADR-0013.
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
-  // Názov nemeniť – je naň napojený Workers Builds. / Do not rename: Workers Builds is attached to it.
   "name": "prometeum-pripravujeme",
-  "main": "packages/verejna/src/index.ts",
   "compatibility_date": "2026-11-23",
   // Bez telemetrie Wrangleru (súkromie).
   "send_metrics": false,
   "assets": {
     "directory": "./site",
-    // Len na čítanie statických súborov. / Read-only access to the static files.
-    "binding": "ASSETS",
-    // Každá požiadavka ide najprv do Workera: rozhoduje hostiteľ a hlavičky nastavuje kód (ADR-0013).
-    "run_worker_first": true,
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "404-page"
   },
-  "vars": {
-    // Doména platformy; adresy sú nastavenia, nie kód (ADR-0007). Musí sedieť s routes nižšie.
-    "PLATFORM_DOMAIN": "prometeum.app"
-  },
-  // Jediné verejné adresy sú prometeum.app a jeho subdomény; adresa *.workers.dev je vypnutá.
+  // Jediná verejná adresa je prometeum.app; adresa *.workers.dev je vypnutá.
   "workers_dev": false,
   // Verejné náhľady na *.workers.dev sú vypnuté: prezrádzali by subdoménu účtu a neschválený obsah.
   // Workers Builds nasadzuje len z vetvy main (buildy ostatných vetiev vypnuté) – ADR-0003.
   "preview_urls": false,
   "routes": [
-    { "pattern": "prometeum.app", "custom_domain": true },
-    // Portály a www. Potrebuje proxovaný záznam DNS „*“ v zóne prometeum.app (ADR-0013).
-    { "pattern": "*.prometeum.app/*", "zone_name": "prometeum.app" }
+    { "pattern": "prometeum.app", "custom_domain": true }
   ]
 }
