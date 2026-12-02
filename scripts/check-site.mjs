@@ -3,6 +3,8 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+// Hlavičky, ktoré nastavuje Worker (ADR-0013). Node.js načíta .ts priamo (odstránenie typov).
+import { SECURITY_HEADERS as WORKER_HEADERS, SECURITY_TXT_CONTENT_TYPE } from '../packages/verejna/src/headers.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const site = join(root, 'site');
@@ -65,6 +67,18 @@ for (const r of rules) {
 const secRule = rules.find((r) => r.pattern === '/.well-known/security.txt');
 if (secRule?.set.get('content-type') !== 'text/plain; charset=utf-8') fail('_headers: chýba Content-Type text/plain; charset=utf-8 pre security.txt');
 const headers = globals[0]?.set ?? new Map();
+
+// Worker beží pred statickými súbormi a hlavičky nastavuje v kóde pre každú odpoveď (_headers na odpovede kódu
+// neplatí). Sada v kóde a v pravidle /* musí byť rovnaká – nižšie kontroly tak platia pre obe (ADR-0013).
+const workerHeaders = new Map(WORKER_HEADERS.map(([name, value]) => [name.toLowerCase(), value]));
+if (workerHeaders.size !== WORKER_HEADERS.length) fail('Worker: hlavička je v SECURITY_HEADERS dvakrát');
+for (const [name, value] of workerHeaders) {
+  if (headers.get(name) !== value) fail(`Worker a _headers sa líšia v hlavičke ${name} (packages/verejna/src/headers.ts)`);
+}
+for (const name of headers.keys()) {
+  if (!workerHeaders.has(name)) fail(`_headers nastavuje ${name}, Worker nie (packages/verejna/src/headers.ts)`);
+}
+if (SECURITY_TXT_CONTENT_TYPE !== secRule?.set.get('content-type')) fail('Worker a _headers sa líšia v Content-Type pre security.txt');
 
 // CSP sa overuje bielym zoznamom: povolené direktívy a len hodnoty 'none' / 'self'.
 const CSP_ALLOWED = {

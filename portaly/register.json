@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "portals": [
+    {
+      "slug": "kniznica",
+      "status": "preparing",
+      "languages": ["sk", "cs", "en"],
+      "defaultLanguage": "sk",
+      "name": { "sk": "Knižnica", "cs": "Knihovna", "en": "Library" }
+    }
+  ]
+}

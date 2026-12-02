@@ -1,6 +1,8 @@
 # Bezpečnostné hlavičky dočasnej stránky – ADR-0003, trieda R3.
 # Security headers for the coming-soon page. Changing this file is risk class R3.
 # Stránka nemá žiadne skripty ani cudzie zdroje, preto je politika maximálne prísna.
+# Worker (ADR-0013) nastavuje tú istú sadu v kóde pre každú odpoveď – packages/verejna/src/headers.ts;
+# zhodu kontroluje scripts/check-site.mjs. The Worker sets the same set in code; check-site.mjs enforces equality.
 /*
   Content-Security-Policy: default-src 'none'; img-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types 'none'; upgrade-insecure-requests
   Strict-Transport-Security: max-age=63072000; includeSubDomains

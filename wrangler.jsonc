@@ -1,5 +1,7 @@
 // Dočasná stránka „Prometeum – pripravujeme“ (M0). Iba statické súbory, žiadny kód Workera.
 // Coming-soon page (M0). Static assets only, no Worker code. Changing this file is risk class R3.
+// Brána ostáva statická – zadarmo a bez denného limitu Workers. Portály, www a 404 subdomén obsluhuje samostatný
+// Worker prometeum-verejna (packages/verejna/wrangler.jsonc) – ADR-0013. Gateway stays static; see ADR-0013.
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "prometeum-pripravujeme",

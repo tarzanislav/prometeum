@@ -199,6 +199,12 @@ importers:
 
   packages/jadro: {}
 
+  packages/verejna:
+    dependencies:
+      '@prometeum/jadro':
+        specifier: workspace:*
+        version: link:../jadro
+
 packages:
 
   '@cloudflare/kv-asset-handler@0.5.1':

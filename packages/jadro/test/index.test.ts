@@ -5,22 +5,38 @@ import type { Block, BlockType, Catalog, ContentDocument, Issue, ParseResult } f
 
 it('exposes the public API', () => {
   assert.deepEqual(Object.keys(core).sort(), [
+    'ALLOWED_METHODS',
     'BLOCK_TYPES',
     'CATALOGS',
     'DEFAULT_LANGUAGE',
+    'EMPTY_REGISTRY',
     'ISSUE_CODES',
     'LANGUAGES',
     'LIMITS',
     'MARKS',
+    'PORTAL_STATUSES',
+    'REGISTRY_ISSUE_CODES',
+    'REGISTRY_LIMITS',
+    'REGISTRY_SCHEMA_VERSION',
     'RENDER_ERROR_CODES',
+    'RESERVED_NAMES',
     'RenderError',
     'SCHEMA_VERSION',
+    'SECURITY_TXT_PATH',
+    'classifyHost',
+    'findPortal',
     'isLanguage',
+    'isReservedName',
     'message',
     'negotiateLanguage',
+    'normalizeHost',
     'parseDocument',
+    'parseRegistry',
     'placeholderNames',
+    'portalName',
     'renderDocument',
+    'renderPage',
+    'routeRequest',
   ]);
 });
 
