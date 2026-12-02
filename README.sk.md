@@ -6,7 +6,7 @@
 
 Prometeum je otvorený, viacjazyčný vzdelávací a kultúrny portál s vlastným redakčným systémom na Cloudflare. Je určený pre školy, knižnice a všetkých zvedavých.
 
-> **Stav: míľnik M0 (príprava).** Na [prometeum.app](https://prometeum.app) je zatiaľ iba stránka „pripravujeme“. Samotná platforma sa ešte nedá používať.
+> **Stav: prebieha míľnik M1 (jadro platformy).** Na [prometeum.app](https://prometeum.app) je zatiaľ iba stránka „pripravujeme“. Samotná platforma sa ešte nedá používať.
 
 ## Čo bude ponúkať
 
@@ -30,16 +30,18 @@ Prometeum je otvorený, viacjazyčný vzdelávací a kultúrny portál s vlastn�
 - **A – hostovaný portál:** na adrese `<meno>.prometeum.app`, prevádzkuje ho vlastník projektu.
 - **B – vlastná inštalácia:** vlastný účet Cloudflare, vlastná doména a vlastná kópia (fork) repozitára. Prevádzkovateľom a správcom údajov je potom ten, kto inštaláciu prevádzkuje. Sprievodca inštaláciou, číslované vydania a automatické migrácie dát prídu, keď bude jadro stabilné ([ADR-0007](docs/adr/0007-dva-rezimy-instalacie.md)).
 
-## Obsah repozitára (M0)
+## Obsah repozitára
 
 | Cesta | Účel |
 |---|---|
 | `site/` | stránka „pripravujeme“ (SK, CS, EN), `security.txt`, bezpečnostné hlavičky |
-| `scripts/check-site.mjs` | kontroly bez závislostí, spúšťajú sa v CI |
+| `packages/jadro/` | jadro: jazyky a texty rozhrania, v M1 pribudnú bloky a renderer. Beží vo Workers aj v Node.js, bez závislostí |
+| `tsconfig.base.json` | spoločné prísne nastavenia TypeScriptu (len kontrola typov) |
+| `scripts/` | kontroly bez závislostí, spúšťajú sa v CI: dočasná stránka (`check-site.mjs`) a politika repozitára, napr. zákaz inštalačných skriptov (`check-policy.mjs`) |
 | `docs/adr/` | záznamy architektonických rozhodnutí |
 | `CLAUDE.md` | pravidlá práce pre AI agentov |
 
-Na vývoj treba Node.js 24+ a pnpm (presná verzia je v `package.json`): `pnpm install`, `pnpm run check`, `pnpm run dev`.
+Na vývoj treba Node.js 24+ a pnpm (presná verzia je v `package.json`): `pnpm install`, `pnpm run typecheck`, `pnpm run test`, `pnpm run check`, `pnpm run dev`. Nástroje opisuje [ADR-0010](docs/adr/0010-nastroje-m1.md).
 
 ## Bezpečnosť
 

@@ -38,8 +38,20 @@ jobs:
         with:
           node-version: 24
 
+      # Politika ide pred inštaláciou: skripty v package.json a pnpmfile sa odmietnu skôr, než by ich pnpm mohol spustiť.
+      - name: Politika repozitára / Repository policy (pred inštaláciou)
+        run: node scripts/check-policy.mjs
+
+      # Workers Builds inštaluje s ignoreScripts: true. V CI ho vypíname, aby strictDepBuilds zlyhal na každom
+      # novom balíku so skriptom mimo allowBuilds (alarm); skripty workspace už odmietla politika vyššie.
       - name: Inštalácia podľa lockfile / Install from lockfile
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --config.ignore-scripts=false
+
+      - name: Kontrola typov / Type check (TypeScript 7)
+        run: pnpm run typecheck
+
+      - name: Testy a pokrytie / Tests and coverage (node:test)
+        run: pnpm run test
 
       - name: Kontroly stránky / Site checks
         run: pnpm run check

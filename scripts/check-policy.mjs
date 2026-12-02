@@ -1,0 +1,101 @@
+// Kontroly politiky repozitára (ADR-0003, ADR-0010) – vlastný kód bez závislostí, spúšťa sa v CI: pnpm run check
+// Repository policy checks: no install-time code paths, package rules, core isolation. Changing this file is risk class R3.
+import { execFileSync } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const errors = [];
+const fail = (msg) => errors.push(msg);
+
+// Zoznam súborov berieme z gitu (sledované + nové, okrem ignorovaných) – nič sa nedá schovať do dist/ či coverage/.
+const git = (args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+const files = git(['ls-files', '-z', '--cached', '--others', '--exclude-standard']).split('\0').filter(Boolean);
+
+// 1) Súbory, ktoré by pnpm alebo npm vykonali či prečítali pri inštalácii.
+for (const f of files) {
+  const name = f.split('/').at(-1);
+  if (/^\.?pnpmfile\./i.test(name)) fail(`${f}: súbory pnpmfile sú zakázané (spúšťajú kód pri inštalácii)`);
+  if (name === '.npmrc' || name === '.yarnrc' || name === '.yarnrc.yml') fail(`${f}: nastavenia správcu balíkov patria len do pnpm-workspace.yaml`);
+  // binding.gyp spúšťa node-gyp ako skrytý inštalačný skript.
+  if (/\.gypi?$/i.test(name)) fail(`${f}: súbory .gyp sú zakázané (node-gyp by ich zostavil pri inštalácii)`);
+}
+
+// pnpm dosadzuje do pnpm-workspace.yaml premenné prostredia (${VAR}), takže v CI a vo Workers Builds
+// by mohol platiť iný obsah. Premenné v ňom preto nepripúšťame vôbec (nález Strážcu S4).
+if (/\$\{/.test(await readFile(join(root, 'pnpm-workspace.yaml'), 'utf8'))) {
+  fail('pnpm-workspace.yaml: premenné prostredia (${…}) sú zakázané – nastavenie musí byť rovnaké všade');
+}
+
+// 2) Politika pnpm musí platiť tak, ako ju vidí samotný pnpm (nie podľa textu súboru – ten sa dá oklamať).
+//    pnpm sa spúšťa s minimálnym prostredím (len PATH a HOME), aby výsledok nezávisel od počítača ani od CI.
+const cleanEnv = { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? root };
+const pnpmConfig = (key) => execFileSync('pnpm', ['config', 'get', key], { cwd: root, env: cleanEnv, encoding: 'utf8' }).trim();
+const EXPECTED = { ignoreScripts: 'true', strictDepBuilds: 'true', blockExoticSubdeps: 'true', trustPolicy: 'no-downgrade', engineStrict: 'true', pnpmfile: 'undefined', globalPnpmfile: 'undefined' };
+for (const [key, value] of Object.entries(EXPECTED)) {
+  const actual = pnpmConfig(key);
+  if (actual !== value) fail(`pnpm: ${key} je „${actual}“, musí byť „${value}“`);
+}
+const age = Number(pnpmConfig('minimumReleaseAge'));
+if (!(age >= 10080)) fail('pnpm: minimumReleaseAge musí byť aspoň 10080 (7 dní)');
+let allowBuilds = {};
+try {
+  const raw = pnpmConfig('allowBuilds');
+  allowBuilds = raw === '' || raw === 'undefined' ? {} : JSON.parse(raw);
+} catch {
+  fail('pnpm: allowBuilds sa nedá prečítať');
+}
+for (const [pkg, allowed] of Object.entries(allowBuilds ?? {})) {
+  if (allowed !== false) fail(`pnpm: inštalačný skript balíka ${pkg} je povolený – treba ADR a Strážcu`);
+}
+
+// 3) Každý package.json: len vymenované skripty. Ostatné (postinstall, prepare, pnpm:devPreinstall…)
+//    by pnpm mohol spustiť sám pri inštalácii alebo zverejnení. Nový skript = zmena tohto zoznamu (R3).
+const ALLOWED_SCRIPTS = new Set(['check', 'typecheck', 'test', 'dev']);
+const manifests = files.filter((f) => f.split('/').at(-1) === 'package.json');
+for (const f of manifests) {
+  const pkg = JSON.parse(await readFile(join(root, f), 'utf8'));
+  for (const script of Object.keys(pkg.scripts ?? {})) {
+    if (!ALLOWED_SCRIPTS.has(script)) fail(`${f}: skript „${script}“ nie je v zozname povolených (scripts/check-policy.mjs)`);
+  }
+  if (pkg.pnpm) fail(`${f}: pole „pnpm“ je zakázané – nastavenia patria do pnpm-workspace.yaml`);
+}
+
+// 4) Balíky workspace: súkromné, AGPL, vlastný typecheck, závislosti len medzi sebou (cudzie patria do koreňa).
+const packages = manifests.filter((f) => /^packages\/[^/]+\/package\.json$/.test(f));
+if (packages.length === 0) fail('packages/: nenašiel som žiadny balík');
+for (const f of packages) {
+  const pkg = JSON.parse(await readFile(join(root, f), 'utf8'));
+  const dir = f.replace(/\/package\.json$/, '');
+  if (pkg.private !== true) fail(`${dir}: balík musí mať "private": true`);
+  if (pkg.license !== 'AGPL-3.0-only') fail(`${dir}: licencia musí byť AGPL-3.0-only`);
+  if (typeof pkg.scripts?.typecheck !== 'string' || !pkg.scripts.typecheck.includes('tsc')) fail(`${dir}: chýba skript typecheck (tsc)`);
+  for (const field of ['devDependencies', 'optionalDependencies', 'peerDependencies', 'bundledDependencies', 'bundleDependencies']) {
+    if (pkg[field] && Object.keys(pkg[field]).length > 0) fail(`${dir}: ${field} patria len do koreňového package.json`);
+  }
+  for (const [name, spec] of Object.entries(pkg.dependencies ?? {})) {
+    if (!String(spec).startsWith('workspace:')) fail(`${dir}: závislosť ${name} musí byť balík workspace (workspace:)`);
+  }
+  if (!files.includes(`${dir}/tsconfig.json`)) fail(`${dir}: chýba tsconfig.json`);
+}
+
+// 5) Izolácia kódu balíkov: žiadne obchádzanie typov ani podsúvanie prostredia (DOM, Node.js) v src.
+//    Zakázané API hľadáme v kóde bez komentárov (komentár ich smie spomenúť).
+const withoutComments = (text) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1');
+for (const f of files.filter((x) => /^packages\/[^/]+\/src\/.+\.[cm]?[jt]sx?$/.test(x))) {
+  const text = await readFile(join(root, f), 'utf8');
+  if (/^\s*\/\/\/\s*<reference/m.test(text)) fail(`${f}: /// <reference> je v src zakázané`);
+  if (/@ts-(ignore|nocheck|expect-error)/.test(text)) fail(`${f}: @ts-ignore, @ts-nocheck a @ts-expect-error sú v src zakázané`);
+  if (/\b(eval|Function)\s*\(|\binnerHTML\b|\bouterHTML\b|\binsertAdjacentHTML\b|document\.write/.test(withoutComments(text))) {
+    fail(`${f}: zakázané API (eval, Function, innerHTML, outerHTML, insertAdjacentHTML, document.write)`);
+  }
+}
+const coreConfig = await readFile(join(root, 'packages/jadro/tsconfig.json'), 'utf8');
+if (/"(lib|types|typeRoots)"\s*:/.test(coreConfig)) fail('packages/jadro/tsconfig.json: jadro nesmie meniť lib ani types (len ECMAScript)');
+
+if (errors.length) {
+  console.error(`Politika repozitára – ${errors.length} chýb / policy errors:\n- ${errors.join('\n- ')}`);
+  process.exit(1);
+}
+console.log(`OK – politika repozitára (${manifests.length} package.json, ${packages.length} balíkov). / Policy checks passed.`);

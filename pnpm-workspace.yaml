@@ -1,6 +1,10 @@
 # Politika závislostí Prometea – ADR-0003. Zmena tohto súboru je trieda R3 (revízia Strážcom).
 # Dependency policy – see docs/adr/0003. Changing this file is risk class R3.
 
+# Balíky monorepa (ADR-0010). / Workspace packages.
+packages:
+  - 'packages/*'
+
 # Nová verzia balíka sa nainštaluje až 7 dní po zverejnení (čas na odhalenie podvrhu).
 minimumReleaseAge: 10080
 
@@ -9,6 +13,10 @@ trustPolicy: no-downgrade
 
 # Inštalačné skripty závislostí nebežia, kým nie sú výslovne povolené nižšie.
 strictDepBuilds: true
+
+# Žiadne inštalačné skripty (preinstall/install/postinstall/prepare) – ani v koreni, ani v balíkoch
+# workspace, na ktoré sa allowBuilds nevzťahuje (nález Strážcu S1, M1-1). Kontroluje aj scripts/check-policy.mjs.
+ignoreScripts: true
 
 # Nepriame závislosti nesmú pochádzať z gitu ani z priamych URL.
 blockExoticSubdeps: true
