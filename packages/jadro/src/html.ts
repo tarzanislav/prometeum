@@ -49,6 +49,8 @@ const SPECIAL = /[&<>"']/g;
  * Escapes & < > " ' so the result is safe both as text and inside a double-quoted attribute value.
  */
 export function escapeHtml(value: string): string {
+  // Obrana do hĺbky: iný typ než reťazec (napr. objekt s vlastnou replace()) sa nesmie dostať do výstupu.
+  if (typeof value !== 'string') throw new TypeError('escapeHtml expects a string');
   return value.replace(SPECIAL, escapeChar);
 }
 

@@ -4,6 +4,12 @@ import { HtmlWriter, escapeHtml } from '../src/html.ts';
 import type { AttributeName, ContainerTag, VoidTag } from '../src/html.ts';
 
 describe('escapeHtml', () => {
+  it('rejects anything that is not a string (defence in depth)', () => {
+    const fake = { replace: () => '<script>x</script>' } as unknown as string;
+    assert.throws(() => escapeHtml(fake), TypeError);
+    assert.throws(() => escapeHtml(undefined as unknown as string), TypeError);
+  });
+
   it('escapes the five special characters', () => {
     assert.equal(escapeHtml(`<a href="x" title='y'>&</a>`), '&lt;a href=&quot;x&quot; title=&#39;y&#39;&gt;&amp;&lt;/a&gt;');
   });
