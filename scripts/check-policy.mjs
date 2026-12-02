@@ -52,7 +52,7 @@ for (const [pkg, allowed] of Object.entries(allowBuilds ?? {})) {
 
 // 3) Každý package.json: len vymenované skripty. Ostatné (postinstall, prepare, pnpm:devPreinstall…)
 //    by pnpm mohol spustiť sám pri inštalácii alebo zverejnení. Nový skript = zmena tohto zoznamu (R3).
-const ALLOWED_SCRIPTS = new Set(['check', 'typecheck', 'test', 'dev']);
+const ALLOWED_SCRIPTS = new Set(['check', 'typecheck', 'test', 'dev', 'generuj']);
 const manifests = files.filter((f) => f.split('/').at(-1) === 'package.json');
 for (const f of manifests) {
   const pkg = JSON.parse(await readFile(join(root, f), 'utf8'));
