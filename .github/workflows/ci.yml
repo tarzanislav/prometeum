@@ -47,9 +47,18 @@ jobs:
       - name: Inštalácia podľa lockfile / Install from lockfile
         run: pnpm install --frozen-lockfile --config.ignore-scripts=false
 
+      # Typy prostredia Workers sú vygenerované (wrangler types) a uložené v repozitári (ADR-0013). --check porovná
+      # len odtlačok v hlavičke súboru, preto ich ešte vygenerujeme znova a porovnáme celý súbor (aj ručnú úpravu).
+      - name: Typy Workera / Worker types (wrangler types)
+        run: |
+          pnpm exec wrangler types packages/verejna/worker-configuration.d.ts --check
+          pnpm exec wrangler types packages/verejna/worker-configuration.d.ts
+          git diff --exit-code -- packages/verejna/worker-configuration.d.ts
+
       - name: Kontrola typov / Type check (TypeScript 7)
         run: pnpm run typecheck
 
+      # Zahŕňa aj integračné testy Workera v lokálnom workerd cez Wrangler (bez siete a bez nasadenia).
       - name: Testy a pokrytie / Tests and coverage (node:test)
         run: pnpm run test
 
