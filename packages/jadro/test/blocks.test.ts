@@ -8,6 +8,7 @@ import type { Issue, IssueCode } from '../src/blocks/issues.ts';
 import { BLOCK_TYPES, LIMITS } from '../src/blocks/model.ts';
 import type { ContentDocument } from '../src/blocks/model.ts';
 import { BLOCKS } from '../src/blocks/registry.ts';
+import { hasOnlyNullPrototypes, plain } from './support/plain.ts';
 
 type Json = Record<string, unknown>;
 const text = (value: unknown, marks?: unknown): Json => (marks === undefined ? { type: 'text', text: value } : { type: 'text', text: value, marks });
@@ -27,7 +28,7 @@ function parsed(input: unknown): ContentDocument {
 function issuesOf(input: unknown): Issue[] {
   const result = parseDocument(input);
   assert.ok(!result.ok, 'expected the document to be rejected');
-  return [...result.issues];
+  return plain([...result.issues]);
 }
 
 /** Hlboko zmrazené? / Is every reachable object frozen? */
@@ -75,7 +76,7 @@ describe('parseDocument – valid documents', () => {
 
   it('accepts every block type of schema v1 and returns an equal, new structure', () => {
     const document = parsed(full);
-    assert.deepEqual(document, {
+    assert.deepEqual(plain(document), {
       ...full,
       blocks: full.blocks.map((block: Json) =>
         block['id'] === 'p1'
@@ -93,7 +94,7 @@ describe('parseDocument – valid documents', () => {
     assertDeepFrozen(document);
     (input.blocks[0] as Json)['level'] = 3;
     ((input.blocks[1] as Json)['content'] as Json[])[0] = text('zmenené');
-    assert.deepEqual(document.blocks[0], full.blocks[0]);
+    assert.deepEqual(plain(document.blocks[0]), full.blocks[0]);
     assert.deepEqual(document.blocks[1], parsed(full).blocks[1]);
   });
 
@@ -116,9 +117,9 @@ describe('parseDocument – valid documents', () => {
         { id: 'm', type: 'paragraph', content: [{ type: 'link', href: 'MAILTO:Info@Skola.SK', content: [text('napíšte')] }] },
       ]),
     );
-    assert.deepEqual(document.blocks[0], para('a', [text('Café \u00C5'), text(' x', ['bold', 'italic', 'sup', 'code'])]));
-    assert.deepEqual(document.blocks[1], image({ alt: 'Páv' }));
-    assert.deepEqual(document.blocks[2], {
+    assert.deepEqual(plain(document.blocks[0]), para('a', [text('Café \u00C5'), text(' x', ['bold', 'italic', 'sup', 'code'])]));
+    assert.deepEqual(plain(document.blocks[1]), image({ alt: 'Páv' }));
+    assert.deepEqual(plain(document.blocks[2]), {
       id: 'm',
       type: 'paragraph',
       content: [{ type: 'link', href: 'mailto:Info@skola.sk', content: [text('napíšte')] }],
@@ -128,7 +129,17 @@ describe('parseDocument – valid documents', () => {
   it('keeps meaningful invisible characters and whitespace-only spans', () => {
     const value = 'rodina \u{1F469}\u200D\u{1F467}, roz\u00ADdelenie, nezlomiteľná\u00A0medzera, zero\u200Bwidth\u2060join';
     const content = [text(value), text('  '), text('b', ['bold'])];
-    assert.deepEqual(parsed(one(para('a', content))).blocks[0], para('a', content));
+    assert.deepEqual(plain(parsed(one(para('a', content))).blocks[0]), para('a', content));
+  });
+
+  it('creates every object without a prototype (prototype pollution cannot add fields)', () => {
+    assert.ok(hasOnlyNullPrototypes(parseDocument(full)));
+    assert.ok(hasOnlyNullPrototypes(parseDocument(doc([{}]))));
+  });
+
+  it('accepts runs of up to 30 combining marks', () => {
+    const value = `x${'\u0301\u0316\u0334'.repeat(10)}y`;
+    assert.equal(plain(parsed(one(para('a', [text(value)]))).blocks.length), 1);
   });
 
   it('accepts lists up to the depth limit and ids up to the length limit', () => {
@@ -181,7 +192,26 @@ describe('parseDocument – valid documents', () => {
   it('keeps the registry and BLOCK_TYPES in sync', () => {
     assert.deepEqual(Object.keys(BLOCKS), [...BLOCK_TYPES]);
     assert.ok(Object.isFrozen(BLOCKS));
-    for (const type of BLOCK_TYPES) assert.ok(Object.isFrozen(BLOCKS[type]));
+    for (const type of BLOCK_TYPES) {
+      assert.ok(Object.isFrozen(BLOCKS[type]));
+      assert.ok(Object.isFrozen(BLOCKS[type].fields));
+    }
+  });
+
+  // Nález S1: dlhé rady kombinačných znakov robili NFC kvadratickou (500 000 znakov \u2248 2,2 s). / Finding S1.
+  it('stays linear on the worst combining-mark input', () => {
+    const marks = '\u0334\u0316\u0301'; // rôzne triedy kombinovania – NFC ich musí preusporiadať / different classes
+    const longest = `x${marks.repeat(10)}`; // najdlhší povolený rad (30) / the longest allowed run
+    const allowed = Array.from({ length: 50 }, (_, index) => para(`p${index}`, [text(longest.repeat(Math.floor(LIMITS.textLength / longest.length)))]));
+    let started = performance.now();
+    parsed(doc(allowed));
+    assert.ok(performance.now() - started < 500, 'worst allowed input must parse quickly');
+    const rejected = Array.from({ length: 50 }, (_, index) => para(`p${index}`, [text(`x${marks.repeat(LIMITS.textLength / 4)}`)]));
+    started = performance.now();
+    const issues = issuesOf(doc(rejected));
+    assert.ok(performance.now() - started < 200, 'worst rejected input must be rejected quickly');
+    assert.equal(issues.length, 50);
+    assert.ok(issues.every((issue) => issue.code === 'text.combiningRunTooLong'));
   });
 
   it('parses a large document quickly', () => {
@@ -285,6 +315,9 @@ const CASES: readonly Case[] = [
   ['alt too long', () => one(image({ alt: 'x'.repeat(LIMITS.altLength + 1) })), [at('/blocks/0/alt', 'text.tooLong')]],
   ['control character', () => one(para('a', [text('a\u0000b')])), [at('/blocks/0/content/0/text', 'text.forbiddenChar')]],
   ['bidi override in alt', () => one(image({ alt: 'gpj.\u202Eexe' })), [at('/blocks/0/alt', 'text.forbiddenChar')]],
+  ['hidden tag characters', () => one(para('a', [text('Ahoj\u{E0001}\u{E0049}\u{E0067}\u{E006E}')])), [at('/blocks/0/content/0/text', 'text.forbiddenChar')]],
+  ['31 combining marks in a row', () => one(para('a', [text(`x${'\u0301'.repeat(31)}`)])), [at('/blocks/0/content/0/text', 'text.combiningRunTooLong')]],
+  ['31 combining marks in alt', () => one(image({ alt: `x${'\u0316'.repeat(31)}` })), [at('/blocks/0/alt', 'text.combiningRunTooLong')]],
   ['empty content', () => one(para('a', [])), [at('/blocks/0/content', 'content.empty')]],
   ['blank content', () => one(para('a', [text('  \u00A0'), { type: 'break' }, text('\u3000', ['bold'])])), [at('/blocks/0/content', 'content.empty')]],
   ['blank link', () => one(para('a', [text('x'), { type: 'link', href: '/', content: [text(' ')] }])), [at('/blocks/0/content/1/content', 'content.empty')]],
@@ -292,6 +325,14 @@ const CASES: readonly Case[] = [
   ['blank quote source', () => one({ id: 'q', type: 'quote', content: [text('x')], source: [] }), [at('/blocks/0/source', 'content.empty')]],
   ['blank caption', () => one(image({ caption: [text(' ')] })), [at('/blocks/0/caption', 'content.empty')]],
   ['blank list item', () => one(list([item([text(' ')])])), [at('/blocks/0/items/0/content', 'content.empty')]],
+  [
+    'invisible-only paragraph',
+    () => one(para('a', [text('\u200B\u2060\u00AD\u3164\u2800\u115F\u1160\uFFA0\uFE0F\u034F\u180E')])),
+    [at('/blocks/0/content', 'content.empty')],
+  ],
+  ['invisible-only heading', () => one({ id: 'h', type: 'heading', level: 2, content: [text('\u3164'), text('\u2800', ['bold'])] }), [at('/blocks/0/content', 'content.empty')]],
+  ['invisible-only link', () => one(para('a', [text('x'), { type: 'link', href: '/', content: [text('\u200B\u200D')] }])), [at('/blocks/0/content/1/content', 'content.empty')]],
+  ['invisible-only alt', () => one(image({ alt: '\u3164\u200B' })), [at('/blocks/0/alt', 'image.altMissing')]],
   ['unknown inline type', () => one(para('a', [{ type: 'html', html: '<b>x</b>' }])), [at('/blocks/0/content/0/type', 'inline.typeUnknown')]],
   ['unknown type inside a link', () => one(para('a', [{ type: 'link', href: '/', content: [{ type: 'image' }] }])), [at('/blocks/0/content/0/content/0/type', 'inline.typeUnknown')]],
   ['too many inline nodes', () => one(para('a', Array.from({ length: LIMITS.inlines + 1 }, () => text('x')))), [at('/blocks/0/content', 'inline.tooMany')]],
@@ -351,7 +392,8 @@ describe('parseDocument – issues', () => {
   it('rejects every forbidden character in text', () => {
     for (const char of ['\u0000', '\t', '\n', '\r', '\u001F', '\u007F', '\u0085', '\u009F', '\u061C', '\u200E', '\u200F',
       '\u202A', '\u202B', '\u202C', '\u202D', '\u202E', '\u2066', '\u2067', '\u2068', '\u2069', '\u2028', '\u2029',
-      '\uFDD0', '\uFDEF', '\uFFFE', '\uFFFF', '\u{1FFFE}', '\u{10FFFF}', '\uD800', '\uDBFF', '\uDC00', '\uDFFF']) {
+      '\uFDD0', '\uFDEF', '\uFFFE', '\uFFFF', '\u{1FFFE}', '\u{10FFFF}', '\uD800', '\uDBFF', '\uDC00', '\uDFFF',
+      '\u{E0000}', '\u{E0001}', '\u{E0020}', '\u{E0041}', '\u{E007F}']) {
       assert.deepEqual(issuesOf(one(para('a', [text(`x${char}y`)]))), [at('/blocks/0/content/0/text', 'text.forbiddenChar')], JSON.stringify(char));
     }
   });
@@ -371,7 +413,7 @@ describe('parseDocument – issues', () => {
 describe('issue codes', () => {
   it('are unique and stable', () => {
     assert.equal(new Set(ISSUE_CODES).size, ISSUE_CODES.length);
-    assert.equal(ISSUE_CODES.length, 36);
+    assert.equal(ISSUE_CODES.length, 37);
     for (const code of ISSUE_CODES) assert.match(code, /^[a-z]+\.[a-zA-Z]+$/);
   });
 });

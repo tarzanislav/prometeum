@@ -8,7 +8,7 @@ import { typeset } from '../typography.ts';
 import { renderContent } from './inline.ts';
 import { RenderError } from './issues.ts';
 import type { Issue } from './issues.ts';
-import { LIMITS, SCHEMA_VERSION } from './model.ts';
+import { LIMITS, SCHEMA_VERSION, record } from './model.ts';
 import type { Block, ContentDocument, InlineContent } from './model.ts';
 import { BLOCKS, isBlockType } from './registry.ts';
 import type { BlockDefinition, RenderServices } from './registry.ts';
@@ -21,15 +21,17 @@ export type ParseResult =
 
 export interface RenderContext {
   /**
-   * Prevedie id súboru na adresu obrázka (https: alebo /…). Renderer výsledok znova overí.
-   * Maps a file id to an image URL (https: or root-relative); the renderer validates the result again.
+   * Prevedie id súboru na adresu obrázka (https: alebo /…). Musí overiť, že súbor patrí portálu a autor ho smie
+   * použiť (IDOR) – id v dokumente je údaj od používateľa. Renderer výsledok znova overí; výnimka sa zabalí.
+   * Maps a file id to an image URL. It must check that the file belongs to the portal and may be used (IDOR);
+   * the renderer validates the result again and wraps any exception in a RenderError.
    */
   readonly resolveFile?: (fileId: string) => string | null | undefined;
   /** Prvý obrázok dokumentu sa načíta prednostne (LCP). / Load the document's first image with high priority. */
   readonly prioritizeFirstImage?: boolean;
 }
 
-const DOCUMENT_FIELDS = ['schema', 'language', 'blocks'];
+const DOCUMENT_FIELDS = Object.freeze(['schema', 'language', 'blocks']);
 
 // Renderovať sa smú len dokumenty z parseDocument(). Sú hlboko zmrazené, takže sa po overení nedajú zmeniť.
 // Only documents created by parseDocument() may be rendered; they are deeply frozen, so they cannot change later.
@@ -47,27 +49,27 @@ export function parseDocument(input: unknown): ParseResult {
     document = readDocument(v, input);
   } catch (error) {
     // Výnimka zo vstupu (getter, Proxy…) znamená odmietnutie. / Anything thrown while reading the input means reject.
-    if (!(error instanceof StopValidation)) v.issues.push(Object.freeze({ path: '', code: 'document.unreadable' }));
+    if (!(error instanceof StopValidation)) v.issues.push(record({ path: '', code: 'document.unreadable' }));
   }
-  if (document === undefined || v.count > 0) return Object.freeze({ ok: false, issues: Object.freeze([...v.issues]) });
+  if (document === undefined || v.count > 0) return record({ ok: false, issues: Object.freeze([...v.issues]) });
   VALIDATED.add(document);
-  return Object.freeze({ ok: true, document });
+  return record({ ok: true, document });
 }
 
 function readDocument(v: Validator, input: unknown): ContentDocument | undefined {
-  const record = input === undefined ? v.report('', 'type.notObject') : asRecord(v, input, '');
-  if (!record) return undefined;
-  checkFields(v, record, '', DOCUMENT_FIELDS);
-  const schema = field(record, 'schema');
+  const fields = input === undefined ? v.report('', 'type.notObject') : asRecord(v, input, '');
+  if (!fields) return undefined;
+  checkFields(v, fields, '', DOCUMENT_FIELDS);
+  const schema = field(fields, 'schema');
   if (schema !== SCHEMA_VERSION) {
     // Inú verziu schémy podľa pravidiel v1 neoverujeme. / Other schema versions are not checked against v1 rules.
     return v.report('/schema', schema === undefined ? 'field.missing' : 'document.schemaUnsupported');
   }
-  const language = field(record, 'language');
+  const language = field(fields, 'language');
   if (!isLanguage(language)) v.report('/language', language === undefined ? 'field.missing' : 'document.languageUnsupported');
-  const blocks = readBlocks(v, field(record, 'blocks'), '/blocks');
+  const blocks = readBlocks(v, field(fields, 'blocks'), '/blocks');
   if (blocks === undefined || !isLanguage(language) || v.count > 0) return undefined;
-  return Object.freeze({ schema: SCHEMA_VERSION, language, blocks });
+  return record({ schema: SCHEMA_VERSION, language, blocks });
 }
 
 function readBlocks(v: Validator, value: unknown, path: string): readonly Block[] | undefined {
@@ -97,7 +99,7 @@ function readBlock(v: Validator, value: unknown, path: string, ids: Set<string>)
   const id = readId(v, field(input, 'id'), `${path}/id`, ids);
   // Aj pri chybnom id overíme zvyšok bloku, aby editor videl všetky chyby naraz. / Report all issues at once.
   const block = definition.parse(v, input, path, id ?? '');
-  return block && v.count === before ? Object.freeze(block) : undefined;
+  return block && v.count === before ? record(block) : undefined;
 }
 
 function readId(v: Validator, value: unknown, path: string, ids: Set<string>): string | undefined {
@@ -121,12 +123,18 @@ class Services implements RenderServices {
   }
 
   content(out: HtmlWriter, content: InlineContent): void {
-    renderContent(out, typeset(this.#language, content));
+    renderContent(out, typeset(this.#language, content), this.path);
   }
 
   imageSource(fileId: string): string {
     const resolve = this.#resolveFile; // volanie bez `this` / called without exposing this object
-    const resolved: unknown = resolve === undefined ? undefined : resolve(fileId);
+    let resolved: unknown;
+    try {
+      resolved = resolve === undefined ? undefined : resolve(fileId);
+    } catch {
+      // Chyba úložiska sa nedostane do správy ani do HTML. / Storage errors never reach the message or the HTML.
+      throw new RenderError('image.resolverFailed', `${this.path}/file`);
+    }
     if (typeof resolved !== 'string') throw new RenderError('image.fileUnresolved', `${this.path}/file`);
     const checked = parseImageSource(resolved);
     if (!checked.ok) throw new RenderError('image.sourceInvalid', `${this.path}/file`);

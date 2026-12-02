@@ -20,6 +20,7 @@ export const ISSUE_CODES = [
   'text.empty',
   'text.tooLong',
   'text.forbiddenChar',
+  'text.combiningRunTooLong',
   'content.empty',
   'inline.typeUnknown',
   'inline.tooMany',
@@ -48,7 +49,13 @@ export interface Issue {
   readonly code: IssueCode;
 }
 
-export const RENDER_ERROR_CODES = ['document.notParsed', 'image.fileUnresolved', 'image.sourceInvalid'] as const;
+export const RENDER_ERROR_CODES = [
+  'document.notParsed',
+  'image.fileUnresolved',
+  'image.resolverFailed',
+  'image.sourceInvalid',
+  'link.hrefInvalid',
+] as const;
 
 export type RenderErrorCode = (typeof RENDER_ERROR_CODES)[number];
 

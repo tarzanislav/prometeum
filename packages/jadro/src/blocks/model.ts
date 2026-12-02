@@ -44,6 +44,15 @@ export const LIMITS = Object.freeze({
   issues: 100,
 });
 
+/**
+ * Vytvorí zmrazený objekt bez prototypu: nič nezdedí z Object.prototype, takže ani jeho znečistenie
+ * (prototype pollution) nepridá dokumentu pole. Všetky objekty overeného dokumentu vznikajú takto.
+ * Creates a frozen object with a null prototype, so a polluted Object.prototype cannot add fields to it.
+ */
+export function record<T extends object>(fields: T): Readonly<T> {
+  return Object.freeze(Object.assign(Object.create(null) as T, fields));
+}
+
 /** Textový úsek; značky sú jedinečné a v kanonickom poradí. / A text span; marks are unique and canonically ordered. */
 export interface TextSpan {
   readonly type: 'text';

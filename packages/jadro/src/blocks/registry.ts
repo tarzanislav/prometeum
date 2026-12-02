@@ -3,7 +3,7 @@
 // Block type registry: each type pairs its fields, validator and renderer. Adding a type means adding an entry here.
 import type { Attribute, ContainerTag, HtmlWriter } from '../html.ts';
 import { parseContent } from './inline.ts';
-import { LIMITS } from './model.ts';
+import { LIMITS, record } from './model.ts';
 import type {
   Block,
   BlockType,
@@ -17,6 +17,7 @@ import type {
   ParagraphBlock,
   QuoteBlock,
 } from './model.ts';
+import { isInvisible } from './unicode.ts';
 import { asArray, asBoolean, asRecord, asText, checkFields, field, isIdentifier } from './validator.ts';
 import type { InputRecord, Validator } from './validator.ts';
 
@@ -24,7 +25,7 @@ import type { InputRecord, Validator } from './validator.ts';
 export interface RenderServices {
   /** Vykreslí vnútorný text s typografiou jazyka dokumentu. / Renders inline content with the document's typography. */
   content(out: HtmlWriter, content: InlineContent): void;
-  /** Overená adresa obrázka pre id súboru (inak výnimka). / A validated image URL for a file id, or throws. */
+  /** Overená adresa obrázka pre id súboru, inak RenderError. / A validated image URL for a file id, or RenderError. */
   imageSource(fileId: string): string;
   /** true práve raz, ak sa má prvý obrázok načítať prednostne. / True once if the first image gets priority. */
   takePriority(): boolean;
@@ -44,11 +45,12 @@ type Registry = { readonly [T in BlockType]: BlockDefinition<Extract<Block, { re
 const ANCHOR_PREFIX = 'b-';
 
 const HEADING_TAGS = { 2: 'h2', 3: 'h3', 4: 'h4' } as const satisfies Record<HeadingBlock['level'], ContainerTag>;
-const LIST_FIELDS = ['ordered', 'items'];
-const ITEM_FIELDS = ['content', 'list'];
+const LIST_FIELDS = Object.freeze(['ordered', 'items']);
+const ITEM_FIELDS = Object.freeze(['content', 'list']);
 
+/** Zmrazí definíciu aj zoznam jej polí (nález N4). / Freezes a definition together with its field list. */
 function define<B extends Block>(definition: BlockDefinition<B>): BlockDefinition<B> {
-  return Object.freeze(definition);
+  return Object.freeze({ ...definition, fields: Object.freeze([...definition.fields]) });
 }
 
 function isHeadingLevel(value: unknown): value is HeadingBlock['level'] {
@@ -87,7 +89,7 @@ const heading = define<HeadingBlock>({
 function parseList(v: Validator, input: InputRecord, path: string, depth: number): List | undefined {
   const ordered = asBoolean(v, field(input, 'ordered'), `${path}/ordered`);
   const items = parseItems(v, field(input, 'items'), `${path}/items`, depth);
-  return ordered === undefined || items === undefined ? undefined : Object.freeze({ ordered, items });
+  return ordered === undefined || items === undefined ? undefined : record({ ordered, items });
 }
 
 function parseItems(v: Validator, value: unknown, path: string, depth: number): readonly ListItem[] | undefined {
@@ -127,7 +129,7 @@ function parseItem(v: Validator, value: unknown, path: string, depth: number): L
     }
   }
   if (content === undefined || v.count !== before) return undefined;
-  return Object.freeze(list ? { content, list } : { content });
+  return record(list ? { content, list } : { content });
 }
 
 function renderList(out: HtmlWriter, list: List, services: RenderServices): void {
@@ -204,7 +206,7 @@ const image = define<ImageBlock>({
       v.report(`${path}/alt`, 'image.altMissing');
     } else {
       alt = asText(v, altValue, `${path}/alt`, LIMITS.altLength);
-      if (alt?.trim() === '') v.report(`${path}/alt`, 'image.altMissing');
+      if (alt !== undefined && isInvisible(alt)) v.report(`${path}/alt`, 'image.altMissing');
     }
     const width = dimension(v, field(input, 'width'), `${path}/width`);
     const height = dimension(v, field(input, 'height'), `${path}/height`);

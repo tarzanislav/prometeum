@@ -79,7 +79,8 @@ describe('typeset (sk, cs)', () => {
     assert.notEqual(output[1], changed);
     assert.equal(output[2], br);
     assert.equal(changed.text, ' a b');
-    assert.deepEqual(output[1], text(` a${NBSP}b`));
+    assert.deepEqual({ ...output[1] }, text(` a${NBSP}b`));
+    assert.equal(Object.getPrototypeOf(output[1]), null);
   });
 });
 

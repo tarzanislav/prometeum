@@ -8,9 +8,12 @@ import { parseDocument, renderDocument } from '../src/blocks/document.ts';
 import type { RenderContext } from '../src/blocks/document.ts';
 import { ISSUE_CODES, RENDER_ERROR_CODES, RenderError } from '../src/blocks/issues.ts';
 import { LIMITS, MARKS } from '../src/blocks/model.ts';
+import type { Inline, InlineContent } from '../src/blocks/model.ts';
 import { parseHref } from '../src/blocks/url.ts';
 import { LANGUAGES } from '../src/languages.ts';
+import { typeset } from '../src/typography.ts';
 import { checkHtml, checkUrls, textContent } from './support/html.ts';
+import { plain } from './support/plain.ts';
 import { FORBIDDEN_PIECES, Random, TEXT_PIECES, URL_PIECES } from './support/random.ts';
 
 const RUNS = 1500;
@@ -31,8 +34,15 @@ function randomMarks(r: Random): unknown {
   return marks.includes('sub') ? marks.filter((mark) => mark !== 'sup') : marks;
 }
 
+const URL_PREFIXES = ['https://example.com/', 'HTTPS://cdn.example.com', 'HTTP://x.sk', '/', '/subory/', '#', 'mailto:a@b.sk', ''];
+
+/** Náhodná adresa: často s platným začiatkom, potom zákerné kúsky. / A random URL: often a valid start, then nasty pieces. */
+function randomUrl(r: Random): string {
+  return (r.chance(0.6) ? r.pick(URL_PREFIXES) : '') + r.string(URL_PIECES, 7);
+}
+
 function randomHref(r: Random): string {
-  return r.chance(0.9) ? r.pick(VALID_HREFS) : r.string(URL_PIECES, 6);
+  return r.chance(0.8) ? r.pick(VALID_HREFS) : randomUrl(r);
 }
 
 function randomInline(r: Random, insideLink: boolean): unknown {
@@ -114,8 +124,10 @@ function randomValue(r: Random, depth: number): unknown {
 }
 
 function context(r: Random): RenderContext {
-  const url = r.chance(0.8) ? r.pick(RESOLVED.slice(0, 3)) : r.pick(RESOLVED);
-  return { resolveFile: () => url, prioritizeFirstImage: r.chance(0.5) };
+  const prioritizeFirstImage = r.chance(0.5);
+  if (r.chance(0.03)) return { resolveFile: () => { throw new Error('storage down'); }, prioritizeFirstImage };
+  const url = r.chance(0.7) ? r.pick(RESOLVED.slice(0, 3)) : r.chance(0.5) ? r.pick(RESOLVED) : randomUrl(r);
+  return { resolveFile: () => url, prioritizeFirstImage };
 }
 
 function assertIssuesWellFormed(issues: readonly { readonly path: string; readonly code: string }[]): void {
@@ -191,9 +203,7 @@ describe('fuzzing', () => {
     const r = new Random(0x5eed_0004);
     let accepted = 0;
     for (let run = 0; run < RUNS * 4; run += 1) {
-      const prefix = r.chance(0.5) ? r.pick(['https://example.com/', 'HTTP://x.sk', '/', '#', 'mailto:a@b.sk', '']) : '';
-      const raw = prefix + r.string(URL_PIECES, 7);
-      const result = parseHref(raw);
+      const result = parseHref(randomUrl(r));
       if (!result.ok) {
         assert.ok(['link.invalid', 'link.schemeNotAllowed', 'link.tooLong'].includes(result.code));
         continue;
@@ -209,6 +219,95 @@ describe('fuzzing', () => {
     assert.ok(accepted > RUNS / 4, `only ${accepted} URLs were accepted`);
   });
 
+  it('typography only ties single-letter words and is idempotent', () => {
+    const r = new Random(0x5eed_0006);
+    const pieces = ['a ', 'v ', ' z ', 'K ', 'I ', 's', 'u', 'o', ' ', '  ', '(', '„', '"', 'slovo', 'x', '\u00A0', '-', '.', ...TEXT_PIECES];
+    const inline = (insideLink: boolean): unknown => {
+      const kind = r.int(insideLink ? 5 : 7);
+      if (kind === 4) return { type: 'break' };
+      if (kind >= 5) return { type: 'link', href: '/x', content: [inline(true), inline(true)] };
+      const text = r.pick(pieces) + r.string(pieces, 5);
+      return r.chance(0.3) ? { type: 'text', text, marks: [r.pick(['bold', 'code', 'italic'])] } : { type: 'text', text };
+    };
+    let checked = 0;
+    for (let run = 0; run < RUNS; run += 1) {
+      const result = parseDocument({ schema: 1, language: 'sk', blocks: [{ id: 'p', type: 'paragraph', content: Array.from({ length: 1 + r.int(5) }, () => inline(false)) }] });
+      if (!result.ok) continue;
+      const block = result.document.blocks[0];
+      assert.ok(block?.type === 'paragraph');
+      const language = r.pick(['sk', 'cs'] as const);
+      const tied = typeset(language, block.content);
+      assert.deepEqual(plain(typeset(language, tied)), plain(tied), 'typeset is idempotent');
+      assert.equal(typeset('en', block.content), block.content, 'English is never changed');
+      const before = spans(block.content);
+      const after = spans(tied);
+      assert.equal(after.length, before.length);
+      // Behy medzi zalomeniami; zmeniť sa smie len medzera za jednopísmenovým slovom mimo kódu.
+      // Runs between line breaks; only a space after a single-letter word outside code may change.
+      let joined = '';
+      let original = '';
+      for (const [index, span] of after.entries()) {
+        const source = before[index];
+        assert.ok(source !== undefined);
+        if (span === null || source === null) {
+          assert.equal(span, source);
+          joined = '';
+          original = '';
+          continue;
+        }
+        assert.equal(span.text.length, source.text.length);
+        if (source.code) assert.equal(span.text, source.text, 'code is never changed');
+        for (let k = 0; k < span.text.length; k += 1) {
+          const at = joined.length + k;
+          if (span.text[k] === source.text[k]) continue;
+          assert.equal(source.text[k], ' ');
+          assert.equal(span.text[k], '\u00A0');
+          const letter = (original + source.text).charAt(at - 1);
+          assert.ok('aiksouvzAIKSOUVZ'.includes(letter), `tied after ${JSON.stringify(letter)}`);
+          assert.ok(at < 2 || /[\s([{„‚“‘«‹"']/.test((original + source.text).charAt(at - 2)));
+        }
+        joined += span.text;
+        original += source.text;
+      }
+      checked += 1;
+    }
+    assert.ok(checked > RUNS / 2);
+  });
+
+  it('hostile input structures are rejected quickly and safely', () => {
+    const cyclicItem: Record<string, unknown> = { content: [{ type: 'text', text: 'x' }] };
+    cyclicItem['list'] = { ordered: true, items: [cyclicItem] };
+    const cyclicLink: Record<string, unknown> = { type: 'link', href: '/', content: [] };
+    (cyclicLink['content'] as unknown[]).push(cyclicLink);
+    let deep: unknown = [];
+    for (let i = 0; i < 100_000; i += 1) deep = [deep];
+    let flips = 0;
+    const flipping = new Proxy({ id: 'a', type: 'paragraph', content: [{ type: 'text', text: 'x' }] }, {
+      get: (target, key, receiver) => (key === 'type' ? (flips++ % 2 === 0 ? 'paragraph' : 'image') : Reflect.get(target, key, receiver)),
+    });
+    const manyKeys = Object.fromEntries(Array.from({ length: 100_000 }, (_, i) => [`k${i}`, i]));
+    const para = (content: unknown): unknown => ({ schema: 1, language: 'sk', blocks: [{ id: 'p', type: 'paragraph', content }] });
+    const cases: readonly [string, unknown, string][] = [
+      ['cyclic list', { schema: 1, language: 'sk', blocks: [{ id: 'l', type: 'list', ordered: false, items: [cyclicItem] }] }, 'list.tooDeep'],
+      ['cyclic link', para([cyclicLink]), 'inline.nestedLink'],
+      ['100 000 nested arrays', para(deep), 'type.notObject'],
+      ['huge sparse block list', { schema: 1, language: 'sk', blocks: new Array(2 ** 32 - 1) }, 'document.tooManyBlocks'],
+      ['huge sparse marks', para([{ type: 'text', text: 'x', marks: new Array(2 ** 32 - 1) }]), 'document.tooManyIssues'],
+      ['100 000 unknown keys', { schema: 1, language: 'sk', blocks: [], ...manyKeys }, 'document.tooManyIssues'],
+      ['typed array as blocks', { schema: 1, language: 'sk', blocks: new Uint8Array(10) }, 'type.notArray'],
+      ['10 MB text', para([{ type: 'text', text: 'x'.repeat(10_000_000) }]), 'text.tooLong'],
+    ];
+    for (const [name, input, code] of cases) {
+      const started = performance.now();
+      const result = parseDocument(input);
+      assert.ok(performance.now() - started < 200, `${name} must be rejected quickly`);
+      assert.ok(!result.ok, name);
+      assert.ok(result.issues.some((issue) => issue.code === code), `${name}: ${JSON.stringify(result.issues.slice(-2))}`);
+    }
+    const once = parseDocument({ schema: 1, language: 'sk', blocks: [flipping] });
+    assert.ok(once.ok && once.document.blocks[0]?.type === 'paragraph', 'type is read exactly once');
+  });
+
   it('random JSON-like garbage never makes validation throw', () => {
     const r = new Random(0x5eed_0005);
     for (let run = 0; run < RUNS * 2; run += 1) {
@@ -219,3 +318,19 @@ describe('fuzzing', () => {
     }
   });
 });
+
+type Span = { readonly text: string; readonly code: boolean } | null;
+
+/** Úseky v poradí čítania; null = zalomenie riadka. / Spans in reading order; null marks a line break. */
+function spans(content: InlineContent): Span[] {
+  const out: Span[] = [];
+  const visit = (nodes: readonly Inline[]): void => {
+    for (const node of nodes) {
+      if (node.type === 'text') out.push({ text: node.text, code: node.marks?.includes('code') === true });
+      else if (node.type === 'break') out.push(null);
+      else visit(node.content);
+    }
+  };
+  visit(content);
+  return out;
+}

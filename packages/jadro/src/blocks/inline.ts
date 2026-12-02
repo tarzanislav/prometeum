@@ -1,15 +1,17 @@
 // Vnútorný text: úseky so značkami, odkazy a zalomenia riadka – štruktúra, nikdy HTML (ADR-0001, ADR-0011).
 // Inline content: marked text spans, links and line breaks. Parsed from untrusted input, rendered with escaping.
 import type { Attribute, ContainerTag, HtmlWriter } from '../html.ts';
-import { LIMITS, MARKS } from './model.ts';
+import { RenderError } from './issues.ts';
+import { LIMITS, MARKS, record } from './model.ts';
 import type { Inline, InlineContent, LineBreak, Link, LinkInline, Mark, TextSpan } from './model.ts';
+import { isInvisible } from './unicode.ts';
 import { parseHref } from './url.ts';
 import { asArray, asRecord, asText, checkFields, field } from './validator.ts';
 import type { InputRecord, Validator } from './validator.ts';
 
-const TEXT_FIELDS = ['type', 'text', 'marks'];
-const BREAK_FIELDS = ['type'];
-const LINK_FIELDS = ['type', 'href', 'content'];
+const TEXT_FIELDS = Object.freeze(['type', 'text', 'marks']);
+const BREAK_FIELDS = Object.freeze(['type']);
+const LINK_FIELDS = Object.freeze(['type', 'href', 'content']);
 
 const MARK_TAGS = {
   bold: 'strong',
@@ -77,14 +79,14 @@ function parseText(v: Validator, input: InputRecord, path: string): TextSpan | u
   const marks = parseMarks(v, field(input, 'marks'), `${path}/marks`);
   v.node();
   if (text === undefined || marks === undefined || v.count !== before) return undefined;
-  return Object.freeze(marks.length > 0 ? { type: 'text', text, marks } : { type: 'text', text });
+  return record(marks.length > 0 ? { type: 'text', text, marks } : { type: 'text', text });
 }
 
 function parseBreak(v: Validator, input: InputRecord, path: string): LineBreak | undefined {
   const before = v.count;
   checkFields(v, input, path, BREAK_FIELDS);
   v.node();
-  return v.count === before ? Object.freeze({ type: 'break' }) : undefined;
+  return v.count === before ? record({ type: 'break' }) : undefined;
 }
 
 function parseLink(v: Validator, input: InputRecord, path: string): Link | undefined {
@@ -94,7 +96,7 @@ function parseLink(v: Validator, input: InputRecord, path: string): Link | undef
   const content = parseFlow(v, field(input, 'content'), `${path}/content`, parseLinkInline);
   v.node();
   if (href === undefined || content === undefined || v.count !== before) return undefined;
-  return Object.freeze({ type: 'link', href, content });
+  return record({ type: 'link', href, content });
 }
 
 function parseHrefField(v: Validator, value: unknown, path: string): string | undefined {
@@ -128,15 +130,19 @@ function parseMarks(v: Validator, value: unknown, path: string): readonly Mark[]
   return v.count === before ? Object.freeze(MARKS.filter((mark) => seen.has(mark))) : undefined;
 }
 
+/** Prázdny aj vtedy, keď obsahuje len neviditeľné znaky (nález N1). / Blank also when only invisible characters. */
 function isBlank(nodes: readonly Inline[]): boolean {
   return nodes.every((node) => {
-    if (node.type === 'text') return node.text.trim() === '';
+    if (node.type === 'text') return isInvisible(node.text);
     return node.type === 'break' || isBlank(node.content);
   });
 }
 
-/** Vykreslí vnútorný text; každý znak textu prejde escapovaním. / Renders inline content; all text is escaped. */
-export function renderContent(out: HtmlWriter, content: InlineContent): void {
+/**
+ * Vykreslí vnútorný text; každý znak textu prejde escapovaním. `path` je miesto bloku pre prípadnú chybu.
+ * Renders inline content; all text is escaped. `path` locates the block in a possible RenderError.
+ */
+export function renderContent(out: HtmlWriter, content: InlineContent, path: string): void {
   for (const node of content) {
     if (node.type === 'text') {
       const marks = node.marks ?? [];
@@ -146,14 +152,17 @@ export function renderContent(out: HtmlWriter, content: InlineContent): void {
     } else if (node.type === 'break') {
       out.empty('br');
     } else {
-      out.open('a', linkAttributes(node.href));
-      renderContent(out, node.content);
+      out.open('a', linkAttributes(node.href, path));
+      renderContent(out, node.content, path);
       out.close('a');
     }
   }
 }
 
-function linkAttributes(href: string): Attribute[] {
+/** Adresu overí znova – obrana do hĺbky (nález S2). / Validates the href again as defence in depth. */
+function linkAttributes(href: string, path: string): Attribute[] {
+  const checked = parseHref(href);
+  if (!checked.ok || checked.url !== href) throw new RenderError('link.hrefInvalid', path);
   const external = href.startsWith('https://') || href.startsWith('http://');
   return external ? [['href', href], ['rel', EXTERNAL_REL]] : [['href', href]];
 }

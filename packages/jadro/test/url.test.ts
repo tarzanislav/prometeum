@@ -217,6 +217,13 @@ describe('parseHref – rejected bypass attempts', () => {
     assert.equal(rejected('#\uDC00'), 'link.invalid');
   });
 
+  it('rejects hidden tag characters and long combining-mark runs before NFC', () => {
+    assert.equal(rejected('https://example.com/\u{E0041}\u{E0049}'), 'link.invalid');
+    assert.equal(rejected('/\u{E0000}'), 'link.invalid');
+    assert.equal(rejected(`/x${'\u0301'.repeat(31)}`), 'link.invalid');
+    assert.equal(accepted(`/x${'\u0316'.repeat(30)}`).length, 2 + 30 * 6); // "/x" + 30 × "%CC%96"
+  });
+
   it('enforces the length limit before and after encoding', () => {
     const base = 'https://example.com/';
     assert.equal(accepted(base + 'a'.repeat(LIMITS.urlLength - base.length)).length, LIMITS.urlLength);

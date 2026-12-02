@@ -3,6 +3,7 @@
 // (odstraňuje tabulátory, mení „\“ na „/“, dopĺňa „//“), my chceme opak.
 // Strict allowlist for link and image URLs (a subset of RFC 3986). Returns a normalised ASCII URL or a stable code.
 import { LIMITS } from './model.ts';
+import { hasLongCombiningRun } from './unicode.ts';
 
 export type UrlIssue = 'link.tooLong' | 'link.schemeNotAllowed' | 'link.invalid';
 export type UrlResult = { readonly ok: true; readonly url: string } | { readonly ok: false; readonly code: UrlIssue };
@@ -18,9 +19,9 @@ const LINK_POLICY: Policy = { http: true, mailto: true, fragment: true };
 /** Obrázok: len https: a /…. / Images: https and root-relative only. */
 const IMAGE_POLICY: Policy = { http: false, mailto: false, fragment: false };
 
-// Biele, riadiace a formátovacie znaky (vrátane bidi a znakov nulovej šírky) v adrese nikdy. Jedna trieda: lineárne.
-// Whitespace, control and format characters (bidi, zero-width) are never allowed. A single class: linear time.
-const FORBIDDEN = /[\s\p{Cc}\p{Cf}\p{Noncharacter_Code_Point}]/u;
+// Biele, riadiace a formátovacie znaky (bidi, nulovej šírky, tag) v adrese nikdy. Jedna trieda: lineárne.
+// Whitespace, control, format and tag characters are never allowed. A single class: linear time.
+const FORBIDDEN = /[\s\p{Cc}\p{Cf}\p{Noncharacter_Code_Point}\u{E0000}-\u{E007F}]/u;
 const SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*:/;
 const PORT = /^[0-9]{1,5}$/;
 const DIGITS_AND_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
@@ -45,7 +46,7 @@ function fail(code: UrlIssue): UrlResult {
 
 function check(raw: string, policy: Policy): UrlResult {
   if (raw.length > LIMITS.urlLength) return fail('link.tooLong');
-  if (raw === '' || !raw.isWellFormed()) return fail('link.invalid');
+  if (raw === '' || !raw.isWellFormed() || hasLongCombiningRun(raw)) return fail('link.invalid');
   const value = raw.normalize('NFC');
   if (FORBIDDEN.test(value)) return fail('link.invalid');
   let url: string | undefined;

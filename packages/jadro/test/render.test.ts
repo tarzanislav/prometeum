@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { parseDocument, renderDocument } from '../src/blocks/document.ts';
 import type { RenderContext } from '../src/blocks/document.ts';
+import { renderContent } from '../src/blocks/inline.ts';
+import { HtmlWriter } from '../src/html.ts';
 import { RenderError } from '../src/blocks/issues.ts';
 import type { RenderErrorCode } from '../src/blocks/issues.ts';
 import type { ContentDocument } from '../src/blocks/model.ts';
@@ -243,6 +245,18 @@ describe('renderDocument – failing safely', () => {
     assert.ok(renderDocument(document, { resolveFile: () => 'https://cdn.example.com/a.jpg?w=640' }).includes('src="https://cdn.example.com/a.jpg?w=640"'));
   });
 
+  it('wraps resolver exceptions without leaking their details', () => {
+    const document = load([para(text('x')), image()]);
+    const error = renderError(document, {
+      resolveFile() {
+        throw new Error('D1: SELECT * FROM files WHERE id = ? – secret internal detail');
+      },
+    });
+    expectError(error, 'image.resolverFailed', '/blocks/1/file');
+    assert.doesNotMatch(error.message, /D1|SELECT|secret/);
+    assert.equal(error.cause, undefined);
+  });
+
   it('calls the resolver with the file id only and without exposing the renderer', () => {
     const calls: unknown[][] = [];
     const document = load([image({ file: 'Abc_1-2' })]);
@@ -253,6 +267,38 @@ describe('renderDocument – failing safely', () => {
       },
     });
     assert.deepEqual(calls, [[undefined, 'Abc_1-2']]);
+  });
+
+  // Nález S2: znečistený Object.prototype (napr. budúci JSON Patch na /__proto__/caption) nesmie nič pridať.
+  // Finding S2: a polluted Object.prototype must not add anything to the output.
+  it('ignores a polluted Object.prototype', () => {
+    const evil = [{ type: 'link', href: 'javascript:alert(1)', content: [{ type: 'text', text: 'klikni' }] }];
+    const document = load([image(), { id: 'q', type: 'quote', content: [text('x')] }, { id: 'l', type: 'list', ordered: false, items: [{ content: [text('a')] }] }, para(text('b'))]);
+    const expected = renderDocument(document, files);
+    const polluted = Object.prototype as Json;
+    const keys = ['caption', 'source', 'list', 'marks', 'alt', 'decorative', 'href', 'content'];
+    try {
+      for (const key of keys) polluted[key] = key === 'marks' ? ['bold'] : key === 'list' ? { ordered: true, items: [{ content: evil }] } : evil;
+      polluted['decorative'] = true;
+      const html = renderDocument(document, files);
+      assert.equal(html, expected);
+      assert.doesNotMatch(html, /javascript|klikni/);
+      const reparsed = parseDocument(JSON.parse(JSON.stringify({ schema: 1, language: 'sk', blocks: [image(), para(text('b'))] })));
+      assert.ok(reparsed.ok);
+      assert.doesNotMatch(renderDocument(reparsed.document, files), /javascript|klikni|figcaption|strong/);
+    } finally {
+      for (const key of keys) delete polluted[key];
+    }
+  });
+
+  it('validates every href again while rendering (defence in depth)', () => {
+    const forged = (href: string): void => {
+      renderContent(new HtmlWriter(), [{ type: 'link', href, content: [{ type: 'text', text: 'x' }] }], '/blocks/7');
+    };
+    for (const href of ['javascript:alert(1)', 'HTTPS://Example.com', '//evil.example', '/a b']) {
+      assert.throws(() => forged(href), (error: unknown) => error instanceof RenderError && error.code === 'link.hrefInvalid' && error.path === '/blocks/7');
+    }
+    assert.doesNotThrow(() => forged('https://example.com'));
   });
 
   it('does not put document data into error messages', () => {

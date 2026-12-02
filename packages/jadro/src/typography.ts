@@ -3,6 +3,7 @@
 // Slovak and Czech typography: ties single-letter prepositions and conjunctions to the next word with a no-break
 // space, across mark and link boundaries but never inside code. English is left unchanged; nothing else changes.
 import type { Language } from './languages.ts';
+import { record } from './blocks/model.ts';
 import type { Inline, InlineContent, TextSpan } from './blocks/model.ts';
 
 export const NO_BREAK_SPACE = '\u00A0';
@@ -36,12 +37,12 @@ export function typeset(language: Language, content: InlineContent): InlineConte
   const retext = (span: TextSpan): TextSpan => {
     const text = texts[index];
     index += 1;
-    return text === undefined || text === span.text ? span : { ...span, text };
+    return text === undefined || text === span.text ? span : record({ ...span, text });
   };
   return content.map((node): Inline => {
     if (node.type === 'text') return retext(node);
     if (node.type === 'break') return node;
-    return { ...node, content: node.content.map((child) => (child.type === 'text' ? retext(child) : child)) };
+    return record({ ...node, content: node.content.map((child) => (child.type === 'text' ? retext(child) : child)) });
   });
 }
 

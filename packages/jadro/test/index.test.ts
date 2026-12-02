@@ -35,7 +35,7 @@ it('parses and renders through the public API', () => {
   assert.equal(core.renderDocument(document), '<p>Ahoj &lt;svet&gt;</p>');
   const failed = core.parseDocument({});
   const issues: readonly Issue[] = failed.ok ? [] : failed.issues;
-  assert.deepEqual(issues, [{ path: '/schema', code: 'field.missing' }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(issues)), [{ path: '/schema', code: 'field.missing' }]);
 });
 
 // Typ bloku z únie Block sa musí zhodovať so zoznamom BLOCK_TYPES. / Block['type'] must equal BlockType.
