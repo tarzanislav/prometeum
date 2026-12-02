@@ -72,10 +72,10 @@ describe('normalizeHost()', () => {
   it('rejects anything outside ASCII letters, digits, dots and hyphens', () => {
     const hostile = [
       'knižnica.prometeum.app', // IDN v Unicode – len punycode / Unicode IDN, only punycode is accepted
-      'Kniznica.prometeum.app', // znak kelvina → „k“ po toLowerCase / the Kelvin sign lowercases to "k"
-      'prometeum.İpp', // „İ“ → „i̇“
-      'prometeum。app', // ideografická bodka / ideographic full stop
-      'prometeum.app​', // nulová šírka / zero width space
+      '\u212Aniznica.prometeum.app', // znak kelvina → „k“ po toLowerCase / the Kelvin sign lowercases to "k"
+      'prometeum.\u0130pp', // „\u0130“ → „i\u0307“
+      'prometeum\u3002app', // ideografická bodka / ideographic full stop
+      'prometeum.app\u200b', // nulová šírka / zero width space
       'prometeum.app\u0000',
       'prometeum.app\n',
       ' prometeum.app',
@@ -167,7 +167,7 @@ describe('parseRegistry()', () => {
   });
 
   it('normalises names to NFC and returns a copy', () => {
-    const input = registryInput({ ...kniznica(), name: { sk: 'Knižnica', cs: 'Knihovna', en: 'Library' } });
+    const input = registryInput({ ...kniznica(), name: { sk: 'Kniz\u030cnica', cs: 'Knihovna', en: 'Library' } });
     const registry = valid(input);
     assert.equal(registry.portals[0]?.name.sk, 'Knižnica');
     input.portals.length = 0;
@@ -248,14 +248,23 @@ describe('parseRegistry()', () => {
     assert.deepEqual(portalIssues({ name: undefined }), ['/portals/0/name field.missing']);
     assert.deepEqual(portalIssues({ name: 'Knižnica' }), ['/portals/0/name type.notObject']);
     assert.deepEqual(portalIssues({ name: { sk: 'Knižnica', cs: 'Knihovna' } }), ['/portals/0/name/en field.missing']);
-    const bad = ['', ' Knižnica', 'Knižnica ', '​', '⠀', 'Kni\u0000žnica', 'Kni‮žnica', 'Kni\u{E0041}žnica', '\ud800', 'K'.repeat(REGISTRY_LIMITS.nameLength + 1), 7, null];
+    const bad = ['', ' Knižnica', 'Knižnica ', '\u200b', '\u2800', 'Kni\u0000žnica', 'Kni\u202ežnica', 'Kni\u{E0041}žnica', '\ud800', 'K'.repeat(REGISTRY_LIMITS.nameLength + 1), 7, null];
+    // Skryté a formátovacie znaky kdekoľvek v názve (nález N2). / Hidden and format characters anywhere (N2).
+    const hidden = ['\u00ad', '\u2060', '\ufeff', '\u200b', '\u200c', '\u200d', '\u200e', '\u061c', '\u180e', '\u0600', '\ufe0f', '\u3164', '\u115f', '\u2800', '\u{E0001}', '\u{1D173}'];
+    for (const character of hidden) bad.push(`Kni${character}žnica`, `Knižnica${character}`);
     for (const sk of bad) {
       assert.deepEqual(portalIssues({ name: { sk, cs: 'Knihovna', en: 'Library' } }), ['/portals/0/name/sk portal.nameInvalid'], JSON.stringify(sk));
     }
     // Text, ktorý sa po NFC predĺži nad limit. / Text that grows beyond the limit under NFC.
-    const growing = 'क़'.repeat(REGISTRY_LIMITS.nameLength);
+    const growing = '\u0958'.repeat(REGISTRY_LIMITS.nameLength);
     assert.equal(growing.normalize('NFC').length > REGISTRY_LIMITS.nameLength, true);
     assert.deepEqual(portalIssues({ name: { sk: growing, cs: 'Knihovna', en: 'Library' } }), ['/portals/0/name/sk portal.nameInvalid']);
+  });
+
+  it('keeps ordinary names with spaces, dashes, digits and accents', () => {
+    for (const sk of ['Školská knižnica', 'Knižnica – Brno 2', 'Bibliothèque', 'Kniha\u00a0a\u00a0svet']) {
+      assert.equal(valid(registryInput({ ...kniznica(), name: { sk, cs: 'Knihovna', en: 'Library' } })).portals[0]?.name.sk, sk);
+    }
   });
 
   it('reports every issue at once and never returns part of a registry', () => {

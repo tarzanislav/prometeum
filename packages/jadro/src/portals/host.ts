@@ -5,7 +5,7 @@
 export const MAX_HOST_LENGTH = 253;
 
 // Celý vstup: písmená a číslice ASCII, bodka, pomlčka a nepovinný port. Kontrola beží pred zmenou veľkosti
-// písmen, lebo toLowerCase() mení aj znaky mimo ASCII (znak kelvina U+212A → „k“, „İ“ → „i̇“).
+// písmen, lebo toLowerCase() mení aj znaky mimo ASCII (znak kelvina U+212A → „k“, U+0130 → „i“ + U+0307).
 // The whole input is checked before lowercasing, because toLowerCase() also maps some non-ASCII characters to ASCII.
 const HOST_SYNTAX = /^([A-Za-z0-9.-]{1,254})(?::(\d{1,5}))?$/;
 // Návestie (label) podľa RFC 1123: 1–63 znakov, bez pomlčky na začiatku a na konci. / An RFC 1123 label.

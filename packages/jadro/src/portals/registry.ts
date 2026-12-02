@@ -2,7 +2,7 @@
 // Názvy portálov sú dáta (aj per jazyk), nie kód. Žiadne osobné údaje – schéma ich nemá kam uložiť.
 // Portal registry v1: schema and validation of the printed data file. Names are data, never code; no personal data.
 import { record } from '../blocks/model.ts';
-import { FORBIDDEN_TEXT, isInvisible } from '../blocks/unicode.ts';
+import { FORBIDDEN_TEXT, HIDDEN_CHARACTER, isInvisible } from '../blocks/unicode.ts';
 import { LANGUAGES, isLanguage } from '../languages.ts';
 import type { Language } from '../languages.ts';
 import { isReservedName } from './reserved.ts';
@@ -208,10 +208,14 @@ function readName(issues: Issues, value: unknown, path: string, languages: reado
   return issues.list.length > before ? undefined : record(name);
 }
 
-/** Názov: neprázdny, bez okrajových medzier, zakázaných a neviditeľných znakov; normalizovaný na NFC. */
+/**
+ * Názov: neprázdny, bez okrajových medzier, bez riadiacich, bidi a tag znakov (FORBIDDEN_TEXT) a bez akéhokoľvek
+ * skrytého či formátovacieho znaku (HIDDEN_CHARACTER) – pravidlá zdieľa s overením blokov; normalizovaný na NFC.
+ * A name: not blank, no surrounding spaces, no forbidden and no hidden character anywhere (shared rules); NFC.
+ */
 function readText(value: unknown): string | undefined {
   if (typeof value !== 'string' || value.length > REGISTRY_LIMITS.nameLength || value !== value.trim()) return undefined;
-  if (!value.isWellFormed() || FORBIDDEN_TEXT.test(value) || isInvisible(value)) return undefined;
+  if (!value.isWellFormed() || FORBIDDEN_TEXT.test(value) || HIDDEN_CHARACTER.test(value) || isInvisible(value)) return undefined;
   const text = value.normalize('NFC');
   return text.length > REGISTRY_LIMITS.nameLength ? undefined : text;
 }

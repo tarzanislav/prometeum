@@ -260,11 +260,11 @@ describe('pages', () => {
 
   it('renders the text through the block renderer with Slovak typography', () => {
     const html = renderPage({ language: 'sk', domain: DOMAIN, title: 't', heading: 'h', text: 'Ide o test.', noindex: false });
-    assert.ok(html.includes('<p>Ide o test.</p>'));
+    assert.ok(html.includes('<p>Ide o\u00a0test.</p>'));
   });
 
   it('refuses to render content the block model rejects', () => {
-    assert.throws(() => renderPage({ language: 'en', domain: DOMAIN, title: 't', heading: 'h', text: 'a‮b', noindex: true }), /Invalid page content/);
+    assert.throws(() => renderPage({ language: 'en', domain: DOMAIN, title: 't', heading: 'h', text: 'a\u202eb', noindex: true }), /Invalid page content/);
   });
 });
 

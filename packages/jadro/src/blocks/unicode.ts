@@ -17,10 +17,21 @@ export const FORBIDDEN_TEXT = /[\p{Cc}\p{Bidi_Control}\p{Noncharacter_Code_Point
 // Pevne ohraničené opakovanie: pri každej pozícii najviac 31 krokov. / Bounded repetition: at most 31 steps per position.
 const LONG_COMBINING_RUN = new RegExp(`\\p{M}{${MAX_COMBINING_RUN + 1}}`, 'u');
 
-// Biele znaky, znaky „predvolene ignorované“ (U+200B, U+00AD, U+2060, U+3164, U+115F, výbery variantov…)
-// a prázdny vzor Braillovho písma U+2800 – samy osebe nič nezobrazia.
-// Whitespace, default-ignorable code points and the blank Braille pattern render as nothing on their own.
-const INVISIBLE = /[\s\p{Default_Ignorable_Code_Point}\u2800]/gu;
+// Znaky „predvolene ignorované“ (U+200B, U+00AD, U+2060, U+3164, U+115F, výbery variantov…) a prázdny vzor
+// Braillovho písma U+2800 – samy osebe nič nezobrazia. Zdieľajú ich obe pravidlá nižšie.
+// Default-ignorable code points and the blank Braille pattern render as nothing; shared by both rules below.
+const IGNORABLE = '\\p{Default_Ignorable_Code_Point}\\u2800';
+// Biele znaky a neviditeľné znaky – text len z nich čitateľ nevidí. / Whitespace and invisible characters.
+const INVISIBLE = new RegExp(`[\\s${IGNORABLE}]`, 'gu');
+
+/**
+ * Skrytý znak kdekoľvek v texte: formátovacie znaky \p{Cf} (mäkký rozdeľovník, U+200B–U+200F, U+2060, U+FEFF,
+ * bidi, znaky tag…) a tie isté neviditeľné znaky ako v isInvisible(). Pre krátke názvy (napr. portálu), kde nemajú
+ * čo hľadať – v bežnom texte blokov sú povolené (ZWJ v emoji, mäkký rozdeľovník).
+ * A hidden character anywhere: format characters (Cf) and the invisible ones above. For short names such as a
+ * portal name; block text still allows them (ZWJ in emoji, soft hyphen).
+ */
+export const HIDDEN_CHARACTER = new RegExp(`[\\p{Cf}${IGNORABLE}]`, 'u');
 
 export function hasLongCombiningRun(value: string): boolean {
   return LONG_COMBINING_RUN.test(value);
