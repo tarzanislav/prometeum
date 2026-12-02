@@ -39,7 +39,7 @@ WCAG 2.2 AA (kontrast ≥ 4,5 : 1, ovládanie klávesnicou, viditeľné zamerani
 - Pred PR: `pnpm run typecheck`, `pnpm run test` (pokrytie riadkov a funkcií ≥ 90 %, vetiev ≥ 85 %), `pnpm run check`. Nové správanie = nový test (`node:test`, súbory `packages/*/test/*.test.ts`).
 - TypeScript len s vymazateľnou syntaxou (bez `enum`, `namespace`, parametrových vlastností), importy s príponou `.ts`. Jadro (`packages/jadro`) nesmie používať DOM ani Node.js – len ECMAScript (ADR-0010). Každý balík má vlastný skript `typecheck`; koreňový ho spustí vo všetkých. Skripty životného cyklu (`postinstall`, `prepare`…) sú zakázané v každom `package.json` – kontroluje `scripts/check-policy.mjs`.
 - Každý nový text rozhrania pridaj do `packages/jadro/src/messages/` v sk, cs aj en.
-- `packages/verejna/worker-configuration.d.ts` sa needituje ručne: po zmene `wrangler.jsonc` alebo Wranglera ho vygeneruj `pnpm exec wrangler types packages/verejna/worker-configuration.d.ts` (CI ho porovná).
+- `packages/verejna/worker-configuration.d.ts` sa needituje ručne: po zmene `packages/verejna/wrangler.jsonc` alebo Wranglera ho zmaž a vygeneruj znova – `rm packages/verejna/worker-configuration.d.ts && pnpm exec wrangler types -c packages/verejna/wrangler.jsonc packages/verejna/worker-configuration.d.ts` (CI urobí to isté a porovná celý súbor).
 - Commity malé, správa v angličtine alebo slovenčine, čo a prečo. Adresa autora len `noreply` GitHubu.
 - Mení sa len to, čo je v zadaní. Nič „navyše“ – Strážca to kontroluje.
 

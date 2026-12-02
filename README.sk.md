@@ -36,14 +36,14 @@ Prometeum je otvorený, viacjazyčný vzdelávací a kultúrny portál s vlastn�
 |---|---|
 | `site/` | stránka „pripravujeme“ brány (SK, CS, EN), `security.txt`, bezpečnostné hlavičky |
 | `packages/jadro/` | jadro: jazyky a texty rozhrania, bloky obsahu a renderer, register portálov a smerovanie. Beží vo Workers aj v Node.js, bez závislostí |
-| `packages/verejna/` | verejný Worker: podľa hostiteľa podá bránu (`prometeum.app`), portál (`<meno>.prometeum.app`) alebo jednu všeobecnú 404, každú odpoveď s bezpečnostnými hlavičkami ([ADR-0013](docs/adr/0013-register-portalov-a-smerovanie.md)) |
+| `packages/verejna/` | verejný Worker `prometeum-verejna` pre `*.prometeum.app`: portál, presmerovanie `www` alebo jedna všeobecná 404, každá odpoveď s bezpečnostnými hlavičkami; brána `prometeum.app` ostáva statická ([ADR-0013](docs/adr/0013-register-portalov-a-smerovanie.md)) |
 | `portaly/register.json` | register portálov (dáta, nie kód), CI ho overí podľa schémy |
 | `tsconfig.base.json` | spoločné prísne nastavenia TypeScriptu (len kontrola typov) |
 | `scripts/` | kontroly bez závislostí, spúšťajú sa v CI: dočasná stránka (`check-site.mjs`) a politika repozitára, napr. zákaz inštalačných skriptov (`check-policy.mjs`) |
 | `docs/adr/` | záznamy architektonických rozhodnutí |
 | `CLAUDE.md` | pravidlá práce pre AI agentov |
 
-Na vývoj treba Node.js 24+ a pnpm (presná verzia je v `package.json`): `pnpm install`, `pnpm run typecheck`, `pnpm run test`, `pnpm run check`, `pnpm run dev` (brána; portál: `pnpm run dev -- --host kniznica.prometeum.app`). Nástroje opisuje [ADR-0010](docs/adr/0010-nastroje-m1.md). Po zmene `wrangler.jsonc` treba znova vygenerovať typy Workera: `pnpm exec wrangler types packages/verejna/worker-configuration.d.ts`.
+Na vývoj treba Node.js 24+ a pnpm (presná verzia je v `package.json`): `pnpm install`, `pnpm run typecheck`, `pnpm run test`, `pnpm run check`, `pnpm run dev` (brána; portál: `pnpm exec wrangler dev -c packages/verejna/wrangler.jsonc --host kniznica.prometeum.app`). Nástroje opisuje [ADR-0010](docs/adr/0010-nastroje-m1.md). Typy Workera sú vygenerované, pozri `CLAUDE.md`, kap. 6.
 
 ## Bezpečnosť
 

@@ -17,7 +17,7 @@ Each significant decision has one short record, written in Slovak with an Englis
 | [0010](0010-nastroje-m1.md) | Nástroje a štruktúra kódu pre M1 (TypeScript 7, `node:test`, jadro bez závislostí) | navrhnuté |
 | [0011](0011-blokovy-model-v1.md) | Blokový model obsahu v1 a renderer (schéma, overenie vstupu, escapovanie, typografia) | navrhnuté |
 | [0012](0012-dizajnove-tokeny-v1.md) | Dizajnové tokeny v1 – OKLCH, témy a kontrola kontrastu | navrhnuté |
-| [0013](0013-register-portalov-a-smerovanie.md) | Register portálov a smerovanie verejnej časti (hostiteľ → brána, portál, 404; hlavičky v kóde) | navrhnuté |
+| [0013](0013-register-portalov-a-smerovanie.md) | Register portálov a smerovanie verejnej časti (statická brána + Worker pre subdomény; portál, www, 404; hlavičky v kóde) | navrhnuté |
 
 ## Šablóna
 ```
