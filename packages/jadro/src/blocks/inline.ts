@@ -20,7 +20,7 @@ const MARK_TAGS = {
 } as const satisfies Record<Mark, ContainerTag>;
 
 /** Externý odkaz: bez odovzdania okna a adresy stránky. / External links: no opener, no referrer, marked external. */
-export const EXTERNAL_REL = 'external noopener noreferrer';
+const EXTERNAL_REL = 'external noopener noreferrer';
 
 /** Overí vnútorný text bloku (s odkazmi). / Validates a block's inline content, links allowed. */
 export function parseContent(v: Validator, value: unknown, path: string): InlineContent | undefined {

@@ -41,7 +41,7 @@ export interface BlockDefinition<B extends Block> {
 type Registry = { readonly [T in BlockType]: BlockDefinition<Extract<Block, { readonly type: T }>> };
 
 /** Predpona id nadpisov – nekoliduje s id šablóny a nedá sa zameniť s premennou. / Heading id prefix. */
-export const ANCHOR_PREFIX = 'b-';
+const ANCHOR_PREFIX = 'b-';
 
 const HEADING_TAGS = { 2: 'h2', 3: 'h3', 4: 'h4' } as const satisfies Record<HeadingBlock['level'], ContainerTag>;
 const LIST_FIELDS = ['ordered', 'items'];
