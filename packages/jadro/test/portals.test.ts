@@ -160,6 +160,18 @@ describe('parseRegistry()', () => {
     for (const object of [registry, portal, portal.name]) assert.equal(Object.getPrototypeOf(object), null);
   });
 
+  it('treats array holes as missing values, also with a polluted Object.prototype', () => {
+    const polluted = Object.prototype as Record<string, unknown>;
+    try {
+      polluted[1] = { ...kniznica(), slug: 'podvrh' };
+      assert.deepEqual(issues({ schema: 1, portals: [kniznica(), , ] }), ['/portals/1 field.missing']);
+      polluted[1] = 'cs';
+      assert.deepEqual(issues(registryInput({ ...kniznica(), languages: ['sk', , 'en'] })), ['/portals/0/languages portal.languagesInvalid']);
+    } finally {
+      delete polluted[1];
+    }
+  });
+
   it('accepts an empty registry and portals with fewer languages', () => {
     assert.equal(valid(registryInput()).portals.length, 0);
     const portal = valid(registryInput({ ...kniznica(), languages: ['en'], defaultLanguage: 'en', name: { en: 'Library' } })).portals[0];

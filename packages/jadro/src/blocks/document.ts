@@ -13,7 +13,7 @@ import type { Block, ContentDocument, InlineContent } from './model.ts';
 import { BLOCKS, isBlockType } from './registry.ts';
 import type { BlockDefinition, RenderServices } from './registry.ts';
 import { parseImageSource } from './url.ts';
-import { StopValidation, Validator, asArray, asRecord, checkFields, field, isIdentifier } from './validator.ts';
+import { StopValidation, Validator, asArray, asRecord, checkFields, element, field, isIdentifier } from './validator.ts';
 
 export type ParseResult =
   | { readonly ok: true; readonly document: ContentDocument }
@@ -81,7 +81,7 @@ function readBlocks(v: Validator, value: unknown, path: string): readonly Block[
   const ids = new Set<string>();
   const blocks: Block[] = [];
   for (let index = 0; index < length; index += 1) {
-    const block = readBlock(v, items[index], `${path}/${index}`, ids);
+    const block = readBlock(v, element(items, index), `${path}/${index}`, ids);
     if (block) blocks.push(block);
   }
   return v.count === before ? Object.freeze(blocks) : undefined;

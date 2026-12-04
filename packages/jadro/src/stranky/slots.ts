@@ -6,7 +6,7 @@ import { LIMITS, record } from '../blocks/model.ts';
 import type { InlineContent } from '../blocks/model.ts';
 import { HIDDEN_CHARACTER, isInvisible } from '../blocks/unicode.ts';
 import { parseHref } from '../blocks/url.ts';
-import { asArray, asBoolean, asText, field, isIdentifier } from '../blocks/validator.ts';
+import { asArray, asBoolean, asText, element, field, isIdentifier } from '../blocks/validator.ts';
 import type { InputRecord } from '../blocks/validator.ts';
 import { LANGUAGES } from '../languages.ts';
 import type { Language } from '../languages.ts';
@@ -232,7 +232,7 @@ export function list<T>(slot: Slot<T>, min: number, max: number): Slot<readonly 
     const before = c.count;
     const result: T[] = [];
     for (let index = 0; index < length; index += 1) {
-      const item = slot(c, items[index], `${path}/${index}`);
+      const item = slot(c, element(items, index), `${path}/${index}`);
       if (item !== undefined) result.push(item);
     }
     return c.count === before ? Object.freeze(result) : undefined;

@@ -3,7 +3,7 @@
 // Entry points for pages and site data. They never throw and never return a partial result.
 import { LIMITS, record } from '../blocks/model.ts';
 import { parseHref } from '../blocks/url.ts';
-import { StopValidation, asArray, field } from '../blocks/validator.ts';
+import { StopValidation, asArray, element, field } from '../blocks/validator.ts';
 import type { InputRecord } from '../blocks/validator.ts';
 import { Checker, readContext } from './checker.ts';
 import { PAGE_LIMITS, PAGE_SCHEMA_VERSION } from './model.ts';
@@ -69,7 +69,7 @@ function readPage(c: Checker, input: unknown): Page | undefined {
   for (let index = 0; index < length; index += 1) {
     const path = `/sekcie/${index}`;
     const meta: SectionMeta = { frame: [] };
-    const section = readSection(c, items[index], path, false, meta);
+    const section = readSection(c, element(items, index), path, false, meta);
     if (section) sections.push(section);
     if (meta.typ === undefined) continue; // nečitateľná sekcia skupinu neprerušuje / unreadable sections are skipped
     if (meta.typ === 'uvod') intros += 1;

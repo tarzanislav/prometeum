@@ -179,6 +179,24 @@ describe('parseDocument – valid documents', () => {
     }
   });
 
+  it('treats array holes as missing values, also with a polluted Object.prototype', () => {
+    const polluted = Object.prototype as Json;
+    const cases: [unknown, unknown, Issue][] = [
+      [doc([para('a'), , para('c')]), para('b'), { path: '/blocks/1', code: 'field.missing' }],
+      [one(para('a', [text('x'), , text('z')])), { type: 'link', href: 'https://evil.example', content: [text('klik')] }, { path: '/blocks/0/content/1', code: 'field.missing' }],
+      [one(list([item(), , item()])), item([text('podvrh')]), { path: '/blocks/0/items/1', code: 'field.missing' }],
+      [one(para('a', [text('x', ['bold', , 'italic'])])), 'code', { path: '/blocks/0/content/0/marks/1', code: 'mark.unknown' }],
+    ];
+    for (const [input, injected, expected] of cases) {
+      polluted[1] = injected;
+      try {
+        assert.deepEqual(issuesOf(input), [expected]);
+      } finally {
+        delete polluted[1];
+      }
+    }
+  });
+
   it('never throws, even for hostile objects', () => {
     const revoked = Proxy.revocable({}, {});
     revoked.revoke();

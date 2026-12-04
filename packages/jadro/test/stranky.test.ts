@@ -202,6 +202,23 @@ describe('parsePage – normalisation and structure', () => {
     }
   });
 
+  it('treats array holes as missing values, also with a polluted Object.prototype', () => {
+    const polluted = Object.prototype as Json;
+    const evil = { odkaz: 'https://evil.example', text: sk('Klikni') };
+    const cases: [unknown, unknown, PageIssue][] = [
+      [{ schema: 1, sekcie: [intro(), , call()] }, call({ tlacidla: [evil] }), { path: '/sekcie/1', code: 'field.missing' }],
+      [pageOf(call({ tlacidla: [evil, , ] })), evil, { path: '/sekcie/1/tlacidla/1', code: 'field.missing' }],
+    ];
+    for (const [input, injected, expected] of cases) {
+      polluted[1] = injected;
+      try {
+        assert.deepEqual(pageIssues(input), [expected]);
+      } finally {
+        delete polluted[1];
+      }
+    }
+  });
+
   it('never throws, even for hostile objects', () => {
     const revoked = Proxy.revocable({}, {});
     revoked.revoke();
