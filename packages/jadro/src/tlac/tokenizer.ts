@@ -100,18 +100,21 @@ function strict(html: string): HtmlToken[] {
 
 /** Text a hodnota atribútu: bez < > " ' a & len ako jedna z piatich entít. / Escaped text or attribute value. */
 function strictText(html: string, start: number, end: number): string {
+  // Hľadá sa len v úseku – indexOf nad celým dokumentom by pri mnohých hodnotách bol kvadratický.
+  // Search within the span only: indexOf over the whole document would be quadratic for many values.
+  const span = html.slice(start, end);
   let out = '';
-  let i = start;
-  while (i < end) {
-    const amp = html.indexOf('&', i);
-    const stop = amp === -1 || amp >= end ? end : amp;
-    const chunk = html.slice(i, stop);
-    if (/[<>"']/.test(chunk)) throw new Stop('html.syntax', i);
+  let i = 0;
+  while (i < span.length) {
+    const amp = span.indexOf('&', i);
+    const stop = amp === -1 ? span.length : amp;
+    const chunk = span.slice(i, stop);
+    if (/[<>"']/.test(chunk)) throw new Stop('html.syntax', start + i);
     out += chunk;
-    if (stop === end) break;
-    const semicolon = html.indexOf(';', amp);
-    const entity = semicolon === -1 || semicolon >= end || semicolon - amp > 6 ? undefined : STRICT_ENTITIES.get(html.slice(amp, semicolon + 1));
-    if (entity === undefined) throw new Stop('html.entity', amp);
+    if (stop === span.length) break;
+    const semicolon = span.indexOf(';', amp);
+    const entity = semicolon === -1 || semicolon - amp > 6 ? undefined : STRICT_ENTITIES.get(span.slice(amp, semicolon + 1));
+    if (entity === undefined) throw new Stop('html.entity', start + amp);
     out += entity;
     i = semicolon + 1;
   }

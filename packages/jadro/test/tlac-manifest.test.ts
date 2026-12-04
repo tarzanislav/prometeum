@@ -8,6 +8,7 @@ import {
   resolvePath, uvodJazyka,
 } from '../src/index.ts';
 import type { Manifest } from '../src/index.ts';
+import { LINEARNE, pomerRastu } from './support/cas.ts';
 import { Random } from './support/random.ts';
 import { DOMENA, H, chyby, manifest, portal, vstupManifestu } from './support/tlac.ts';
 
@@ -214,9 +215,11 @@ describe('resolvePath()', () => {
     }
   });
 
-  it('runs in linear time on long hostile paths', () => {
-    const start = performance.now();
-    for (const cesta of ['/'.repeat(100_000), `/${'a/'.repeat(50_000)}`, `/${'.'.repeat(100_000)}`, `/${'A'.repeat(100_000)}`]) resolvePath(cesta, m as Manifest);
-    assert.ok(performance.now() - start < 200);
+  it('stays linear (or constant) on long hostile paths – growth ratio, no absolute limit', () => {
+    const vzory = [(n: number) => '/'.repeat(n), (n: number) => `/${'a/'.repeat(n)}`, (n: number) => `/${'.'.repeat(n)}`, (n: number) => `/${'A'.repeat(n)}`, (n: number) => `/${'a'.repeat(Math.min(n, 200))}/`];
+    for (const [index, vzor] of vzory.entries()) {
+      const pomer = pomerRastu(vzor, (cesta) => resolvePath(cesta, m as Manifest), 50_000);
+      assert.ok(pomer < LINEARNE, `vzor ${index}: pomer ${pomer.toFixed(2)}`);
+    }
   });
 });

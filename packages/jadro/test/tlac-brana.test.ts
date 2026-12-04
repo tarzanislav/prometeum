@@ -8,6 +8,7 @@ import { OUTPUT_ISSUE_CODES, checkCss, checkOutput, maPodpis, parseManifest, roz
 import type { Language, OutputIssueCode, TypObrazka } from '../src/index.ts';
 import { checkHtml } from '../src/tlac/brana.ts';
 import { tokenizeHtml } from '../src/tlac/tokenizer.ts';
+import { LINEARNE, pomerRastu } from './support/cas.ts';
 import { Random } from './support/random.ts';
 import { DOMENA, H, portal } from './support/tlac.ts';
 
@@ -342,16 +343,14 @@ describe('tokenizeHtml()', () => {
     assert.deepEqual(tokenizeHtml('<a href="&unknown;">', false), { ok: false, kod: 'html.entity', pozicia: 3 });
   });
 
-  it('runs in linear time on hostile input', () => {
-    const start = performance.now();
+  it('runs in linear time on hostile input (growth ratio, no absolute limit)', () => {
+    const vzory = [(n: number) => '<title>'.repeat(n), (n: number) => '</'.repeat(n), (n: number) => `<a ${'b="c" '.repeat(n)}>`, (n: number) => '&amp;'.repeat(n), (n: number) => '<!--'.repeat(n)];
     for (const strict of [true, false]) {
-      tokenizeHtml('<title>'.repeat(20_000), strict);
-      tokenizeHtml('</'.repeat(50_000), strict);
-      tokenizeHtml(`<a ${'b="c" '.repeat(20_000)}>`, strict);
-      tokenizeHtml('&amp;'.repeat(50_000), strict);
-      tokenizeHtml('<!--'.repeat(30_000), strict);
+      for (const [index, vzor] of vzory.entries()) {
+        const pomer = pomerRastu(vzor, (html) => tokenizeHtml(html, strict), 4000);
+        assert.ok(pomer < LINEARNE, `vzor ${index}, prísny ${String(strict)}: pomer ${pomer.toFixed(2)}`);
+      }
     }
-    assert.ok(performance.now() - start < 1500, `${Math.round(performance.now() - start)} ms`);
   });
 });
 

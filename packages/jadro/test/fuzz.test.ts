@@ -3,6 +3,7 @@
 // v atribútoch nie je neescapovaná úvodzovka a text prejde renderom nezmenený (okrem nezlomiteľných medzier).
 // Property-based tests with a deterministic generator; the same seeds always produce the same cases.
 import assert from 'node:assert/strict';
+import { LINEARNE, pomerRastu } from './support/cas.ts';
 import { describe, it } from 'node:test';
 import { parseDocument, renderDocument } from '../src/blocks/document.ts';
 import type { RenderContext } from '../src/blocks/document.ts';
@@ -274,7 +275,9 @@ describe('fuzzing', () => {
     assert.ok(checked > RUNS / 2);
   });
 
-  it('hostile input structures are rejected quickly and safely', () => {
+  // Bez absolútneho časového limitu (audit S9): zaseknutie zachytí časový limit testu, rast času pomer nižšie.
+  // No absolute time limit: a hang hits the test timeout, growth is checked by the ratio below.
+  it('hostile input structures are rejected quickly and safely', { timeout: 30_000 }, () => {
     const cyclicItem: Record<string, unknown> = { content: [{ type: 'text', text: 'x' }] };
     cyclicItem['list'] = { ordered: true, items: [cyclicItem] };
     const cyclicLink: Record<string, unknown> = { type: 'link', href: '/', content: [] };
@@ -298,11 +301,20 @@ describe('fuzzing', () => {
       ['10 MB text', para([{ type: 'text', text: 'x'.repeat(10_000_000) }]), 'text.tooLong'],
     ];
     for (const [name, input, code] of cases) {
-      const started = performance.now();
       const result = parseDocument(input);
-      assert.ok(performance.now() - started < 200, `${name} must be rejected quickly`);
       assert.ok(!result.ok, name);
       assert.ok(result.issues.some((issue) => issue.code === code), `${name}: ${JSON.stringify(result.issues.slice(-2))}`);
+    }
+    const nested = (n: number): unknown => {
+      let value: unknown = [];
+      for (let i = 0; i < n; i += 1) value = [value];
+      return para(value);
+    };
+    const keys = (n: number): unknown => ({ schema: 1, language: 'sk', blocks: [], ...Object.fromEntries(Array.from({ length: n }, (_, i) => [`k${i}`, i])) });
+    const long = (n: number): unknown => para([{ type: 'text', text: 'x'.repeat(n) }]);
+    for (const [name, vytvor, n] of [['nested arrays', nested, 25_000], ['unknown keys', keys, 25_000], ['long text', long, 2_500_000]] as const) {
+      const pomer = pomerRastu(vytvor, parseDocument, n);
+      assert.ok(pomer < LINEARNE, `${name}: pomer ${pomer.toFixed(2)}`);
     }
     const once = parseDocument({ schema: 1, language: 'sk', blocks: [flipping] });
     assert.ok(once.ok && once.document.blocks[0]?.type === 'paragraph', 'type is read exactly once');
