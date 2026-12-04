@@ -75,6 +75,10 @@ describe('zakázané cesty / forbidden paths (P0-8)', () => {
     ['opencode.json', /opencode/],
     ['Opencode.JSONC', /opencode/],
     ['crush.json', /Crush/],
+    ['CRUSH.md', /Crush/],
+    ['packages/jadro/crush.md', /Crush/],
+    ['devbox.json', /devbox/],
+    ['devbox.lock', /devbox/],
     ['mise.toml', /mise/],
     ['MISE.local.toml', /mise/],
     ['.mise.toml', /mise/],
@@ -232,7 +236,7 @@ describe('wrangler.jsonc (P0-6)', () => {
 
   it('väzba statických súborov len ASSETS', async () => {
     assert.deepEqual(await variant(ROOT, (c) => { c.assets.binding = 'ASSETS'; }), []);
-    assert.deepEqual(await variant(ROOT, (c) => { delete c.assets; }), []);
+    expectError(await variant(ROOT, (c) => { delete c.assets; }), /assets\.directory musí byť presne „\.\/site“/, 'bez assets');
     expectError(await variant(VEREJNA, (c) => { c.assets.binding = 'SUBORY'; }), /len ASSETS/, 'binding');
     expectError(await variant(VEREJNA, (c) => { c.assets = 'site'; }), /assets musí byť objekt/, 'assets');
     expectError(await variant(VEREJNA, (c) => { c.assets = null; }), /assets musí byť objekt/, 'null');
@@ -244,6 +248,16 @@ describe('wrangler.jsonc (P0-6)', () => {
       expectError(await variant(VEREJNA, (c) => { c.assets.run_worker_first = v; }), /run_worker_first .* nie je v zozname/, JSON.stringify(v));
     }
     expectError(await variant(ROOT, (c) => { c.assets.run_worker_first = true; }), /run_worker_first true nie je v zozname/, 'brána');
+  });
+
+  it('assets.directory presne dnešná hodnota', async () => {
+    for (const d of ['site', './site/', './site/../site', './.git', '.', '/home/x/site', '../../site', 1]) {
+      expectError(await variant(ROOT, (c) => { c.assets.directory = d; }), /assets\.directory musí byť presne „\.\/site“/, String(d));
+    }
+    expectError(await variant(ROOT, (c) => { delete c.assets.directory; }), /assets\.directory musí byť presne/, 'chýba');
+    for (const d of ['../../site/', '../../.git', './site', '/site', '../..']) {
+      expectError(await variant(VEREJNA, (c) => { c.assets.directory = d; }), /assets\.directory musí byť presne „\.\.\/\.\.\/site“/, d);
+    }
   });
 
   it('run_worker_first nesmie vo verejnom Workeri chýbať', async () => {
