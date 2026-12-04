@@ -34,20 +34,33 @@ function notFound(jazyk: Language): VysledokCesty {
  */
 export function resolvePath(cesta: string, manifest: Manifest): VysledokCesty {
   const predvoleny = manifest.predvolenyJazyk;
-  if (typeof cesta !== 'string' || cesta.length > LIMITY_TLACE.dlzkaCesty || !PATH.test(cesta)) return notFound(predvoleny);
-  const segmenty = cesta.slice(1).split('/');
-  const posledny = segmenty.length - 1;
-  for (const [index, segment] of segmenty.entries()) {
-    // Prázdny segment (//) a segmenty začínajúce bodkou (., .., .env) nikdy. / No empty or dot segments.
-    if ((segment === '' && index !== posledny) || segment.startsWith('.')) return notFound(predvoleny);
-  }
-  const predpona = (segmenty[0] ?? '').toLowerCase();
+  if (!platnaCesta(cesta)) return notFound(predvoleny);
+  const predpona = (cesta.split('/', 2)[1] ?? '').toLowerCase();
   const jazyk = manifest.jazyky.find((item) => item === predpona) ?? predvoleny;
   const polozka = own(manifest, cesta);
   if (polozka) return record({ kind: 'subor', cesta, polozka, jazyk: polozka.typ === 'html' ? jazyk : predvoleny });
   const ciel = canonical(cesta, predvoleny);
   if (ciel !== cesta && own(manifest, ciel)) return record({ kind: 'presmerovanie', ciel });
   return notFound(jazyk);
+}
+
+/**
+ * Cesta, ktorú vôbec čítame: ≤ 256 znakov `[A-Za-z0-9/._-]`, bez prázdnych segmentov (`//`) a segmentov s bodkou
+ * na začiatku (`.`, `..`, `.env`). / A path worth reading at all: short, plain characters, no empty or dot segments.
+ */
+function platnaCesta(cesta: unknown): cesta is string {
+  if (typeof cesta !== 'string' || cesta.length > LIMITY_TLACE.dlzkaCesty || !PATH.test(cesta)) return false;
+  const segmenty = cesta.slice(1).split('/');
+  const posledny = segmenty.length - 1;
+  return segmenty.every((segment, index) => !((segment === '' && index !== posledny) || segment.startsWith('.')));
+}
+
+/**
+ * Kanonická podoba platnej cesty (tie isté pravidlá ako pri vytlačenom portáli), alebo null pre neplatnú cestu.
+ * Smerovanie ňou presmeruje aj zástupnú stránku portálu „preparing“ (`/sk/` → `/`). / The canonical form, or null.
+ */
+export function kanonickaCesta(cesta: string, predvoleny: Language): string | null {
+  return platnaCesta(cesta) ? canonical(cesta, predvoleny) : null;
 }
 
 /**

@@ -6,6 +6,7 @@
 import { record } from '../blocks/model.ts';
 import { DEFAULT_LANGUAGE, isLanguage } from '../languages.ts';
 import type { Language } from '../languages.ts';
+import { kanonickaCesta } from '../tlac/cesta.ts';
 import { ROBOTS_TXT_PATH } from '../tlac/robots.ts';
 import { classifyHost } from './host.ts';
 import { findPortal } from './registry.ts';
@@ -17,7 +18,7 @@ export type Route =
   | { readonly kind: 'misdirected' }
   /** Iná metóda než GET a HEAD → 405. / Any method but GET and HEAD → 405. */
   | { readonly kind: 'methodNotAllowed' }
-  /** Trvalé presmerovanie na absolútnu adresu https. / Permanent redirect to an absolute https URL. */
+  /** Trvalé presmerovanie na adresu https alebo kanonickú cestu portálu. / Permanent redirect (URL or path). */
   | { readonly kind: 'redirect'; readonly location: string }
   /** Brána platformy (doména platformy) – statické súbory. / The platform gateway: static assets. */
   | { readonly kind: 'gateway' }
@@ -78,13 +79,17 @@ function notFound(pathname: string): Route {
 }
 
 /**
- * Zástupná stránka portálu „preparing“: `/` v predvolenom jazyku a `/<jazyk>/` v ostatných jazykoch portálu;
- * všetko ostatné je všeobecná 404. / The coming-soon page: `/` and `/<language>/` of the portal's other languages.
+ * Zástupná stránka portálu „preparing“: `/` v predvolenom jazyku a `/<jazyk>/` v ostatných jazykoch portálu.
+ * Nekanonická podoba týchto adries (`/sk/`, `/cs`, `/EN/`, `/index.html`) dostane 301 ako pri vytlačenom portáli
+ * (ADR-0016, bod 3); všetko ostatné je všeobecná 404. / The coming-soon page; non-canonical forms get a 301.
  */
 function preparing(portal: Portal, pathname: string): Route {
-  if (pathname === '/') return record({ kind: 'portal', portal, language: portal.defaultLanguage });
-  const language = portal.languages.find((item) => item !== portal.defaultLanguage && pathname === `/${item}/`);
-  return language === undefined ? notFound(pathname) : record({ kind: 'portal', portal, language });
+  const home = (language: Language): string => (language === portal.defaultLanguage ? '/' : `/${language}/`);
+  const language = portal.languages.find((item) => pathname === home(item));
+  if (language !== undefined) return record({ kind: 'portal', portal, language });
+  const target = kanonickaCesta(pathname, portal.defaultLanguage);
+  const exists = portal.languages.some((item) => target === home(item));
+  return target !== null && exists ? redirect(target) : notFound(pathname);
 }
 
 /**

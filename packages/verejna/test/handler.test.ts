@@ -170,6 +170,11 @@ describe('handle() – portals and the generic 404', () => {
     }
     const czech = await get('https://kniznica.prometeum.app/', { headers: { 'Accept-Language': 'cs' } });
     assert.equal(czech.headers.get('Content-Language'), 'sk');
+    // Predpona predvoleného jazyka: 301 na kanonickú adresu (ADR-0016, bod 3). / The default prefix redirects.
+    const prefix = await get('https://kniznica.prometeum.app/sk/');
+    assert.equal(prefix.status, 301);
+    assert.equal(prefix.headers.get('Location'), '/');
+    assertSecurityHeaders(prefix);
   });
 
   it('answers HEAD with headers only', async () => {
@@ -184,7 +189,7 @@ describe('handle() – portals and the generic 404', () => {
 
   it('gives reserved names, unknown names and missing paths the very same 404', async () => {
     const bodies = new Set<string>();
-    for (const url of ['https://sprava.prometeum.app/', 'https://www2.prometeum.app/', 'https://neznamy.prometeum.app/x', 'https://kniznica.prometeum.app/index.html', 'https://api.prometeum.app/v1/portals']) {
+    for (const url of ['https://sprava.prometeum.app/', 'https://www2.prometeum.app/', 'https://neznamy.prometeum.app/x', 'https://kniznica.prometeum.app/nic.html', 'https://api.prometeum.app/v1/portals']) {
       const response = await get(url, { headers: { 'Accept-Language': 'sk' } });
       assert.equal(response.status, 404, url);
       assert.equal(response.headers.get('Content-Type'), 'text/html; charset=utf-8');
@@ -218,7 +223,7 @@ describe('handle() – portals and the generic 404', () => {
     const unknown = await get('https://neznamy.prometeum.app/nic', {}, context(assets));
     assert.equal(await missing.text(), await unknown.text());
     const cached = fakeAssets(() => new Response(null, { status: 304, headers: { ETag: '"1"' } }));
-    const notModified = await get('https://kniznica.prometeum.app/assets/pripravujeme.css', {}, context(cached));
+    const notModified = await get('https://kniznica.prometeum.app/assets/pripravujeme.17618b48be397c0c.css', {}, context(cached));
     assert.equal(notModified.status, 304);
     assertSecurityHeaders(notModified);
   });
