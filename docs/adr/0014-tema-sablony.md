@@ -6,7 +6,7 @@
 Návrhy šablón (katalóg C3) majú vložené štýly, farby ako text a cudzie písma. Z témy vznikne CSS (ADR-0012, CSP), je to teda nedôveryhodný vstup do CSS (R3). Farby Lýcea sú svetlá téma ADR-0012; chýbajú povrchy (tmavá päta, akcentový pás) a farby rubrík. Zameranie na akcentovom páse mal návrh presne 3,00 : 1.
 
 ## Rozhodnutie
-**Vzhľad určuje téma, nie sekcia.** Prevzaté sekcie majú v stránke len prepínače `ram` a `pismo` (model stránky).
+**Vzhľad určuje téma, nie sekcia.** Prevzaté sekcie majú v stránke len prepínače `ram` a `pismo`.
 
 **Téma = voľby z enumov a čísla v rozsahoch.** Nikdy CSS, farby ako text, dĺžky s jednotkami, SVG, URL ani názvy písiem. Povinné sú len `schema: 1` a `id` (`[a-z][a-z0-9-]{1,31}`); ostatné polia majú predvolenú hodnotu, takže sa dá pridať pole alebo hodnota enumu bez zmeny `schema` (predvolená = doterajší vzhľad). Desatinné čísla najviac s presnosťou zápisu v CSS, px a rem celé; uložia sa kanonicky (bez šumu a −0). Odtieň 0 ≤ x < 360.
 
@@ -42,11 +42,11 @@ Každý povrch v každej zo 4 tém musí byť v gamute sRGB a splniť všetky dv
 
 `odvodPovrchy(tema, akcentPortalu?)` vráti `{ temy, upravy }`; prijme len tému z `parseTemaSablony` (`WeakMap`). Akcent portálu (ADR-0012, len vlastné polia) má prednosť; neplatný sa odmietne a ostane akcent šablóny (úprava `akcent-portalu-odmietnuty`). `LYCEUM` je vzorová téma ako dáta; prejde bez úprav a jej `stranka` = `TEMY`.
 
-**Pri chybe kontrastu (a) s poistkou (b):** sýtosť akcentu, kategórie alebo neutrálov sa v 10 krokoch znižuje až po sivú (ako `prisposobTemy`), výsledok je vždy platný a každá úprava sa zapíše (`{ tema, ciel, z, na }`) pre editor. Svetlosti a polarita sa nemenia nikdy – to by zmenilo zámer. Ak by nevyhovela ani sivá, téma sa odmietne (`tema.kontrast-nedosiahnutelny`).
+**Pri chybe kontrastu (a) s poistkou (b):** sýtosť akcentu a kategórií sa v 10 krokoch znižuje až po sivú (ako `prisposobTemy`), potom po krokoch aj sýtosť neutrálov; výsledok je vždy platný a každá úprava sa zapíše pre editor. Svetlosti a polarita sa nemenia nikdy – to by zmenilo zámer. Ak by nevyhovela ani sivá, téma sa odmietne (`tema.kontrast-nedosiahnutelny`).
 
 **CSS (krok 3):** ten istý generátor ako `vytvorCss` zapíše pre tému a portál samostatný súbor: pravidlá `[data-povrch]` pre 4 témy (OKLCH aj sRGB) a tokeny typografie a tvarov z čísel. Žiadne vložené štýly ani `style`; `tokeny.css` sa nemení. Odvodzuje sa len pri uložení v správe (Workers Paid, API s rate limitom); CSS sa uloží a cacheuje podľa témy a akcentu, nikdy sa nepočíta pri verejnej požiadavke.
 
-**Zameranie (krok 3):** obrys leží na rodičovskom povrchu (napr. `kat-1` na páse `akcent` 1,31 : 1, pás na `stranka` 1,04 : 1). Renderer preto kreslí dvojfarebný obrys (technika WCAG C40): obrys vo farbe `zameranie` a vonkajší lem vo farbe `pozadie` toho istého povrchu. Stačí tak kontrast `zameranie`/`pozadie` v rámci povrchu – dvojica ADR-0012 (≥ 3 : 1, vysoký kontrast 7 : 1) testovaná pre každý povrch v každej téme.
+**Zameranie (krok 3):** obrys leží na rodičovskom povrchu (napr. `kat-1` na páse `akcent` 1,31 : 1, pás na `stranka` 1,04 : 1). Renderer preto kreslí dvojfarebný obrys (technika WCAG C40): obrys vo farbe `zameranie` a vonkajší lem vo farbe `pozadie` toho istého povrchu; stačí tak dvojica ADR-0012 `zameranie`/`pozadie` (≥ 3 : 1, vysoký kontrast 7 : 1), testovaná pre každý povrch a tému. C40 počíta s ≈ 9 : 1 medzi farbami obrysu, tu je 3 : 1, viditeľnosť preto nesie lem: lem aj medzera medzi obrysom a prvkom ≥ 2 px vo farbe `pozadie` (test vo vykreslení). Na páse `akcent` má obrátené tlačidlo farbu obrysu – oddelí ich táto medzera.
 
 ## Alternatívy
 - **CSS alebo premenné od dizajnéra:** vloženie kódu a neoverený kontrast. Odmietnuté.
