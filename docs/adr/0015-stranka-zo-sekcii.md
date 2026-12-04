@@ -1,0 +1,70 @@
+# ADR-0015: Stránka zo sekcií a údaje webu
+*English: A page is a validated list of typed layout sections from a registry (v1: 12 types), with one shared structure and localized texts, theme-only styling, page-checked anchors and the strict "parse, don't trust" rules of ADR-0011; site data for header and footer is validated the same way.*
+- Stav: navrhnuté · Dátum: 2026-12-04 · Schválil: vlastník (zlúčením PR)
+
+## Kontext
+Šablóna webu = **téma** (farby, písma, zaoblenia, varianty hlavičky a päty – ADR-0014, `@prometeum/dizajn`) + **rozloženia sekcií** (tento ADR). Vlastník schválil web knižnice: téma Lýceum, stránky Domov, Novinky, Maturanti a Lopejík (katalóg C3). Stránky budú skladať správcovia v editore, preto je stránka nedôveryhodný vstup rovnako ako bloky (ADR-0011, R3). Tento ADR určuje len model a overenie v `@prometeum/jadro` (`src/stranky/`); vykresľovanie a tlač do R2 rozhodne krok 3.
+
+## Rozhodnutie
+**API.** `parsePage(vstup, kontext)` vráti `{ ok: true, page }` alebo `{ ok: false, issues }`, `parseWeb(vstup, kontext)` `{ ok: true, web }` alebo chyby. Kontext = jazyky portálu, predvolený jazyk a pri stránke počet kategórií témy (0 – 8) – stačí `Portal` z registra a téma. Kontext sa overí tiež (obrana do hĺbky); chybný = jediná chyba `context.invalid`. Stránka `{ schema: 1, sekcie }`, web `{ schema: 1, … }`; iná verzia `schema` sa podľa v1 neoverí.
+
+**Pravidlá ADR-0011 platia bez výnimky a kód sa znovu používa, nekopíruje:** JSON Pointer, stabilné kódy, neznáme polia (aj `__proto__` a symboly) sa odmietnu, zdedené ignorujú, každé pole sa prečíta raz, NFC a zakázané znaky, výstup je nový, hlboko zmrazený a bez prototypu, žiadny čiastočný výsledok, výnimka zo vstupu = `document.unreadable`. Texty (`asText`), vnútorný text (`parseContent`), adresy (`url.ts`) a dokument (`parseDocument`) bežia na jednom spoločnom validátore, takže limity 20 000 uzlov a 500 000 znakov (`LIMITS`) platia pre celú stránku vrátane dokumentov; po 100 chybách sa overovanie zastaví. Kódy ADR-0011 sa používajú ďalej (aj `document.*` pre celý vstup), nové sú v `PAGE_ISSUE_CODES` (22, napr. `section.typeUnknown`, `option.invalid`, `link.anchorMissing`).
+
+**Vzhľad určuje téma.** Spoločné polia sekcie: `typ`, `id` (syntax id bloku, jedinečné aj vo vnorených; v HTML `id="s-<id>"`, predpona `b-` ostáva blokom), `nadpis` (h2; h1 má len `uvod`), `nadtitulok`, `perex` (vnútorný text), `odkazHlavicky`, a prepínače `povrch`, `ram` (`ziadny | okraj | horna-ciara | dvojita-ciara`), `sirkaPozadia` (`obsah | cela`), `rozostup` (`maly | normalny | velky`), `pismo` (`rozhranie | kniha | kniha-kurziva`), `skupina` (súvislé sekcie v jednom ráme; rám – `povrch`, `ram`, `sirkaPozadia` – určuje prvá, nesúvislá skupina = chyba). Žiadne CSS, farby, dĺžky, triedy, `style`, SVG ani `target`. Stránka má práve jeden `uvod` (práve jeden h1).
+
+**Typy rozložení v1** (register `SECTIONS`, hlboko zmrazený ako `BLOCKS`):
+
+| Typ | Sloty | Varianty a čísla |
+|---|---|---|
+| `uvod` | povinný `nadpis`, 1 – 2 `tlacidla`; `delene`: povinný `obrazok`, `obrazokStrana`, `pomer`; `periodikum`: `emblem`, `vydanie`, `podponuka` 1 – 8 | `jednoduchy`, `delene` (`vlavo/vpravo`, `1:1/3:2`), `periodikum` |
+| `pas-dnes` | `zdroje` 1 – 4 rôzne: `otazka-dna`, `meniny`, `vyrocie-dna`, `citat-dna` | poradie |
+| `mriezka` | práve jedno: `polozky` 1 – 12 alebo `dotaz` (`clanky`, `odporucania`, `cisla-casopisu`, `materialy`, ≤ 12) | `karta`: `ikona-hore`, `ikona-vedla`, `obraz-hore`, `obalka`, `obalka-vedla`, `odkaz-s-ikonou`; `rozvrhnutie`: `rovnomerne`, `novinove`, `prva-velka`; `minSirka` 120 – 400; `maxStlpcov` 1 – 6 |
+| `zoznam` | `dotaz` (`clanky`, `oznamy`), `filtre`, `strankovanie` | `riadky-miniatura`, `riadky`, `oznamy` |
+| `zvyraznene` | práve jedno: `polozka` alebo `dotaz` (`clanky`, `kniha-mesiaca`, 1); `tlacidlo`; `iniciala` (len `velke`) | `velke`, `panel` |
+| `dvojstlpec` | `hlavny`, `bocny` (`<aside>`) – po jednej sekcii z {`zoznam`, `zvyraznene`, `kalendar`, `text`, `mriezka`}, vnorenie najviac 1, bez `skupina` a `sirkaPozadia` | `pomer` `2:1`, `3:2`, `1:1`, `1:2`; `mobilPoradie` |
+| `tabulka` | povinný `popis` (caption), `stlpce` 2 – 6 rôzne z `nazov`, `typ`, `predmet`, `rocnik`, `velkost`, `subor`; `vedlajsie` = podmnožina, aspoň jeden stĺpec viditeľný; `dotaz` (`materialy`) | – |
+| `kalendar` | `dotaz` (`udalosti`, ≤ 10), `sviatky` | `mesiace` 0 – 3 |
+| `cislovany-zoznam` | `polozky` 2 – 8 (rebríček = ručné položky) | `kroky-kruh`, `kroky-karty`, `rebricek` |
+| `kontakt` | `hodiny` 1 – 7 × `{ dni, cas }`, `miesto`, `mapa` (obrázok); adresa, telefón a e-mail z údajov webu | `pomer` `1:1`, `5:7` |
+| `vyzva` | `motiv`, `text`, `tlacidla` 1 – 2 (len s odkazom) | povrch z témy |
+| `text` | `dokument` = dokument ADR-0011 pre každý jazyk | `ram`, `pismo` |
+
+**Položka** (karta, krok, zvýraznená): povinný `nazov`, `popis` (vnútorný text), `stitok`, `podpis`, `odkaz`, `ikona`, `kategoria`, `obrazok`. **Tlačidlo** `{ odkaz, text, druh? }` (`hlavne | vedlajsie`). Neznámy typ alebo variant je chyba, nikdy náhrada predvoleným. Pole, ktoré k variantu či miestu nepatrí, je `section.fieldNotAllowed`.
+
+**Zmluva s témou (ADR-0014; mení sa len dohodou).** Povrchy `stranka`, `plocha`, `tlmeny`, `akcent-plocha`, `akcent`, `tmavy`, `varovanie`, `kat-0` … `kat-7` (`SURFACES`); index kategórie (`kategoria`) a `kat-N` platia len pre N < počet kategórií témy (`category.outOfRange`). Jadro dizajn neimportuje; zhodu zoznamov overí integračný test. **Ikony a motívy** sú len enum vstavanej sady (`ICONS` – 20 mien podľa obsahu návrhov, napr. `kalendar`, `kniha`, `ciapka`, `plamen-kniha`; `MOTIFS` – 4); kresby dodá vykresľovanie, používateľ nikdy nedodá SVG, cestu ani adresu.
+
+**Jazyky: jedna štruktúra + lokalizované texty.** Každý text je `{ sk?, cs?, en? }`: povinný predvolený jazyk portálu (`language.defaultMissing`), len jazyky portálu (`language.notInPortal`), výstup v poradí `LANGUAGES`. Chýbajúci preklad nahradí tlač predvoleným jazykom s atribútom `lang`. Sekcia `text` má dokument pre každý jazyk; jeho `language` sa musí zhodovať s kľúčom. Tým sa rieši otvorená otázka ADR-0011 pre stránky: „pravdu“ o štruktúre drží stránka, preklady sú len texty; preklady jedného dokumentu zdieľajú id blokov.
+
+**Odkazy.** Reťazec podľa gramatiky ADR-0011 alebo `{ stranka: <id> }` (syntax id; existenciu stránky overí tlač). Každý odkaz `#…` na stránke – v tlačidlách, vo vnútornom texte aj v dokumentoch – musí mieriť na kotvu tejto stránky: `#s-<id>` sekcie alebo `#b-<id>` nadpisu v sekcii `text` (`link.anchorMissing`). **Kolízia kotiev:** sekcií `text` môže byť viac, ale id nadpisov musia byť jedinečné naprieč nimi (`block.idDuplicate`); predpona v rendereri preto netreba.
+
+**Obrázky** `{ subor, sirka, vyska, alt | decorative: true, popis? }` – pravidlá bloku `image` (id súboru, rozmery 1 – 16 384, `alt` lokalizovaný a neprázdny alebo výslovne dekoratívny). **`resolveFile` pri tlači musí overiť, že súbor patrí portálu (IDOR, OWASP A01)** – id je údaj od používateľa.
+
+**Dotazy** `{ zdroj, filter?, poradie?, pocet? }` (`QUERY_SOURCES`; `poradie` `najnovsie | najstarsie | abecedne | najblizsie`; `pocet` 1 – 20, podľa typu menej; `filter` = id) a **denné údaje** (`DAILY_SOURCES`) model len deklaruje; vyhodnotí ich tlač cez callback v kontexte (ako `resolveFile`), spôsob tlače denných údajov určí krok 3.
+
+**Údaje webu** (hlavička a päta): `nazov`, `podnadpis`, `popis`, `logo` (emblém **alebo** obrázok s rozmermi a `alt`), `ponuka` 1 – 9 × `{ odkaz, text }`, `kontakt` (`adresa` bez skrytých znakov, `telefon` `+421 2 1234 5678` – číslice v skupinách, 6 – 15 číslic, `email` len `mailto:` podľa ADR-0011; verejné údaje inštitúcie, nie osoby), `pata` 0 – 4 stĺpce × 1 – 8 odkazov. Odkaz `#…` tu nemá cieľ. **Povinné odkazy** (prístupnosť, ochrana údajov, nahlásenie chyby, ©, „Beží na platforme Prometeum“) generuje platforma – v dátach nie sú a nedajú sa vypnúť.
+
+**Limity** (`PAGE_LIMITS`): 40 sekcií, 12 položiek, vnorenie 1, dotaz ≤ 20, krátky text 80 a nadpis 200 znakov, ponuka 9, päta 4 × 8; počty sa kontrolujú pred prechodom poľa.
+
+**Rozšíriteľnosť.** Nový typ či variant = položka v registri, typ v únii `Section` a v `SECTION_TYPES`, **bez zmeny `schema`** (staré stránky ostávajú platné). Neskôr samostatným ADR: `hladanie`, formulár odberu, akcie (`rezervovat`), „najčítanejšie“ z počítania, video a pohyblivé pozadie, kvíz, `fakty`, `galeria`. Nekompatibilná zmena = nová verzia `schema`.
+
+## Alternatívy
+- **Stránka v každom jazyku zvlášť.** Odmietnuté: štruktúra by sa rozišla (iné sekcie, kotvy, dotazy), každá zmena rozloženia by sa robila trikrát a overenie zhody by bolo zložitejšie než lokalizované texty. Vážny dôvod pre ňu sme nenašli; jazykovo odlišný obsah patrí do dokumentov.
+- **Neznámy variant nahradiť predvoleným.** Odmietnuté: tichá zmena vzhľadu; ADR-0011 vstup neopravuje, ale odmieta.
+- **Pevné zložené typy namiesto `dvojstlpec` a `skupina`.** Odmietnuté: viac typov a kódu; vnorenie o jednu úroveň s povolenou sadou je jednoducho overiteľné.
+- **Najviac jedna sekcia `text` alebo predpona kotiev v rendereri.** Odmietnuté: jedinečné id nadpisov naprieč stránkou riešia kolíziu bez zmeny renderera ADR-0011.
+- **Vlastné hodnoty od používateľa (farby, CSS, SVG ikony, URL obrázkov).** Odmietnuté: XSS a CSP; vzhľad je v téme, obrázky sú id súborov.
+- **Knižnica na schému (zod a pod.).** Odmietnuté podľa ADR-0003 (kruh 1).
+
+## Dôsledky
++ Stránka nemôže priniesť HTML, CSS, skript ani cudziu adresu; vykresľovanie dostane overený, zmrazený objekt.
++ Téma sa dá vymeniť bez zmeny stránok; nové typy pribúdajú bez migrácie.
++ Testy: každý kód chyby, štyri stránky knižnice a údaje webu ako testovacie dáta, čítanie raz (Proxy), znečistený `Object.prototype`, limity a vlastnostné testy s deterministickým generátorom.
+− Stránka platná samostatne môže prestať platiť pri zmene témy (menej kategórií) alebo jazykov portálu – editor musí upozorniť a tlač stránky znova overiť.
+− Dokument platný samostatne môže na stránke zlyhať (`#…` bez cieľa, rovnaké id nadpisu v inej sekcii `text`).
+− Štruktúra je pre všetky jazyky rovnaká: sekcia len pre jeden jazyk sa nedá vyjadriť.
+− Výstup nemá prototyp: testy porovnávajú kópiu cez JSON.
+
+## Otvorené otázky
+- Krok 3: tlač dotazov a denných údajov, overenie existencie `{ stranka }`, `resolveFile` a kresby ikon a motívov.
+- Musia byť grafické pravidlá variantov prísnejšie (napr. `ikona-hore` bez ikony, `obalka` bez obrázka = generovaná obálka)?
+- Preklad kódov chýb do textov editora – spolu s editorom.
