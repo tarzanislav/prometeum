@@ -2,13 +2,15 @@
 // The Worker layer on Node.js with a fake ASSETS binding: responses, headers, languages and the fail-safe path.
 import assert from 'node:assert/strict';
 import { describe, it, mock } from 'node:test';
-import { EMPTY_REGISTRY, parseRegistry } from '@prometeum/jadro';
+import { readFile } from 'node:fs/promises';
+import { EMPTY_REGISTRY, ROBOTS_TXT, checkHeadersFile, parseRegistry } from '@prometeum/jadro';
 import type { Portal, PortalRegistry } from '@prometeum/jadro';
 import registerData from '../../../portaly/register.json' with { type: 'json' };
 import { handle, loadRegistry } from '../src/handler.ts';
 import type { Assets, Context } from '../src/handler.ts';
 import { SECURITY_HEADERS, SECURITY_TXT_CONTENT_TYPE, secure } from '../src/headers.ts';
 import { notFoundPage, paragraph, portalPage, serverErrorText } from '../src/pages.ts';
+import { vytlac } from './support/tlac.ts';
 
 const DOMAIN = 'prometeum.app';
 const registry = loadRegistry(registerData);
@@ -144,20 +146,18 @@ describe('handle() – redirects and rejections', () => {
 });
 
 describe('handle() – portals and the generic 404', () => {
-  it('serves the portal page in the visitor’s language', async () => {
+  it('serves the coming-soon page in the language of the path, never by Accept-Language', async () => {
     const cases = [
-      [null, 'sk', 'Knižnica – pripravujeme', 'Pripravujeme'],
-      ['cs-CZ,cs;q=0.9,en;q=0.5', 'cs', 'Knihovna – připravujeme', 'Připravujeme'],
-      ['en-GB,en;q=0.8', 'en', 'Library – coming soon', 'Coming soon'],
-      ['de-DE, fr;q=0.5', 'sk', 'Knižnica – pripravujeme', 'Pripravujeme'],
+      ['/', 'sk', 'Knižnica – pripravujeme', 'Pripravujeme'],
+      ['/cs/', 'cs', 'Knihovna – připravujeme', 'Připravujeme'],
+      ['/en/', 'en', 'Library – coming soon', 'Coming soon'],
     ] as const;
-    for (const [acceptLanguage, language, title, status] of cases) {
-      const headers: Record<string, string> = acceptLanguage === null ? {} : { 'Accept-Language': acceptLanguage };
-      const response = await get('https://kniznica.prometeum.app/', { headers });
+    for (const [path, language, title, status] of cases) {
+      const response = await get(`https://kniznica.prometeum.app${path}`, { headers: { 'Accept-Language': 'de-DE, en;q=0.5' } });
       assert.equal(response.status, 200);
       assert.equal(response.headers.get('Content-Type'), 'text/html; charset=utf-8');
       assert.equal(response.headers.get('Content-Language'), language);
-      assert.equal(response.headers.get('Vary'), 'Accept-Language');
+      assert.equal(response.headers.get('Vary'), null);
       assertSecurityHeaders(response);
       const html = await response.text();
       assertSafeHtml(html);
@@ -168,6 +168,13 @@ describe('handle() – portals and the generic 404', () => {
       assert.ok(html.includes(`© ${new Date().getUTCFullYear()} Prometeum`));
       assert.doesNotMatch(html, /noindex/);
     }
+    const czech = await get('https://kniznica.prometeum.app/', { headers: { 'Accept-Language': 'cs' } });
+    assert.equal(czech.headers.get('Content-Language'), 'sk');
+    // Predpona predvoleného jazyka: 301 na kanonickú adresu (ADR-0016, bod 3). / The default prefix redirects.
+    const prefix = await get('https://kniznica.prometeum.app/sk/');
+    assert.equal(prefix.status, 301);
+    assert.equal(prefix.headers.get('Location'), '/');
+    assertSecurityHeaders(prefix);
   });
 
   it('answers HEAD with headers only', async () => {
@@ -182,7 +189,7 @@ describe('handle() – portals and the generic 404', () => {
 
   it('gives reserved names, unknown names and missing paths the very same 404', async () => {
     const bodies = new Set<string>();
-    for (const url of ['https://sprava.prometeum.app/', 'https://www2.prometeum.app/', 'https://neznamy.prometeum.app/x', 'https://kniznica.prometeum.app/index.html', 'https://api.prometeum.app/v1/portals']) {
+    for (const url of ['https://sprava.prometeum.app/', 'https://www2.prometeum.app/', 'https://neznamy.prometeum.app/x', 'https://kniznica.prometeum.app/nic.html', 'https://api.prometeum.app/v1/portals']) {
       const response = await get(url, { headers: { 'Accept-Language': 'sk' } });
       assert.equal(response.status, 404, url);
       assert.equal(response.headers.get('Content-Type'), 'text/html; charset=utf-8');
@@ -195,8 +202,10 @@ describe('handle() – portals and the generic 404', () => {
     assert.ok(html.includes('<title>Stránka sa nenašla – Prometeum</title>'));
     assert.ok(html.includes('<meta name="robots" content="noindex">'));
     assert.doesNotMatch(html, /kniznica|Knižnica|sprava|neznamy/);
-    const english = await get('https://neznamy.prometeum.app/', { headers: { 'Accept-Language': 'en' } });
+    const english = await get('https://neznamy.prometeum.app/en/x', { headers: { 'Accept-Language': 'sk' } });
     assert.ok((await english.text()).includes('<h1>Page not found</h1>'));
+    assert.equal(english.headers.get('Content-Language'), 'en');
+    assert.equal(english.headers.get('Vary'), null);
   });
 
   it('serves shared files on subdomains and turns missing ones into the generic 404', async () => {
@@ -214,7 +223,7 @@ describe('handle() – portals and the generic 404', () => {
     const unknown = await get('https://neznamy.prometeum.app/nic', {}, context(assets));
     assert.equal(await missing.text(), await unknown.text());
     const cached = fakeAssets(() => new Response(null, { status: 304, headers: { ETag: '"1"' } }));
-    const notModified = await get('https://kniznica.prometeum.app/assets/pripravujeme.css', {}, context(cached));
+    const notModified = await get('https://kniznica.prometeum.app/assets/pripravujeme.17618b48be397c0c.css', {}, context(cached));
     assert.equal(notModified.status, 304);
     assertSecurityHeaders(notModified);
   });
@@ -222,6 +231,39 @@ describe('handle() – portals and the generic 404', () => {
   it('serves no portal when the registry is empty', async () => {
     const response = await get('https://kniznica.prometeum.app/', {}, context(fakeAssets(), EMPTY_REGISTRY));
     assert.equal(response.status, 404);
+  });
+});
+
+describe('handle() – robots.txt and printed portals', () => {
+  it('serves the platform robots.txt from the core on every subdomain', async () => {
+    for (const url of ['https://kniznica.prometeum.app/robots.txt', 'https://neznamy.prometeum.app/robots.txt']) {
+      const response = await get(url);
+      assert.equal(response.status, 200);
+      assert.equal(await response.text(), ROBOTS_TXT);
+      assert.equal(response.headers.get('Content-Type'), 'text/plain; charset=utf-8');
+      assertSecurityHeaders(response);
+    }
+    const head = await get('https://kniznica.prometeum.app/robots.txt', { method: 'HEAD' });
+    assert.equal(head.body, null);
+  });
+
+  it('fails closed with 503 when a published portal has no printing setup', async () => {
+    const published = parseRegistry({ schema: 1, portals: [{ ...registerData.portals[0], status: 'published' }] });
+    assert.ok(published.ok);
+    const response = await get('https://kniznica.prometeum.app/', {}, context(fakeAssets(() => new Response('404', { status: 404 })), published.registry));
+    assert.equal(response.status, 503);
+    assert.equal(response.headers.get('Retry-After'), '120');
+    assertSecurityHeaders(response);
+  });
+});
+
+describe('site/_headers = headers.ts (ADR-0013, ADR-0016 bod 10)', () => {
+  it('the /* rule of site/_headers equals the Worker set, and the CSP passes the explicit bans', async () => {
+    const text = await readFile(new URL('../../../site/_headers', import.meta.url), 'utf8');
+    assert.deepEqual(checkHeadersFile(text, SECURITY_HEADERS, SECURITY_TXT_CONTENT_TYPE), []);
+    const csp = SECURITY_HEADERS.find(([name]) => name === 'Content-Security-Policy')?.[1] ?? '';
+    assert.match(csp, /font-src 'self'/);
+    assert.doesNotMatch(csp, /strict-dynamic|unsafe-|data:|blob:|\*|https?:/);
   });
 });
 
@@ -294,10 +336,37 @@ describe('Worker entry point', () => {
     // Dynamic import: index.ts uses Workers types, which this Node.js-typed test program does not check.
     const entry = String(new URL('../src/index.ts', import.meta.url));
     const worker = (await import(entry)) as { default: { fetch(request: Request, env: unknown): Promise<Response> } };
-    const env = { ASSETS: fakeAssets(), PLATFORM_DOMAIN: DOMAIN };
-    const portal = await worker.default.fetch(new Request('https://kniznica.prometeum.app/'), env);
+    const worker2 = worker as unknown as { default: { fetch(request: Request, env: unknown, ctx: unknown): Promise<Response> } };
+    const r2 = { get: () => Promise.reject(new Error('not used')), put: () => assert.fail('the Worker must never write') };
+    const env = { ASSETS: fakeAssets(), PLATFORM_DOMAIN: DOMAIN, ZVEREJNENE: r2 };
+    const ctx = { waitUntil: () => undefined };
+    const portal = await worker2.default.fetch(new Request('https://kniznica.prometeum.app/'), env, ctx);
     assert.equal(portal.status, 200);
-    const gateway = await worker.default.fetch(new Request('https://prometeum.app/'), env);
+    const gateway = await worker2.default.fetch(new Request('https://prometeum.app/'), env, ctx);
     assert.equal(await gateway.text(), 'asset');
+  });
+
+  it('reads a published portal through the get-only wrapper of the R2 binding, never writing', async () => {
+    const entry = String(new URL('../src/index.ts', import.meta.url));
+    const { vytvorWorker } = (await import(entry)) as { vytvorWorker(data: unknown): { fetch(request: Request, env: unknown, ctx: unknown): Promise<Response> } };
+    const printed = vytlac('kniznica', ['sk', 'cs', 'en']);
+    const seen: string[] = [];
+    const bucket = {
+      get(key: string) {
+        seen.push(key);
+        const bajty = printed.objekty.get(key);
+        return Promise.resolve(bajty ? { size: bajty.length, arrayBuffer: () => Promise.resolve(bajty.slice().buffer) } : null);
+      },
+      put: () => assert.fail('the Worker must never write'),
+      delete: () => assert.fail('the Worker must never delete'),
+      list: () => assert.fail('the Worker must never list'),
+    };
+    const worker = vytvorWorker({ schema: 1, portals: [{ ...registerData.portals[0], status: 'published' }] });
+    const waits: Promise<unknown>[] = [];
+    const response = await worker.fetch(new Request('https://kniznica.prometeum.app/cs/'), { ASSETS: fakeAssets(), PLATFORM_DOMAIN: DOMAIN, ZVEREJNENE: bucket }, { waitUntil: (p: Promise<unknown>) => waits.push(p) });
+    assert.equal(response.status, 200);
+    assert.equal(await response.text(), printed.tela.get('/cs/'));
+    await Promise.all(waits);
+    assert.ok(seen.length === 2 && seen[0] === 'kniznica/manifest.json');
   });
 });

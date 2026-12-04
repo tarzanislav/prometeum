@@ -199,6 +199,15 @@ importers:
 
   packages/jadro: {}
 
+  packages/tlac:
+    dependencies:
+      '@prometeum/dizajn':
+        specifier: workspace:*
+        version: link:../dizajn
+      '@prometeum/jadro':
+        specifier: workspace:*
+        version: link:../jadro
+
   packages/verejna:
     dependencies:
       '@prometeum/jadro':

@@ -1,0 +1,34 @@
+[
+  {
+    "id": "nove-knihy",
+    "nazov": {
+      "sk": "Nové knihy",
+      "cs": "Nové knihy",
+      "en": "New books"
+    }
+  },
+  {
+    "id": "podujatia",
+    "nazov": {
+      "sk": "Podujatia",
+      "cs": "Akce",
+      "en": "Events"
+    }
+  },
+  {
+    "id": "sutaze",
+    "nazov": {
+      "sk": "Súťaže",
+      "cs": "Soutěže",
+      "en": "Competitions"
+    }
+  },
+  {
+    "id": "jazykove-okienko",
+    "nazov": {
+      "sk": "Jazykové okienko",
+      "cs": "Jazykové okénko",
+      "en": "Language tips"
+    }
+  }
+]

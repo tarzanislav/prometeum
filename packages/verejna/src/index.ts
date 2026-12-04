@@ -1,16 +1,34 @@
-// Vstupný bod verejného Workera (ADR-0013). Register portálov je vytlačený dátový súbor pribalený k Workeru;
-// Worker nemá väzbu na D1, KV ani R2 – verejná časť nemá cestu na zápis. Typy Env a ExportedHandler generuje
+// Vstupný bod verejného Workera (ADR-0013, ADR-0016). Register portálov je vytlačený dátový súbor pribalený k Workeru.
+// Jediné miesto s väzbou ZVEREJNENE (R2 prometeum-tlac, EU): zabalí sa do zmrazeného objektu s jedinou metódou get,
+// takže zvyšok kódu nevie zapisovať ani listovať (check-policy, T34). Typy Env a ExportedHandler generuje
 // `wrangler types` (worker-configuration.d.ts). Smerovanie a stránky sú v handler.ts a v jadre.
-// Entry point of the public Worker. The portal registry is a printed data file bundled with the Worker; there is
-// no D1, KV or R2 binding, so the public site has no write path. Env types come from `wrangler types`.
+// Entry point of the public Worker. The only place that touches the R2 binding: it is wrapped into a frozen object
+// with a single get method, so the rest of the code can neither write nor list. Env types come from `wrangler types`.
 import registerData from '../../../portaly/register.json' with { type: 'json' };
 import { handle, loadRegistry } from './handler.ts';
+import { NAZOV_KESE, PamatIzolatu } from './podavanie.ts';
+import type { CitacR2, KesTlace } from './podavanie.ts';
 
-// Overí sa raz pri štarte izolátu. / Validated once per isolate.
-const registry = loadRegistry(registerData);
+/**
+ * Worker nad registrom; produkčný vstup ho volá s portaly/register.json, integračný test s testovacím registrom.
+ * Builds the Worker for a registry: production passes portaly/register.json, the integration test a test registry.
+ */
+export function vytvorWorker(data: unknown): ExportedHandler<Env> {
+  // Overí sa raz pri štarte izolátu; pamäť manifestov a Cache API patria izolátu. / Once per isolate.
+  const registry = loadRegistry(data);
+  const pamat = new PamatIzolatu();
+  let kes: Promise<KesTlace> | undefined;
+  return {
+    fetch(request, env, ctx) {
+      const zverejnene: CitacR2 = Object.freeze({ get: (kluc: string) => env.ZVEREJNENE.get(kluc) });
+      return handle(request, {
+        assets: env.ASSETS,
+        domain: env.PLATFORM_DOMAIN,
+        registry,
+        tlac: { zverejnene, kes: () => (kes ??= caches.open(NAZOV_KESE)), pamat, waitUntil: (praca) => ctx.waitUntil(praca) },
+      });
+    },
+  };
+}
 
-export default {
-  fetch(request, env) {
-    return handle(request, { assets: env.ASSETS, domain: env.PLATFORM_DOMAIN, registry });
-  },
-} satisfies ExportedHandler<Env>;
+export default vytvorWorker(registerData);

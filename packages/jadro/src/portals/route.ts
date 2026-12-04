@@ -1,7 +1,13 @@
-// Rozhodnutie verejnej časti podľa hostiteľa a cesty (ADR-0013). Čistá funkcia: nič nečíta ani nezapisuje,
-// Worker podľa výsledku len poskladá odpoveď. Verejná časť nemá cestu na zápis – povolené sú len GET a HEAD.
+// Rozhodnutie verejnej časti podľa hostiteľa a cesty (ADR-0013, zmeny ADR-0016 bod 11). Čistá funkcia: nič nečíta
+// ani nezapisuje, Worker podľa výsledku len poskladá odpoveď. Verejná časť nemá cestu na zápis – len GET a HEAD.
+// Jazyk určuje len cesta (predpona), nikdy hlavička Accept-Language – odpovede preto nemajú Vary.
 // Routing decision of the public site by host and path. A pure function; only GET and HEAD are ever allowed.
+// The language comes from the path prefix only, never from Accept-Language, so responses carry no Vary.
 import { record } from '../blocks/model.ts';
+import { DEFAULT_LANGUAGE, isLanguage } from '../languages.ts';
+import type { Language } from '../languages.ts';
+import { kanonickaCesta } from '../tlac/cesta.ts';
+import { ROBOTS_TXT_PATH } from '../tlac/robots.ts';
 import { classifyHost } from './host.ts';
 import { findPortal } from './registry.ts';
 import type { Portal, PortalRegistry } from './registry.ts';
@@ -12,16 +18,20 @@ export type Route =
   | { readonly kind: 'misdirected' }
   /** Iná metóda než GET a HEAD → 405. / Any method but GET and HEAD → 405. */
   | { readonly kind: 'methodNotAllowed' }
-  /** Trvalé presmerovanie na absolútnu adresu https. / Permanent redirect to an absolute https URL. */
+  /** Trvalé presmerovanie na adresu https alebo kanonickú cestu portálu. / Permanent redirect (URL or path). */
   | { readonly kind: 'redirect'; readonly location: string }
   /** Brána platformy (doména platformy) – statické súbory. / The platform gateway: static assets. */
   | { readonly kind: 'gateway' }
   /** Spoločný statický súbor (štýl, ikona) na subdoméne. / A shared static file on a subdomain. */
   | { readonly kind: 'shared' }
-  /** Úvodná stránka portálu z registra. / The home page of a registered portal. */
-  | { readonly kind: 'portal'; readonly portal: Portal }
+  /** robots.txt platformy z jadra (ADR-0017). / The platform robots.txt from the core. */
+  | { readonly kind: 'robots' }
+  /** Zástupná stránka portálu v stave „preparing“ v jazyku z cesty. / The coming-soon page in the path's language. */
+  | { readonly kind: 'portal'; readonly portal: Portal; readonly language: Language }
+  /** Vytlačený portál (`published`): cestu vyrieši manifest (ADR-0016). / A printed portal; the manifest decides. */
+  | { readonly kind: 'published'; readonly portal: Portal }
   /** Všeobecná 404 – rovnaká pre neznáme, vyhradené aj neexistujúce. / The one generic 404. */
-  | { readonly kind: 'notFound' };
+  | { readonly kind: 'notFound'; readonly language: Language };
 
 export interface RouteRequest {
   readonly method: string;
@@ -49,15 +59,42 @@ const MISDIRECTED: Route = record({ kind: 'misdirected' });
 const METHOD_NOT_ALLOWED: Route = record({ kind: 'methodNotAllowed' });
 const GATEWAY: Route = record({ kind: 'gateway' });
 const SHARED: Route = record({ kind: 'shared' });
-const NOT_FOUND: Route = record({ kind: 'notFound' });
+const ROBOTS: Route = record({ kind: 'robots' });
 
 function redirect(location: string): Route {
   return record({ kind: 'redirect', location });
 }
 
 /**
+ * Jazyk z cesty: prvý segment, ak je to jazyk platformy (`/cs/…`), inak predvolený `sk` (ADR-0016, bod 11 d).
+ * The language of a path: its first segment when that is a platform language, otherwise the default.
+ */
+export function languageFromPath(pathname: string): Language {
+  const first = pathname.split('/', 2)[1] ?? '';
+  return isLanguage(first) ? first : DEFAULT_LANGUAGE;
+}
+
+function notFound(pathname: string): Route {
+  return record({ kind: 'notFound', language: languageFromPath(pathname) });
+}
+
+/**
+ * Zástupná stránka portálu „preparing“: `/` v predvolenom jazyku a `/<jazyk>/` v ostatných jazykoch portálu.
+ * Nekanonická podoba týchto adries (`/sk/`, `/cs`, `/EN/`, `/index.html`) dostane 301 ako pri vytlačenom portáli
+ * (ADR-0016, bod 3); všetko ostatné je všeobecná 404. / The coming-soon page; non-canonical forms get a 301.
+ */
+function preparing(portal: Portal, pathname: string): Route {
+  const home = (language: Language): string => (language === portal.defaultLanguage ? '/' : `/${language}/`);
+  const language = portal.languages.find((item) => pathname === home(item));
+  if (language !== undefined) return record({ kind: 'portal', portal, language });
+  const target = kanonickaCesta(pathname, portal.defaultLanguage);
+  const exists = portal.languages.some((item) => target === home(item));
+  return target !== null && exists ? redirect(target) : notFound(pathname);
+}
+
+/**
  * Rozhodne, čo verejná časť podá. Poradie: cudzí hostiteľ → metóda → doména platformy (brána) → www →
- * security.txt (presmerovanie na doménu platformy) → spoločné súbory → portál z registra (len „/“) → 404.
+ * security.txt (presmerovanie na doménu platformy) → robots.txt → spoločné súbory → portál z registra → 404.
  * Vyhradené a neznáme mená dostanú tú istú 404 ako neexistujúca cesta, takže odpoveď neprezradí, čo existuje.
  * Decides what the public site serves; reserved and unknown names get the same 404 as a missing path.
  */
@@ -72,7 +109,9 @@ export function routeRequest(request: RouteRequest, registry: PortalRegistry, do
     return redirect(`https://${domain}${target}`);
   }
   if (pathname === SECURITY_TXT_PATH) return redirect(`https://${domain}${SECURITY_TXT_PATH}`);
+  if (pathname === ROBOTS_TXT_PATH) return ROBOTS;
   if (SHARED_FILE.test(pathname)) return SHARED;
   const portal = isReservedName(host.label) ? undefined : findPortal(registry, host.label);
-  return portal !== undefined && pathname === '/' ? record({ kind: 'portal', portal }) : NOT_FOUND;
+  if (portal === undefined) return notFound(pathname);
+  return portal.status === 'published' ? record({ kind: 'published', portal }) : preparing(portal, pathname);
 }

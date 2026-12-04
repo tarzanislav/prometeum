@@ -1,0 +1,74 @@
+[
+  {
+    "id": "police",
+    "subor": "police.webp",
+    "typ": "webp",
+    "sirka": 1040,
+    "vyska": 760,
+    "zverejnene": true
+  },
+  {
+    "id": "planik",
+    "subor": "planik.png",
+    "typ": "png",
+    "sirka": 960,
+    "vyska": 600,
+    "zverejnene": true
+  },
+  {
+    "id": "zlozky",
+    "subor": "zlozky.webp",
+    "typ": "webp",
+    "sirka": 960,
+    "vyska": 600,
+    "zverejnene": true
+  },
+  {
+    "id": "regal",
+    "subor": "regal.webp",
+    "typ": "webp",
+    "sirka": 1200,
+    "vyska": 800,
+    "zverejnene": true
+  },
+  {
+    "id": "nahlad-1",
+    "subor": "nahlad-1.webp",
+    "typ": "webp",
+    "sirka": 480,
+    "vyska": 320,
+    "zverejnene": true
+  },
+  {
+    "id": "nahlad-2",
+    "subor": "nahlad-2.webp",
+    "typ": "webp",
+    "sirka": 480,
+    "vyska": 320,
+    "zverejnene": true
+  },
+  {
+    "id": "nahlad-3",
+    "subor": "nahlad-3.webp",
+    "typ": "webp",
+    "sirka": 480,
+    "vyska": 320,
+    "zverejnene": true
+  },
+  {
+    "id": "nahlad-4",
+    "subor": "nahlad-4.jpg",
+    "typ": "jpg",
+    "sirka": 480,
+    "vyska": 320,
+    "zverejnene": true
+  },
+  {
+    "id": "koncept-foto",
+    "subor": "koncept-foto.png",
+    "typ": "png",
+    "sirka": 480,
+    "vyska": 320,
+    "zverejnene": false
+  }
+]

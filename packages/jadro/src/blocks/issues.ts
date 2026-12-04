@@ -55,6 +55,11 @@ export const RENDER_ERROR_CODES = Object.freeze([
   'image.resolverFailed',
   'image.sourceInvalid',
   'link.hrefInvalid',
+  // Stránka portálu (ADR-0016). / Portal pages.
+  'page.notParsed',
+  'context.invalid',
+  'link.pageMissing',
+  'query.resultInvalid',
 ] as const);
 
 export type RenderErrorCode = (typeof RENDER_ERROR_CODES)[number];
