@@ -16,6 +16,21 @@ import type { Slot } from './slots.ts';
 const PAGE_FIELDS = Object.freeze(['schema', 'sekcie']);
 const WEB_FIELDS = Object.freeze(['schema', 'nazov', 'podnadpis', 'popis', 'logo', 'ponuka', 'kontakt', 'pata']);
 
+// Vykresliť sa smú len stránky a údaje webu z parsePage()/parseWeb() (obrana do hĺbky ako WeakSet dokumentov, ADR-0011).
+// Only pages and site data created by parsePage()/parseWeb() may be rendered; they are deeply frozen.
+const PARSED_PAGES = new WeakSet<Page>();
+const PARSED_WEBS = new WeakSet<Web>();
+
+/** Vznikla stránka v parsePage()? Interné pre renderer. / Was the page created by parsePage()? */
+export function isParsedPage(page: unknown): page is Page {
+  return typeof page === 'object' && page !== null && PARSED_PAGES.has(page as Page);
+}
+
+/** Vznikli údaje webu v parseWeb()? Interné pre renderer. / Was the site data created by parseWeb()? */
+export function isParsedWeb(web: unknown): web is Web {
+  return typeof web === 'object' && web !== null && PARSED_WEBS.has(web as Web);
+}
+
 function failure(issues: readonly PageIssue[]): { readonly ok: false; readonly issues: readonly PageIssue[] } {
   return record({ ok: false, issues: Object.freeze([...issues]) });
 }
@@ -52,7 +67,9 @@ export function parsePage(input: unknown, context: PageContext): PageResult {
   if (!checked) return failure([record({ path: '', code: 'context.invalid' })]);
   const c = new Checker(checked);
   const page = run(c, () => readPage(c, input));
-  return page ? record({ ok: true, page }) : failure(c.issues);
+  if (!page) return failure(c.issues);
+  PARSED_PAGES.add(page);
+  return record({ ok: true, page });
 }
 
 function readPage(c: Checker, input: unknown): Page | undefined {
@@ -98,7 +115,9 @@ export function parseWeb(input: unknown, context: WebContext): WebResult {
   if (!checked) return failure([record({ path: '', code: 'context.invalid' })]);
   const c = new Checker(checked);
   const web = run(c, () => readWeb(c, input));
-  return web ? record({ ok: true, web }) : failure(c.issues);
+  if (!web) return failure(c.issues);
+  PARSED_WEBS.add(web);
+  return record({ ok: true, web });
 }
 
 // Telefón: nepovinné „+“, skupiny číslic oddelené jednou medzerou (lineárne, bez spätného prehľadávania).
