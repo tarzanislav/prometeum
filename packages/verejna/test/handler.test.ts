@@ -9,7 +9,7 @@ import registerData from '../../../portaly/register.json' with { type: 'json' };
 import { handle, loadRegistry } from '../src/handler.ts';
 import type { Assets, Context } from '../src/handler.ts';
 import { SECURITY_HEADERS, SECURITY_TXT_CONTENT_TYPE, secure } from '../src/headers.ts';
-import { notFoundPage, paragraph, portalPage, serverErrorText } from '../src/pages.ts';
+import { VSEOBECNE_404, notFoundPage, paragraph, portalPage, serverErrorText } from '../src/pages.ts';
 import { vytlac } from './support/tlac.ts';
 
 const DOMAIN = 'prometeum.app';
@@ -310,6 +310,19 @@ describe('pages', () => {
 
   it('refuses content the block model rejects', () => {
     assert.throws(() => paragraph('en', 'a\u202eb'), /Invalid page content/);
+  });
+
+  // Všeobecná 404 sa skladá raz na izolát, jazyk a doménu (Laboratórium). / Composed once per isolate and language.
+  it('composes the generic 404 once per language and domain and keeps at most 16', () => {
+    const pred = VSEOBECNE_404.size;
+    const sk = notFoundPage('sk', 'x0.example');
+    assert.equal(VSEOBECNE_404.size, pred + 1);
+    assert.equal(notFoundPage('sk', 'x0.example'), sk);
+    assert.equal(VSEOBECNE_404.size, pred + 1);
+    assert.notEqual(notFoundPage('en', 'x0.example'), sk);
+    for (let i = 1; i <= 20; i += 1) notFoundPage('cs', `x${i}.example`);
+    assert.ok(VSEOBECNE_404.size <= 16);
+    assert.equal(notFoundPage('sk', 'x0.example'), sk);
   });
 });
 

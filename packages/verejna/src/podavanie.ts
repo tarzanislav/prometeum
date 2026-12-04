@@ -21,8 +21,9 @@ export const MAX_MANIFESTOV = 8;
 /** Po zlyhaní R2 sa ten istý kľúč znova skúsi až po tomto čase (so zálohou / bez nej). / Retry back-off. */
 export const ODKLAD_SO_ZALOHOU_MS = 60_000;
 export const ODKLAD_BEZ_ZALOHY_MS = 10_000;
-/** Interná hlavička záznamu manifestu v Cache API – klient ju nikdy nedostane. / Internal cache header. */
+/** Interné hlavičky záznamov v Cache API – klient ich nikdy nedostane. / Internal cache headers. */
 const ZISKANE = 'X-Prometeum-Ziskane';
+const VELKOST = 'X-Prometeum-Velkost';
 const IF_NONE_MATCH_MAX = 1024;
 const IF_NONE_MATCH_VALUES = 32;
 const MAX_NEUSPECHOV = 256;
@@ -59,6 +60,8 @@ export class PamatIzolatu {
   readonly obnovy = new Map<string, Spolocne<ZaznamManifestu | null>>();
   readonly citania = new Map<string, Spolocne<Uint8Array>>();
   readonly neuspechy = new Map<string, number>();
+  /** portál bez platného manifestu aj zálohy → do kedy sa nehľadá ani v Cache API / no manifest, no backup until */
+  readonly bezManifestu = new Map<string, number>();
 }
 
 /** Zlúčená práca so začiatkom – staršiu než limit už nik nečaká (mohla uviaznuť). / Shared work with its start. */
@@ -188,9 +191,9 @@ async function podajObjekt(
   if (!obsah) return nahrada();
   if (obsah.zaloha) {
     const { ETag: _etag, ...bezEtag } = hlavicky;
-    return secure(new Response(obsah.bajty, { status, headers: { ...bezEtag, 'Cache-Control': 'no-store' } }));
+    return secure(new Response(obsah.telo, { status, headers: { ...bezEtag, 'Cache-Control': 'no-store' } }));
   }
-  return secure(new Response(obsah.bajty, { status, headers: hlavicky }));
+  return secure(new Response(obsah.telo, { status, headers: hlavicky }));
 }
 
 async function otvorKes(zdroje: ZdrojeTlace): Promise<KesTlace | null> {
@@ -255,16 +258,40 @@ async function precitajZR2(zdroje: ZdrojeTlace, kluc: string, velkost: number, h
 }
 
 /**
- * Obsah objektu: aktuálna verzia z Cache API, inak z R2 (zlúčené súbežné čítania, limit 1,5 s, overenie pred
- * uložením), pri chybe posledná kópia tej istej adresy (záloha), inak null. / Current copy, R2, backup or null.
+ * Telo záznamu z Cache API ako prúd s kontrolou dĺžky – bez kopírovania celého tela do pamäte (Laboratórium, I6).
+ * Do cache ide len telo, ktoré prešlo kontrolou SHA-256, preto sa znova nečíta celé; dĺžka sa však overí: uložená
+ * veľkosť musí sedieť s očakávanou (inak null – záznam je poškodený) a prúd zlyhá, ak bajtov príde iný počet.
+ * The cached body as a length-checked stream; a stored size that differs from the expected one means null.
  */
-async function precitaj(portal: Portal, polozka: PolozkaManifestu, klucKese: string, zdroje: ZdrojeTlace): Promise<{ bajty: Uint8Array; zaloha: boolean } | null> {
+function prudZKese(odpoved: Response, ocakavana: number | null): ReadableStream<Uint8Array> | null {
+  const ulozena = Number(odpoved.headers.get(VELKOST) ?? Number.NaN);
+  const velkost = Number.isSafeInteger(ulozena) && ulozena > 0 ? ulozena : null;
+  if ((ocakavana !== null && velkost !== ocakavana) || !odpoved.body) return null;
+  let precitane = 0;
+  const kontrola = new TransformStream<Uint8Array, Uint8Array>({
+    transform(kus, ovladac) {
+      precitane += kus.byteLength;
+      if (velkost !== null && precitane > velkost) ovladac.error(new ChybaTlace('cache.sizeMismatch'));
+      else ovladac.enqueue(kus);
+    },
+    flush(ovladac) {
+      if (velkost !== null && precitane !== velkost) ovladac.error(new ChybaTlace('cache.sizeMismatch'));
+    },
+  });
+  return odpoved.body.pipeThrough(kontrola);
+}
+
+/**
+ * Obsah objektu: aktuálna verzia z Cache API (prúdom), inak z R2 (zlúčené súbežné čítania, limit 1,5 s, overenie
+ * pred uložením), pri chybe posledná kópia tej istej adresy (záloha), inak null. / Current copy, R2, backup or null.
+ */
+async function precitaj(portal: Portal, polozka: PolozkaManifestu, klucKese: string, zdroje: ZdrojeTlace): Promise<{ telo: ReadableStream<Uint8Array> | Uint8Array; zaloha: boolean } | null> {
   const etag = `"${polozka.hash}"`;
   const kes = await otvorKes(zdroje);
   let ulozene = await zKese(kes, klucKese);
   if (ulozene && ulozene.headers.get('ETag') === etag) {
-    const bajty = new Uint8Array(await ulozene.arrayBuffer());
-    if (bajty.length === polozka.velkost) return { bajty, zaloha: false };
+    const prud = prudZKese(ulozene, polozka.velkost);
+    if (prud) return { telo: prud, zaloha: false };
     ulozene = undefined; // poškodený záznam nie je ani záloha / a damaged entry is no backup either
   }
   const kluc = klucObjektu(portal.slug, polozka);
@@ -275,16 +302,17 @@ async function precitaj(portal: Portal, polozka: PolozkaManifestu, klucKese: str
     const citanie = zluc(zdroje.pamat.citania, `${klucKese}\n${kluc}`, teraz, limit, () => precitajZR2(zdroje, kluc, polozka.velkost, polozka.hash, LIMITY_TLACE.obrazok));
     // Každý čakateľ má vlastný limit – aj keby pôvodná požiadavka skončila. / Every waiter has its own time limit.
     const bajty = await sLimitom(citanie, limit);
-    await doKese(kes, klucKese, new Response(bajty, { headers: { ETag: etag, 'Cache-Control': `max-age=${ZALOHA_MS / 1000}` } }), zdroje);
-    return { bajty, zaloha: false };
+    const hlavicky = { ETag: etag, [VELKOST]: String(bajty.length), 'Cache-Control': `max-age=${ZALOHA_MS / 1000}` };
+    await doKese(kes, klucKese, new Response(bajty, { headers: hlavicky }), zdroje);
+    return { telo: bajty, zaloha: false };
   } catch (error) {
     const kod = error instanceof ChybaTlace ? error.message : 'r2.error';
     if (kod !== 'r2.backoff') {
       zaloguj(kod);
       zablokuj(zdroje, kluc, teraz, ulozene ? ODKLAD_SO_ZALOHOU_MS : ODKLAD_BEZ_ZALOHY_MS);
     }
-    if (!ulozene) return null;
-    return { bajty: new Uint8Array(await ulozene.arrayBuffer()), zaloha: true };
+    const prud = ulozene ? prudZKese(ulozene, null) : null;
+    return prud ? { telo: prud, zaloha: true } : null;
   }
 }
 
@@ -304,6 +332,12 @@ async function nacitajManifest(portal: Portal, domena: string, hostitel: string,
   const l1 = zdroje.pamat.manifesty.get(portal.slug);
   const teraz = (zdroje.hodiny ?? Date.now)();
   if (l1 && teraz - l1.ziskane < CERSTVOST_MS) return dotykni(zdroje, portal.slug, l1);
+  // Portál bez manifestu aj zálohy počas odkladu nehľadá ani v Cache API (Laboratórium, T22). / No lookups at all.
+  const bez = zdroje.pamat.bezManifestu.get(portal.slug);
+  if (bez !== undefined) {
+    if (bez > teraz) return null;
+    zdroje.pamat.bezManifestu.delete(portal.slug);
+  }
   const limit = zdroje.limitR2 ?? LIMIT_R2_MS;
   return zluc(zdroje.pamat.obnovy, portal.slug, teraz, 2 * limit, () => obnovManifest(portal, domena, hostitel, zdroje, l1, teraz));
 }
@@ -332,7 +366,11 @@ async function obnovManifest(portal: Portal, domena: string, hostitel: string, z
     }
     return najlepsi ? dotykni(zdroje, portal.slug, najlepsi) : null;
   };
-  if (odlozene) return zaloha();
+  if (odlozene) {
+    const z = await zaloha();
+    if (!z) bezZalohy(zdroje, portal.slug, zdroje.pamat.neuspechy.get(kluc) ?? teraz);
+    return z;
+  }
   try {
     const bajty = await sLimitom(precitajZR2(zdroje, kluc, 0, null, LIMITY_TLACE.manifest), zdroje.limitR2 ?? LIMIT_R2_MS);
     let text: string;
@@ -350,8 +388,16 @@ async function obnovManifest(portal: Portal, domena: string, hostitel: string, z
     zaloguj(error instanceof ChybaTlace ? error.message : 'manifest.error');
     const z = await zaloha();
     zablokuj(zdroje, kluc, teraz, z ? ODKLAD_SO_ZALOHOU_MS : ODKLAD_BEZ_ZALOHY_MS);
+    if (!z) bezZalohy(zdroje, portal.slug, teraz + ODKLAD_BEZ_ZALOHY_MS);
     return z;
   }
+}
+
+/** Zapamätá si portál bez manifestu aj zálohy do konca odkladu. / Remembers a portal without any manifest. */
+function bezZalohy(zdroje: ZdrojeTlace, slug: string, doKedy: number): void {
+  const { bezManifestu } = zdroje.pamat;
+  if (bezManifestu.size >= MAX_NEUSPECHOV) bezManifestu.clear();
+  bezManifestu.set(slug, doKedy);
 }
 
 async function zManifestovejKese(ulozene: Response, ziskane: number, portal: Portal, domena: string): Promise<ZaznamManifestu | null> {

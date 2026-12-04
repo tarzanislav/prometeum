@@ -34,7 +34,7 @@ it('the Worker bundle contains serving code only, not the page model, rendering 
     }
     const prijemcovia = (metoda: string): string[] => [...bundle.matchAll(new RegExp(`([\\w$.]+)\\s*\\.${metoda}\\(`, 'g'))].map((m) => m[1] ?? '').sort();
     assert.deepEqual([...new Set(prijemcovia('put'))], ['kes']);
-    assert.deepEqual([...new Set(prijemcovia('delete'))], ['manifesty', 'mapa', 'zdroje.pamat.neuspechy']);
+    assert.deepEqual([...new Set(prijemcovia('delete'))], ['manifesty', 'mapa', 'zdroje.pamat.bezManifestu', 'zdroje.pamat.neuspechy']);
     const vazba = [...bundle.matchAll(/ZVEREJNENE/g)].map((m) => bundle.slice(m.index - 4, m.index + 15));
     assert.ok(vazba.length > 0 && vazba.every((v) => v === 'env.ZVEREJNENE.get('), JSON.stringify(vazba));
   } finally {

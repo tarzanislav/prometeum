@@ -474,6 +474,66 @@ describe('manifest from the cache only when fresh or as a backup (Strážca S1)'
   });
 });
 
+describe('a portal without any manifest during the back-off (Laboratórium)', () => {
+  it('answers 503 without R2 and without the Cache API until the back-off ends', async () => {
+    p.r2.objekty.delete('kniznica/manifest.json');
+    assert.equal((await p.get(`${KNIZNICA}/`)).status, 503);
+    const r2 = p.r2.celkom;
+    const kes = p.kes.matchov;
+    for (let i = 0; i < 5; i += 1) assert.equal((await p.get(`${KNIZNICA}/x${i}/`)).status, 503);
+    assert.equal(p.r2.celkom, r2);
+    assert.equal(p.kes.matchov, kes, 'počas odkladu ani Cache API');
+    // Iný portál to neovplyvní; po odklade sa skúsi znova. / Other portals are unaffected; retried after the back-off.
+    assert.equal((await p.get(`${GALERIA}/`)).status, 200);
+    p.hodiny.posun(10_001);
+    p.r2.objekty.set('kniznica/manifest.json', p.kniznica.objekty.get('kniznica/manifest.json')!);
+    assert.equal((await p.get(`${KNIZNICA}/`)).status, 200);
+  });
+});
+
+describe('bodies from the Cache API are streamed with a length check (Laboratórium, I6)', () => {
+  const NOVINKY = `${KNIZNICA}/novinky/`;
+  const zaznam = (): { bajty: Uint8Array; hlavicky: [string, string][]; ulozene: number; maxAge: number } => {
+    const z = p.kes.zaznamy.get(NOVINKY);
+    assert.ok(z);
+    return { ...z, hlavicky: [...z.hlavicky] };
+  };
+
+  it('serves the cached body as a stream without reading R2 again', async () => {
+    await p.get(NOVINKY);
+    const reads = p.r2.celkom;
+    const response = await p.get(NOVINKY);
+    assert.ok(response.body instanceof ReadableStream);
+    assert.equal(await response.text(), p.kniznica.tela.get('/novinky/'));
+    assert.equal(p.r2.celkom, reads);
+    assert.equal(zaznam().hlavicky.find(([meno]) => meno === 'x-prometeum-velkost')?.[1], String(p.kniznica.tela.get('/novinky/')!.length));
+    assert.equal(response.headers.get('X-Prometeum-Velkost'), null, 'interná hlavička von nejde');
+  });
+
+  it('a stored size that differs, or none at all, means a damaged entry – R2 is read and the copy replaced', async () => {
+    await p.get(NOVINKY);
+    for (const hlavicky of [(h: [string, string][]) => h.map(([m, v]): [string, string] => [m, m === 'x-prometeum-velkost' ? '1' : v]), (h: [string, string][]) => h.filter(([m]) => m !== 'x-prometeum-velkost')]) {
+      const z = zaznam();
+      p.kes.zaznamy.set(NOVINKY, { ...z, hlavicky: hlavicky(z.hlavicky) });
+      const reads = p.r2.celkom;
+      const response = await p.get(NOVINKY);
+      assert.equal(await response.text(), p.kniznica.tela.get('/novinky/'));
+      assert.equal(p.r2.celkom, reads + 1);
+    }
+  });
+
+  it('a body shorter or longer than its stored size fails the stream instead of serving it', async () => {
+    await p.get(NOVINKY);
+    const z = zaznam();
+    for (const bajty of [z.bajty.slice(0, 10), new Uint8Array([...z.bajty, 0x20])]) {
+      p.kes.zaznamy.set(NOVINKY, { ...z, bajty });
+      const response = await p.get(NOVINKY);
+      assert.equal(response.status, 200);
+      await assert.rejects(response.text());
+    }
+  });
+});
+
 describe('T17 – every kind of response carries the full set of security headers', () => {
   // Rýchla sada: 1 000 odpovedí; 100 000 a viac beží v Laboratóriu (audit S9). / 1 000 here, 100 000 in the Lab.
   it('1 000 responses: 200, 301, 304, 404, 405, 421, 503 and robots', async () => {
