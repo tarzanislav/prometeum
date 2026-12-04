@@ -1,0 +1,7 @@
+// Tlač beží v Node.js (ovládač) aj vo Workers (správa v M1-6): len ECMAScript, Web Crypto a TextEncoder (kruh 2)
+// sa čítajú z globalThis v src/platforma.ts – bez typov DOM a Node.js.
+// The printer runs on Node.js and in Workers: ECMAScript only; Web Crypto and TextEncoder are read from globalThis.
+{
+  "extends": "../../tsconfig.base.json",
+  "include": ["src/**/*.ts"]
+}
