@@ -2,7 +2,7 @@
 // mená, žiadne odkazy ani nezverejnené súbory, zapisuje len do prázdneho priečinka. Dočasné súbory cez mkdtemp.
 // The print driver: folder to folder, reads only known names, writes only into an empty folder.
 import assert from 'node:assert/strict';
-import { readFile, readdir, rm, symlink, writeFile, mkdir } from 'node:fs/promises';
+import { readFile, readdir, rename, rm, symlink, writeFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
 import { ASSETS } from '@prometeum/dizajn';
@@ -100,6 +100,25 @@ describe('print driver', () => {
       assert.ok(!odd.ok && odd.chyby[0]?.code === 'input.sourceUnknown');
     } finally {
       await rm(vlastny, { recursive: true, force: true });
+    }
+  });
+
+  // Strážca I1: odkaz na priečinok (subory/, stranky/, polozky/) by čítal súbory mimo koreňa vstupu.
+  // A link to a folder would read files outside the input root.
+  it('refuses a symbolic link to a folder anywhere in the path', async () => {
+    for (const [priecinokOdkazu, ocakavany] of [['subory', 'subory/'], ['stranky', 'stranky/'], ['polozky', 'polozky/']] as const) {
+      const vlastny = await docasnyPriecinok(['kniznica']);
+      try {
+        const priecinok = join(vlastny, 'vstup', 'kniznica');
+        const inde = join(vlastny, 'inde');
+        await rename(join(priecinok, priecinokOdkazu), inde);
+        await symlink(inde, join(priecinok, priecinokOdkazu));
+        const result = await spustiOvladac(zadanie({ vstup: priecinok }));
+        assert.equal(result.ok, false, priecinokOdkazu);
+        assert.ok(!result.ok && result.chyby[0]?.code === 'input.notRegularFile' && result.chyby[0].subor.startsWith(ocakavany), JSON.stringify(result));
+      } finally {
+        await rm(vlastny, { recursive: true, force: true });
+      }
     }
   });
 

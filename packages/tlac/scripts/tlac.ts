@@ -1,6 +1,7 @@
 // Ovládač tlače (ADR-0016, bod 1): priečinok portálu vo formáte ukazky/README.md → priečinok s kľúčmi R2 ako súbormi
 // (`<slug>/manifest.json`, `<slug>/o/<sha256>.<typ>`). Bez siete a tokenov – pre CI, Laboratórium a náhľad
-// s lokálnym R2. Číta len známe mená súborov (žiadne odkazy, limity veľkosti), nezverejnené súbory ani neotvorí
+// s lokálnym R2. Číta len známe mená súborov (žiadne odkazy – ani na súbor, ani na priečinok cesty –, limity
+// veľkosti), nezverejnené súbory ani neotvorí
 // a zapisuje len do prázdneho výstupného priečinka. Spustenie:
 //   node packages/tlac/scripts/tlac.ts <vstup> <vystup> [--datum RRRR-MM-DD] [--domena prometeum.app] [--register cesta]
 // Print driver: portal folder → folder of R2 keys as files. No network, no tokens; reads only known file names.
@@ -17,6 +18,8 @@ const SUBOR = /^[a-z0-9][a-z0-9-]{0,63}\.(jpg|png|webp|avif)$/;
 const ZDROJ = /^[a-z][a-z0-9-]{0,31}$/;
 const KLUC = /^[a-z0-9-]+\/(?:manifest\.json|o\/[0-9a-f]{64}\.(?:html|css|avif|webp|jpg|png))$/;
 const DATUM = /^\d{4}-\d{2}-\d{2}$/;
+/** Najväčší vstupný súbor JSON (nezávisle od limitu manifestu). / The largest input JSON file. */
+const LIMIT_JSON = 1024 * 1024;
 
 export interface ZadanieOvladaca extends Partial<Pick<MoznostiTlace, 'cssTemy' | 'vzhlad' | 'vykresliStranku' | 'vykresli404' | 'assets'>> {
   readonly vstup: string;
@@ -42,17 +45,27 @@ class ChybaVstupu extends Error {
   }
 }
 
-/** Bežný súbor (nie odkaz) do limitu; chýbajúci = undefined. / A regular file within the limit, or undefined. */
-async function citaj(cesta: string, meno: string, limit: number): Promise<Buffer | undefined> {
-  const info = await lstat(cesta).catch(() => null);
-  if (!info) return undefined;
-  if (!info.isFile()) throw new ChybaVstupu(meno, 'input.notRegularFile');
-  if (info.size > limit) throw new ChybaVstupu(meno, 'input.fileTooLarge');
+/**
+ * Bežný súbor `meno` (cesta s „/“ od koreňa) do limitu; chýbajúci = undefined. Každá časť cesty sa overí cez lstat:
+ * priečinky sú priečinky a súbor je súbor – odkaz na priečinok by inak čítal súbory mimo koreňa (Strážca I1).
+ * A regular file within the limit; every path component is checked with lstat, so no link leads outside the root.
+ */
+async function citaj(koren: string, meno: string, limit: number): Promise<Buffer | undefined> {
+  const casti = meno.split('/');
+  let cesta = koren;
+  for (const [index, cast] of casti.entries()) {
+    cesta = join(cesta, cast);
+    const info = await lstat(cesta).catch(() => null);
+    if (!info) return undefined;
+    const posledna = index === casti.length - 1;
+    if (posledna ? !info.isFile() : !info.isDirectory()) throw new ChybaVstupu(meno, 'input.notRegularFile');
+    if (posledna && info.size > limit) throw new ChybaVstupu(meno, 'input.fileTooLarge');
+  }
   return readFile(cesta);
 }
 
 async function json(koren: string, meno: string, povinny: boolean): Promise<unknown> {
-  const obsah = await citaj(join(koren, meno), meno, LIMITY_TLACE.manifest);
+  const obsah = await citaj(koren, meno, LIMIT_JSON);
   if (obsah === undefined) {
     if (povinny) throw new ChybaVstupu(meno, 'input.fileMissing');
     return undefined;
@@ -94,7 +107,7 @@ export async function nacitajVstup(koren: string): Promise<VstupTlace> {
   const obsahSuborov = new Map<string, Uint8Array<ArrayBuffer>>();
   // Nezverejnené súbory sa ani neotvoria. / Unpublished files are never even opened.
   for (const meno of polia(subory, 'subor', (zaznam) => zaznam['zverejnene'] === true).filter((meno) => SUBOR.test(meno))) {
-    const obsah = await citaj(join(koren, 'subory', meno), `subory/${meno}`, LIMITY_TLACE.obrazok);
+    const obsah = await citaj(koren, `subory/${meno}`, LIMITY_TLACE.obrazok);
     if (obsah !== undefined) obsahSuborov.set(meno, new Uint8Array(obsah));
   }
   return {
