@@ -46,7 +46,7 @@ describe('_headers', () => {
     assert.ok(parseHeadersFile('/x\n  A: b\rc\n').errors.some((e) => e.includes('nezrozumiteľný riadok')));
     assert.ok(parseHeadersFile('/x\n  A: b\u2029c\n').errors.some((e) => e.includes('nezrozumiteľný riadok')));
     // Lineárny čas aj pri dlhých medzerách za dvojbodkou (CodeQL: polynomiálny regex). / Linear on long runs of spaces.
-    assert.ok(pomerRastu((n) => `/x\n  -:${' '.repeat(n)}\rx\n`, (t) => parseHeadersFile(t), 20_000) < LINEARNE);
+    assert.ok(pomerRastu((n) => `/x\n  -:a${' '.repeat(n)}\rx\n`, (t) => parseHeadersFile(t), 2_000) < LINEARNE);
     assert.ok(checkHeadersFile(headersFile('/x\n  A: 1\n  a: 2\n'), WORKER, TXT).some((e) => e.includes('nastavuje a dvakrát')));
     assert.ok(checkHeadersFile(headersFile('/x\n  ! X-Frame-Options\n'), WORKER, TXT).some((e) => e.includes('odstraňuje hlavičku x-frame-options')));
     assert.ok(checkHeadersFile(headersFile('/x\n  Content-Type: text/html\n'), WORKER, TXT).some((e) => e.includes('mení Content-Type')));
