@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { WRANGLER_FILES, checkPaths, checkWorkflow, checkWrangler } from './retazec.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const errors = [];
@@ -94,8 +95,19 @@ for (const f of files.filter((x) => /^packages\/[^/]+\/src\/.+\.[cm]?[jt]sx?$/.t
 const coreConfig = await readFile(join(root, 'packages/jadro/tsconfig.json'), 'utf8');
 if (/"(lib|types|typeRoots)"\s*:/.test(coreConfig)) fail('packages/jadro/tsconfig.json: jadro nesmie meniť lib ani types (len ECMAScript)');
 
+// 6) Dodávateľský reťazec v2 (ADR-0018): zakázané cesty (konfigurácie AI nástrojov, IDE a Git hookov), oba
+//    wrangler.jsonc a GitHub workflowy. Pravidlá sú čisté funkcie v scripts/retazec.mjs (test/check-policy.test.mjs).
+for (const msg of checkPaths(files)) fail(msg);
+for (const f of WRANGLER_FILES) {
+  for (const msg of checkWrangler(await readFile(join(root, f), 'utf8'), f)) fail(msg);
+}
+const workflows = files.filter((f) => /^\.github\/workflows\/[^/]+\.ya?ml$/i.test(f));
+for (const f of workflows) {
+  for (const msg of checkWorkflow(await readFile(join(root, f), 'utf8'), f)) fail(msg);
+}
+
 if (errors.length) {
   console.error(`Politika repozitára – ${errors.length} chýb / policy errors:\n- ${errors.join('\n- ')}`);
   process.exit(1);
 }
-console.log(`OK – politika repozitára (${manifests.length} package.json, ${packages.length} balíkov). / Policy checks passed.`);
+console.log(`OK – politika repozitára (${manifests.length} package.json, ${packages.length} balíkov, ${WRANGLER_FILES.length} wrangler.jsonc, ${workflows.length} workflow). / Policy checks passed.`);

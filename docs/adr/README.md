@@ -22,6 +22,7 @@ Each significant decision has one short record, written in Slovak with an Englis
 | [0015](0015-stranka-zo-sekcii.md) | Stránka zo sekcií a údaje webu (register rozložení v1, sloty, lokalizované texty, odkazy a kotvy, hlavička a päta) | navrhnuté |
 | [0016](0016-tlac-do-r2-a-verejne-citanie.md) | Tlač do R2 a verejné čítanie (objekty podľa hashu a manifest portálu, brána tlače, cesta → položka v jadre, R2 len `get`, Cache API podľa hostiteľa, záloha a 503, jazyk v ceste) | navrhnuté |
 | [0017](0017-zona-dns-a-vydavky.md) | Zóna, DNS a výdavky (presné DNS záznamy, pravidlá WAF a rate limiting, AI prehľadávače a `robots.txt`, Workers Paid s limitom výdavkov, nastavenia ako dokumentácia) | navrhnuté |
+| [0018](0018-dodavatelsky-retazec-v2.md) | Dodávateľský reťazec v2 (zakázané konfigurácie AI nástrojov a IDE, kontrola `wrangler.jsonc` a workflowov v CI) | navrhnuté |
 
 ## Šablóna
 ```
