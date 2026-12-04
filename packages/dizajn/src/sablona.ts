@@ -6,7 +6,7 @@ import {
   type FarbyPovrchov, type Neutraly, type Polarita, type Povrch, type RolyPolarity,
 } from './povrchy.ts';
 import { overAkcent, type Akcent } from './temy.ts';
-import { hlbokoZmraz, zaznam } from './zaznam.ts';
+import { nemenne, zaznam } from './zaznam.ts';
 
 export const SCHEMA_TEMY = 1;
 
@@ -21,7 +21,7 @@ export const LIMITY_TEMY = zaznam({
  * Voľby (enumy) témy; hodnoty sú stabilné, nové sa len pridávajú (rozšírenie bez zmeny `schema`).
  * Enum choices; values are stable and only ever added.
  */
-export const VOLBY_TEMY = hlbokoZmraz({
+export const VOLBY_TEMY = nemenne({
   charakter: ['vyvazena', 'obrazova', 'textova', 'dynamicka', 'umelecka'],
   polarita: POLARITY,
   farbaOkraja: ['jemna', 'kontrastna'],
@@ -314,7 +314,11 @@ function citajZoznam(chyby: Chyby, pole: PoleZoznam, hodnota: unknown, cesta: st
   const dlzka = hodnota.length;
   if (dlzka > pole.max) return chyby.hlas(cesta, 'tema.privela-kategorii');
   const polozky: unknown[] = [];
-  for (let i = 0; i < dlzka; i += 1) polozky.push(citajCislo(chyby, pole.polozka, hodnota[i], `${cesta}/${i}`));
+  for (let i = 0; i < dlzka; i += 1) {
+    // Prvok len ako vlastná vlastnosť: diera by čítala Object.prototype[i]. / Own elements only; a hole is an issue.
+    const kde = `${cesta}/${i}`;
+    polozky.push(Object.hasOwn(hodnota, i) ? citajCislo(chyby, pole.polozka, hodnota[i], kde) : chyby.hlas(kde, 'tema.pole-chyba'));
+  }
   return Object.freeze(polozky);
 }
 
@@ -353,7 +357,13 @@ export function overTemu(vstup: unknown, roly: RolyPolarity): VysledokTemy {
     if (vynimka !== PRILIS_VELA_CHYB) chyby.zoznam.push(chyba('', 'tema.necitatelna'));
   }
   if (tema === undefined || chyby.zoznam.length > 0) return zaznam({ ok: false, issues: Object.freeze(chyby.zoznam) });
-  const farby = odvodFarby(tema, tema.akcent, roly);
+  let farby: FarbyPovrchov | null;
+  try {
+    farby = odvodFarby(tema, tema.akcent, roly);
+  } catch {
+    // Výnimka pri odvodení farieb = bezpečné odmietnutie, nikdy pád. / Any exception here rejects, never crashes.
+    return zaznam({ ok: false, issues: Object.freeze([chyba('', 'tema.necitatelna')]) });
+  }
   if (!farby) return zaznam({ ok: false, issues: Object.freeze([chyba('', 'tema.kontrast-nedosiahnutelny')]) });
   OVERENE.set(tema, zaznam({ farby, roly }));
   return zaznam({ ok: true, tema });

@@ -11,7 +11,7 @@ import {
 import { odvodPovrchy, parseTemaSablony, type TemaSablony } from '../src/sablona.ts';
 import { LYCEUM } from '../src/temy-sablon/lyceum.ts';
 import {
-  AKCENTOVE_TOKENY, FAREBNE_TOKENY, MIN_KONTRAST_VYSOKY, ROLY, TEMY, TEMY_ID, VYSOKY_KONTRAST, ZAKLAD,
+  AKCENTOVE_TOKENY, DVOJICE, FAREBNE_TOKENY, MIN_KONTRAST_VYSOKY, ROLY, TEMY, TEMY_ID, VYSOKY_KONTRAST, ZAKLAD,
   skontrolujTemu, type Tema, type TemaId,
 } from '../src/temy.ts';
 
@@ -67,6 +67,17 @@ describe('Lýceum', () => {
   it('passes every surface × theme × pair without adjustments, focus with margin', () => {
     assert.deepEqual(farby.upravy, []);
     overFarby(farby, 6, 4.5);
+  });
+
+  it('checks focus against the background of the same surface, as the two-colour ring (WCAG C40) needs', () => {
+    // Renderer kreslí obrys `zameranie` s lemom `pozadie` toho istého povrchu (ADR-0014), takže na rodičovskom
+    // povrchu nezáleží. / The ring is drawn with an outer band in the surface's own background colour.
+    assert.ok(DVOJICE.some((d) => d.druh === 'ui' && d.popredie === 'zameranie' && d.pozadie === 'pozadie'));
+    for (const id of TEMY_ID) {
+      for (const [meno, povrch] of Object.entries(farby.temy[id]) as [string, Tema][]) {
+        assert.ok(kontrast(povrch.zameranie, povrch.pozadie) >= (VYSOKY_KONTRAST.has(id) ? 7 : 3), `${id}/${meno}`);
+      }
+    }
   });
 
   it('keeps the page surface equal to the default ADR-0012 themes', () => {
@@ -160,7 +171,7 @@ describe('parametre farieb / colour parameters', () => {
     overFarby(farby, 2);
   });
 
-  it('falls back to grey neutrals when tinted ones fail (injected roles)', () => {
+  it('lowers the neutral chroma step by step when tinted neutrals fail (injected roles)', () => {
     const roly = sRolou('svetly-text', 'svetla', 'akcent-plocha', [87, 0.2]);
     const p: ParametreFarieb = {
       akcent: { odtien: 0, sytost: 0, polarita: 'svetly-text' },
@@ -169,8 +180,9 @@ describe('parametre farieb / colour parameters', () => {
     };
     const farby = odvodFarby(p, p.akcent, roly);
     assert.ok(farby);
-    assert.deepEqual(kopia(farby.upravy), [{ druh: 'sytost', tema: 'svetla', ciel: 'neutraly', z: 0.04, na: 0 }]);
-    assert.equal(farby.temy.svetla.stranka?.pozadie.c, 0);
+    // Stačí prvý krok (0,04 → 0,036), nie hneď sivá. / One step is enough, not straight to grey.
+    assert.deepEqual(kopia(farby.upravy), [{ druh: 'sytost', tema: 'svetla', ciel: 'neutraly', z: 0.04, na: 0.036 }]);
+    assert.equal(farby.temy.svetla.stranka?.pozadie.c, 0.036);
     assert.ok(Object.values(farby.temy.svetla).every((povrch) => povrchVyhovuje(povrch, 'svetla')));
   });
 

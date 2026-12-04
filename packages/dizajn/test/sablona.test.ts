@@ -231,6 +231,26 @@ describe('parseTemaSablony – nepriateľský vstup / hostile input', () => {
     assert.deepEqual(chyby(zlyZoznam), [' tema.necitatelna']);
   });
 
+  it('rejects holes in a list instead of reading the prototype', () => {
+    const proto = Object.prototype as Record<number, unknown>;
+    const sDierou = [42, , 90];
+    try {
+      proto[1] = 195;
+      assert.deepEqual(chyby({ ...MIN, kategorie: { odtiene: sDierou } }), ['/kategorie/odtiene/1 tema.pole-chyba']);
+      assert.deepEqual(chyby({ ...MIN, kategorie: { odtiene: new Array(2) } }), ['/kategorie/odtiene/0 tema.pole-chyba', '/kategorie/odtiene/1 tema.pole-chyba']);
+    } finally {
+      delete proto[1];
+    }
+  });
+
+  it('rejects instead of throwing when colour derivation throws', () => {
+    // Svetlosť roly mimo 0–100 vyhodí RangeError v oklch(). / A role lightness outside 0–100 throws in oklch().
+    const zle: RolyPolarity = { ...ROLY_POLARITY, 'svetly-text': { ...ROLY_POLARITY['svetly-text'], svetla: { ...ROLY_POLARITY['svetly-text'].svetla, akcent: [150, 1] } } };
+    const vysledok = overTemu(LYCEUM, zle);
+    assert.equal(vysledok.ok, false);
+    if (!vysledok.ok) assert.deepEqual(kopia(vysledok.issues), [{ path: '', code: 'tema.necitatelna' }]);
+  });
+
   it('ignores inherited fields and resists a polluted Object.prototype', () => {
     const proto = Object.prototype as Record<string, unknown>;
     const znecistene = { tien: 'tvrdy', nullovy: true, aj: ['24px'], odtien: true, sytost: 0.37, ok: true, issues: [] };

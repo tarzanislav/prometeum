@@ -1,9 +1,10 @@
 // Farebné témy „Prometeov oheň“ a ich kontrola kontrastu (WCAG 2.2, ADR-0012).
 // Colour themes: warm ash neutrals, an ember accent derived from one hue, fixed status colours.
 import { kontrast, maxSytost, oklch, vGamute, type Oklch } from './farby.ts';
+import { nemenne, zaznam } from './zaznam.ts';
 
 /** Sémantické farebné tokeny; v CSS ako `--farba-<názov>`. / Semantic colour tokens. */
-export const FAREBNE_TOKENY = [
+export const FAREBNE_TOKENY = nemenne([
   'pozadie', // pozadie stránky / page background
   'plocha', // vyvýšená plocha (karta) / raised surface
   'plocha-tlmena', // zapustená plocha (kód, tabuľka) / sunken surface
@@ -24,22 +25,32 @@ export const FAREBNE_TOKENY = [
   'varovanie-plocha',
   'chyba',
   'chyba-plocha',
-] as const;
+] as const);
 
 export type FarebnyToken = (typeof FAREBNE_TOKENY)[number];
 export type Tema = Readonly<Record<FarebnyToken, Oklch>>;
 
 /** Témy; hodnota atribútu `data-tema` na `<html>`. / Theme ids, used as `data-tema` values. */
-export const TEMY_ID = ['svetla', 'tmava', 'kontrast', 'kontrast-tmava'] as const;
+export const TEMY_ID = nemenne(['svetla', 'tmava', 'kontrast', 'kontrast-tmava'] as const);
 export type TemaId = (typeof TEMY_ID)[number];
 export type Temy = Readonly<Record<TemaId, Tema>>;
 
-/** Tmavé témy (pre `color-scheme`) a témy s vysokým kontrastom (prísnejšie hranice). */
-export const TMAVE: ReadonlySet<TemaId> = new Set(['tmava', 'kontrast-tmava']);
-export const VYSOKY_KONTRAST: ReadonlySet<TemaId> = new Set(['kontrast', 'kontrast-tmava']);
+// Súkromné nemenné zoznamy; množiny nižšie sa nedajú zmraziť, preto ich kontroly nečítajú.
+// Private frozen lists; the exported sets cannot be frozen, so no check reads them.
+const TMAVE_ID: readonly TemaId[] = nemenne(['tmava', 'kontrast-tmava']);
+const VYSOKY_KONTRAST_ID: readonly TemaId[] = nemenne(['kontrast', 'kontrast-tmava']);
+
+/** Je téma tmavá (pre `color-scheme`)? / Is the theme dark? */
+export const jeTmava = (id: TemaId): boolean => TMAVE_ID.includes(id);
+/** Má téma vysoký kontrast (prísnejšie hranice)? / Is it a high-contrast theme? */
+export const jeVysokyKontrast = (id: TemaId): boolean => VYSOKY_KONTRAST_ID.includes(id);
+
+/** Tmavé témy a témy s vysokým kontrastom – len pre kompatibilitu; kód používa `jeTmava` a `jeVysokyKontrast`. */
+export const TMAVE: ReadonlySet<TemaId> = new Set(TMAVE_ID);
+export const VYSOKY_KONTRAST: ReadonlySet<TemaId> = new Set(VYSOKY_KONTRAST_ID);
 
 /** Tokeny odvodené z odtieňa akcentu (jediné, ktoré si portál mení). / Tokens derived from the accent hue. */
-export const AKCENTOVE_TOKENY = ['akcent', 'akcent-plocha', 'vyber', 'odkaz'] as const;
+export const AKCENTOVE_TOKENY = nemenne(['akcent', 'akcent-plocha', 'vyber', 'odkaz'] as const);
 type AkcentovyToken = (typeof AKCENTOVE_TOKENY)[number];
 export type ZakladTemy = Readonly<Record<Exclude<FarebnyToken, AkcentovyToken>, Oklch>>;
 
@@ -53,12 +64,12 @@ export interface Akcent {
 }
 
 /** Žeravá oranžová – predvolený akcent Promethea. / Default ember accent. */
-export const PREDVOLENY_AKCENT: Akcent = { odtien: 42, sytost: 0.17 };
+export const PREDVOLENY_AKCENT: Akcent = nemenne({ odtien: 42, sytost: 0.17 });
 
 // Neutrálne farby sú teplá popolavá šedá (odtieň 50–75), stavové farby majú pevný odtieň,
 // zameranie je „modré jadro plameňa“ – v teplej palete je najlepšie viditeľné.
 // Neutrals are warm ash; status hues are fixed; focus is the blue core of the flame.
-export const ZAKLAD: Readonly<Record<TemaId, ZakladTemy>> = {
+export const ZAKLAD: Readonly<Record<TemaId, ZakladTemy>> = nemenne({
   svetla: {
     pozadie: oklch(97.5, 0.008, 75),
     plocha: oklch(99.5, 0.004, 75),
@@ -131,18 +142,18 @@ export const ZAKLAD: Readonly<Record<TemaId, ZakladTemy>> = {
     chyba: oklch(80, 0.11, 25),
     'chyba-plocha': oklch(18, 0.03, 25),
   },
-};
+});
 
-export const ROLY: Readonly<Record<TemaId, RolyAkcentu>> = {
+export const ROLY: Readonly<Record<TemaId, RolyAkcentu>> = nemenne({
   svetla: { akcent: [52, 1], 'akcent-plocha': [94, 0.2], vyber: [87, 0.35], odkaz: [46, 0.9] },
   tmava: { akcent: [70, 1], 'akcent-plocha': [30, 0.25], vyber: [40, 0.4], odkaz: [80, 0.7] },
   kontrast: { akcent: [40, 0.9], 'akcent-plocha': [94, 0.18], vyber: [85, 0.4], odkaz: [36, 0.85] },
   'kontrast-tmava': { akcent: [78, 0.9], 'akcent-plocha': [24, 0.3], vyber: [38, 0.45], odkaz: [86, 0.6] },
-};
+});
 
 /** Druh dvojice a jej minimálny kontrast (WCAG 2.2: 1.4.3, 1.4.11; vysoký kontrast podľa 1.4.6). */
 export type DruhDvojice = 'text' | 'velky-text' | 'ui';
-export const MIN_KONTRAST: Readonly<Record<DruhDvojice, number>> = { text: 4.5, 'velky-text': 3, ui: 3 };
+export const MIN_KONTRAST: Readonly<Record<DruhDvojice, number>> = nemenne({ text: 4.5, 'velky-text': 3, ui: 3 });
 export const MIN_KONTRAST_VYSOKY = 7;
 
 interface SkupinaDvojic {
@@ -174,9 +185,9 @@ export interface Dvojica {
 }
 
 /** Všetky dvojice, ktorých kontrast sa overuje v každej téme. / Every pair checked in every theme. */
-export const DVOJICE: readonly Dvojica[] = SKUPINY.flatMap(({ druh, popredie, pozadie }) =>
+export const DVOJICE: readonly Dvojica[] = nemenne(SKUPINY.flatMap(({ druh, popredie, pozadie }) =>
   popredie.flatMap((p) => pozadie.map((z) => ({ druh, popredie: p, pozadie: z }))),
-);
+));
 
 export interface Porusenie extends Dvojica {
   readonly kontrast: number;
@@ -200,7 +211,7 @@ export function odvodTemu(zaklad: ZakladTemy, roly: RolyAkcentu, { odtien, sytos
     const c = Math.min(Math.round(sytost * podiel * 1000) / 1000, maxSytost(svetlost / 100, odtien));
     return oklch(svetlost, c, odtien);
   };
-  return Object.freeze({
+  return zaznam({
     ...zaklad,
     akcent: farba(roly.akcent),
     'akcent-plocha': farba(roly['akcent-plocha']),
@@ -210,7 +221,7 @@ export function odvodTemu(zaklad: ZakladTemy, roly: RolyAkcentu, { odtien, sytos
 }
 
 function temaVyhovuje(tema: Tema, id: TemaId): boolean {
-  return Object.values(tema).every(vGamute) && skontrolujTemu(tema, VYSOKY_KONTRAST.has(id)).length === 0;
+  return Object.values(tema).every(vGamute) && skontrolujTemu(tema, jeVysokyKontrast(id)).length === 0;
 }
 
 /**
@@ -234,7 +245,7 @@ export function vytvorTemy(
     }
     if (!temy[id]) return null;
   }
-  return Object.freeze(temy as Record<TemaId, Tema>);
+  return zaznam(temy as Record<TemaId, Tema>);
 }
 
 function predvoleneTemy(): Temy {

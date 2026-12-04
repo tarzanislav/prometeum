@@ -21,7 +21,7 @@ function overTemy(temy: Temy): void {
 
 describe('hranice kontrastu / contrast thresholds', () => {
   it('follow WCAG 2.2 AA and the high-contrast level', () => {
-    assert.deepEqual(MIN_KONTRAST, { text: 4.5, 'velky-text': 3, ui: 3 });
+    assert.deepEqual({ ...MIN_KONTRAST }, { text: 4.5, 'velky-text': 3, ui: 3 });
     assert.equal(MIN_KONTRAST_VYSOKY, 7);
   });
 
