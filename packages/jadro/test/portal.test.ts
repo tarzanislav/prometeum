@@ -390,8 +390,8 @@ describe('escapovanie a typografia / escaping and typography', () => {
       { typ: 'mriezka', nadpis: sk(hostile), karta: 'ikona-hore', polozky: [{ nazov: sk(hostile), popis: { sk: [text(hostile)] } }] },
       { typ: 'zoznam', variant: 'riadky', dotaz: { zdroj: 'clanky' } },
     ], { dotaz: () => [polozka(0, { nazov: hostile, popis: hostile, stitok: hostile, podpis: hostile })] });
-    assert.doesNotMatch(html, /<img src=x|<script>|onerror=alert\(1\)>/);
-    assert.ok(textContent(html).includes(hostile.replaceAll(' ', ' ').slice(0, 10)));
+    assert.doesNotMatch(html, /<img src=x|<script>|onerror=alert\(1\)>/i);
+    assert.ok(textContent(html).includes(hostile.slice(0, 10)));
   });
 
   it('ties single-letter words in Slovak and Czech, not in English', () => {

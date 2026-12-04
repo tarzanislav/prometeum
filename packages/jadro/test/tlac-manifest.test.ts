@@ -53,7 +53,7 @@ describe('parseManifest()', () => {
     assert.deepEqual(chyby(s((v) => { v['schema'] = 2; })), ['/schema manifest.schemaUnsupported']);
     assert.deepEqual(chyby(s((v) => { delete v['schema']; })), ['/schema field.missing']);
     assert.deepEqual(chyby(s((v) => { v['x'] = 1; })), ['/x field.unknown']);
-    assert.deepEqual(chyby(s(() => undefined).replace('{', '{"__proto__":{"a":1},')), ['/__proto__ field.unknown']);
+    assert.deepEqual(chyby(s(() => undefined).replace(/^\{/, '{"__proto__":{"a":1},')), ['/__proto__ field.unknown']);
     assert.deepEqual(chyby(s((v) => { v['n e'] = 1; })), [' field.unknown']);
   });
 

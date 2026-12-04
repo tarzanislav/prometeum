@@ -7,6 +7,7 @@ import { join, relative } from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
+import { LINEARNE, pomerRastu } from './support/cas.ts';
 import {
   ROBOTS_TXT, checkAssetName, checkCsp, checkHeadersFile, checkSecurityTxt, checkStaticCss, checkStaticHtml, forbiddenCspSource,
   hasHreflang, parseDocument, parseHeadersFile, renderPage, structureSignature,
@@ -37,6 +38,15 @@ describe('_headers', () => {
   it('reports unreadable lines, duplicates and removals', () => {
     assert.ok(checkHeadersFile(`  X: y\n${headersFile()}`, WORKER, TXT).some((e) => e.includes('hlavička bez pravidla')));
     assert.ok(checkHeadersFile(headersFile('/x\n  nezmysel\n'), WORKER, TXT).some((e) => e.includes('nezrozumiteľný riadok')));
+    // Hodnota bez okrajových medzier; zalomenie riadka vnútri hodnoty je chyba (ako predtým s `\s*(.*?)\s*$`).
+    // Value without surrounding spaces; a line break inside the value is an error (as with the old regex).
+    const hodnoty = parseHeadersFile('/x\n  A :  b c \t\n  B:\n  C:\u2028 d\n');
+    assert.deepEqual([...(hodnoty.rules[0]?.set ?? new Map())], [['a', 'b c'], ['b', ''], ['c', 'd']]);
+    assert.deepEqual(hodnoty.errors, []);
+    assert.ok(parseHeadersFile('/x\n  A: b\rc\n').errors.some((e) => e.includes('nezrozumiteľný riadok')));
+    assert.ok(parseHeadersFile('/x\n  A: b\u2029c\n').errors.some((e) => e.includes('nezrozumiteľný riadok')));
+    // Lineárny čas aj pri dlhých medzerách za dvojbodkou (CodeQL: polynomiálny regex). / Linear on long runs of spaces.
+    assert.ok(pomerRastu((n) => `/x\n  -:${' '.repeat(n)}\rx\n`, (t) => parseHeadersFile(t), 20_000) < LINEARNE);
     assert.ok(checkHeadersFile(headersFile('/x\n  A: 1\n  a: 2\n'), WORKER, TXT).some((e) => e.includes('nastavuje a dvakrát')));
     assert.ok(checkHeadersFile(headersFile('/x\n  ! X-Frame-Options\n'), WORKER, TXT).some((e) => e.includes('odstraňuje hlavičku x-frame-options')));
     assert.ok(checkHeadersFile(headersFile('/x\n  Content-Type: text/html\n'), WORKER, TXT).some((e) => e.includes('mení Content-Type')));

@@ -36,12 +36,15 @@ export function parseHeadersFile(text: string): { readonly rules: readonly Heade
       continue;
     }
     const removal = /^\s+!\s*([A-Za-z-]+)\s*$/.exec(raw);
-    const header = /^\s+([A-Za-z-]+)\s*:\s*(.*?)\s*$/.exec(raw);
+    // Meno a dvojbodka regexom, hodnota cez trim(): `\s*(.*?)\s*$` by bol na dlhých medzerách polynomiálny (CodeQL).
+    // Name and colon by regex, value by trim(): `\s*(.*?)\s*$` would be polynomial on long runs of spaces (CodeQL).
+    const header = /^\s+([A-Za-z-]+)\s*:/.exec(raw);
+    const value = header === null ? '' : raw.slice(header[0].length).trim();
     if (removal?.[1] !== undefined) rule.removed.push(removal[1].toLowerCase());
-    else if (header?.[1] !== undefined) {
+    else if (header?.[1] !== undefined && !/[\n\r\u2028\u2029]/.test(value)) {
       const name = header[1].toLowerCase();
       if (rule.set.has(name)) errors.push(`_headers: ${rule.pattern} nastavuje ${name} dvakrát`);
-      rule.set.set(name, header[2] ?? '');
+      rule.set.set(name, value);
     } else errors.push(`_headers: nezrozumiteľný riadok: ${raw.trim()}`);
   }
   return { rules, errors };
