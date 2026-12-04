@@ -6,6 +6,7 @@
 /.github/               @tarzanislav
 /.github/CODEOWNERS     @tarzanislav
 /CLAUDE.md              @tarzanislav
+/.gitattributes         @tarzanislav
 /pnpm-workspace.yaml    @tarzanislav
 /pnpm-lock.yaml         @tarzanislav
 /package.json           @tarzanislav
