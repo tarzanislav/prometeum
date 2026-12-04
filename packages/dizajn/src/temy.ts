@@ -194,7 +194,8 @@ export function skontrolujTemu(tema: Tema, vysokyKontrast: boolean): Porusenie[]
   return porusenia;
 }
 
-function odvodTemu(zaklad: ZakladTemy, roly: RolyAkcentu, { odtien, sytost }: Akcent): Tema {
+/** Téma so základom a akcentovými tokenmi z odtieňa a sýtosti (bez kontroly). / Theme from base and accent, unchecked. */
+export function odvodTemu(zaklad: ZakladTemy, roly: RolyAkcentu, { odtien, sytost }: Akcent): Tema {
   const farba = ([svetlost, podiel]: readonly [number, number]): Oklch => {
     const c = Math.min(Math.round(sytost * podiel * 1000) / 1000, maxSytost(svetlost / 100, odtien));
     return oklch(svetlost, c, odtien);
@@ -254,16 +255,25 @@ export type VysledokPrisposobenia =
  * Portal customisation: accepts numbers only (never CSS), validates them and returns checked themes.
  */
 export function prisposobTemy(vstup: unknown): VysledokPrisposobenia {
-  if (typeof vstup !== 'object' || vstup === null) return { ok: false, chyba: 'neplatny-vstup' };
-  const { odtien, sytost = PREDVOLENY_AKCENT.sytost } = vstup as { odtien?: unknown; sytost?: unknown };
-  if (typeof odtien !== 'number' || !Number.isFinite(odtien) || odtien < 0 || odtien >= 360) {
-    return { ok: false, chyba: 'neplatny-vstup' };
-  }
-  if (typeof sytost !== 'number' || !Number.isFinite(sytost) || sytost < 0 || sytost > 0.37) {
-    return { ok: false, chyba: 'neplatny-vstup' };
-  }
-  // Zaokrúhlenie na presnosť zápisu v CSS, aby sa kontrolovala presne tá farba, ktorá sa zapíše.
-  const akcent = { odtien: Math.round(odtien * 100) % 36000 / 100, sytost: Math.round(sytost * 1000) / 1000 };
+  const akcent = overAkcent(vstup);
+  if (!akcent) return { ok: false, chyba: 'neplatny-vstup' };
   const temy = vytvorTemy(akcent);
   return temy ? { ok: true, temy } : { ok: false, chyba: 'nedostatocny-kontrast' };
+}
+
+/**
+ * Overí akcent portálu (len čísla v rozsahu) a zaokrúhli ho na presnosť zápisu v CSS; inak `null`.
+ * Validates a portal accent (numbers in range only) and rounds it to CSS precision; `null` otherwise.
+ */
+export function overAkcent(vstup: unknown): Akcent | null {
+  if (typeof vstup !== 'object' || vstup === null) return null;
+  // Len vlastné polia: znečistený Object.prototype nesmie dodať sýtosť. / Own fields only (prototype pollution).
+  const pole = (kluc: string): unknown => (Object.hasOwn(vstup, kluc) ? (vstup as Record<string, unknown>)[kluc] : undefined);
+  const odtien = pole('odtien');
+  const zadana = pole('sytost');
+  const sytost = zadana === undefined ? PREDVOLENY_AKCENT.sytost : zadana;
+  if (typeof odtien !== 'number' || !Number.isFinite(odtien) || odtien < 0 || odtien >= 360) return null;
+  if (typeof sytost !== 'number' || !Number.isFinite(sytost) || sytost < 0 || sytost > 0.37) return null;
+  // Zaokrúhlenie na presnosť zápisu v CSS, aby sa kontrolovala presne tá farba, ktorá sa zapíše.
+  return { odtien: Math.round(odtien * 100) % 36000 / 100, sytost: Math.round(sytost * 1000) / 1000 };
 }
