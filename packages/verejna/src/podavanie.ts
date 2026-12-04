@@ -267,15 +267,20 @@ function prudZKese(odpoved: Response, ocakavana: number | null): ReadableStream<
   const ulozena = Number(odpoved.headers.get(VELKOST) ?? Number.NaN);
   const velkost = Number.isSafeInteger(ulozena) && ulozena > 0 ? ulozena : null;
   if ((ocakavana !== null && velkost !== ocakavana) || !odpoved.body) return null;
+  if (velkost === null) return odpoved.body;
+  // Workers: natívny FixedLengthStream stráži dĺžku bez JavaScriptu na každý kus; inde (testy v Node.js) vlastný.
+  // On Workers the native FixedLengthStream enforces the length; elsewhere (Node.js tests) a JS transform does.
+  const nativny = (globalThis as { FixedLengthStream?: new (dlzka: number) => TransformStream<Uint8Array, Uint8Array> }).FixedLengthStream;
+  if (nativny) return odpoved.body.pipeThrough(new nativny(velkost));
   let precitane = 0;
   const kontrola = new TransformStream<Uint8Array, Uint8Array>({
     transform(kus, ovladac) {
       precitane += kus.byteLength;
-      if (velkost !== null && precitane > velkost) ovladac.error(new ChybaTlace('cache.sizeMismatch'));
+      if (precitane > velkost) ovladac.error(new ChybaTlace('cache.sizeMismatch'));
       else ovladac.enqueue(kus);
     },
     flush(ovladac) {
-      if (velkost !== null && precitane !== velkost) ovladac.error(new ChybaTlace('cache.sizeMismatch'));
+      if (precitane !== velkost) ovladac.error(new ChybaTlace('cache.sizeMismatch'));
     },
   });
   return odpoved.body.pipeThrough(kontrola);
