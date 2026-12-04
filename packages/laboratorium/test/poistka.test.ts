@@ -1,13 +1,13 @@
 // Testy poistky rozsahu (ADR-0020, bod 3): cudzí hostiteľ, IP mimo loopbacku, presmerovanie, DNS rebinding, podvrhnutý
-// cieľ či server bez kľúča behu, prihlasovacie hlavičky a živý režim bez súhlasu sú odmietnuté. Servery sú len v tomto
-// procese na 127.0.0.1 (skutočný workerd: rychla).
+// cieľ či server bez kľúča behu, prihlasovacie hlavičky, metódy mimo množiny a živý režim bez súhlasu sú odmietnuté;
+// statický test pustí sieť len cez poistku. Servery sú len v tomto procese na 127.0.0.1 (skutočný workerd: rychla).
 // Scope-guard tests: foreign hosts, non-loopback IPs, redirects, DNS rebinding, forged or unverified servers,
-// credentials and live mode without consent are refused. Only in-process servers on 127.0.0.1 (the real workerd is
-// tested in rychla.test.ts).
+// credentials, methods outside the set and live mode without consent are refused; a static test keeps the network in
+// the guard. Only in-process servers on 127.0.0.1 (the real workerd is tested in rychla.test.ts).
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import type { IncomingHttpHeaders, IncomingMessage, Server, ServerResponse } from 'node:http';
-import { join } from 'node:path';
+import { join, posix, sep } from 'node:path';
 import { after, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
@@ -27,6 +27,7 @@ import {
   zatvorCiel,
 } from '../src/poistka.ts';
 import type { Ciel, PodvrhServera, Preklad } from '../src/poistka.ts';
+import { rozober } from './support/importy.ts';
 
 const servery: Server[] = [];
 after(async () => {
@@ -271,8 +272,7 @@ describe('posli – jediné odoslanie', () => {
   it('odmietne zlú metódu, absolútnu adresu (proxy), zlého hostiteľa a prihlasovacie hlavičky', async () => {
     const { ciel } = await server((_req, res) => res.end('ok'));
     const zaklad = { hostitel: 'kniznica.prometeum.app', cesta: '/' };
-    await odmietne(() => posli(ciel, { ...zaklad, metoda: 'get' }), 'poziadavka.zlaMetoda');
-    await odmietne(() => posli(ciel, { ...zaklad, metoda: 'GET /x HTTP/1.1\r\n' }), 'poziadavka.zlaMetoda');
+    for (const metoda of ['get', 'CONNECT', 'TRACE', 'PROPFIND', 'GET /x HTTP/1.1\r\n']) await odmietne(() => posli(ciel, { ...zaklad, metoda }), 'poziadavka.zlaMetoda');
     await odmietne(() => posli(ciel, { ...zaklad, cesta: 'http://evil.example/' }), 'poziadavka.zlaCesta');
     await odmietne(() => posli(ciel, { ...zaklad, cesta: '*' }), 'poziadavka.zlaCesta');
     await odmietne(() => posli(ciel, { ...zaklad, hostitel: '' }), 'poziadavka.zlyHostitel');
@@ -385,24 +385,110 @@ describe('živý režim (V8) – bez súhlasu vlastníka sa nespustí', () => {
   });
 });
 
+// Biely zoznam modulov balíka (ADR-0020, bod 3.1). Sieť a procesy len tam, kde sú vymenované; `import type` sa pri
+// spustení zmaže, preto ho zoznam nerieši. Relatívne importy v rámci balíka sa kontrolujú v cieľovom súbore, mimo
+// balíka len vymenované súbory (bez siete). / The package import whitelist; network and processes only where listed.
+const BALIK = 'packages/laboratorium';
+const VSADE: ReadonlySet<string> = new Set(['node:assert/strict', 'node:test', 'node:fs', 'node:fs/promises', 'node:path', 'node:url', 'node:zlib', 'node:crypto', '@prometeum/jadro', '@prometeum/tlac']);
+const LEN_V: Readonly<Record<string, readonly string[]>> = {
+  'node:http': ['src/poistka.ts'],
+  'node:net': ['src/poistka.ts'],
+  'node:dns/promises': ['src/poistka.ts'],
+  wrangler: ['src/poistka.ts'],
+  'node:child_process': ['scripts/lab.ts'],
+};
+const MIMO_BALIKA: ReadonlySet<string> = new Set([
+  'packages/jadro/src/tlac/brana.ts',
+  'packages/jadro/src/tlac/cesta.ts',
+  'packages/jadro/test/support/cas.ts',
+  'packages/tlac/scripts/tlac.ts',
+  'packages/tlac/test/support/portal.ts',
+  'packages/verejna/src/headers.ts',
+  'packages/verejna/src/index.ts',
+  'packages/verejna/src/podavanie.ts',
+  'scripts/retazec.mjs',
+]);
+
+/** Porušenia bieleho zoznamu v súbore `subor` (cesta v balíku s „/“). / Whitelist violations of one file. */
+function porusenia(subor: string, zdroj: string): string[] {
+  const rozbor = rozober(zdroj);
+  const vysledok = [...rozbor.porusenia];
+  for (const modul of rozbor.moduly) {
+    if (modul.lenTyp) continue;
+    const spec = modul.specifikator;
+    if (spec.startsWith('./') || spec.startsWith('../')) {
+      const cesta = posix.join(BALIK, posix.dirname(subor), spec);
+      if (cesta.startsWith(`${BALIK}/`) || MIMO_BALIKA.has(cesta)) continue;
+    } else if (VSADE.has(spec) || LEN_V[spec]?.includes(subor)) continue;
+    vysledok.push(`${modul.riadok}: modul ${spec}`);
+  }
+  return vysledok;
+}
+
 describe('statická kontrola – sieť len cez poistku', () => {
-  it('mimo src/poistka.ts nikto nevolá fetch, http(s), net, tls, dgram ani http2', async () => {
-    const balik = fileURLToPath(new URL('../', import.meta.url));
-    const subory: string[] = [];
+  it('každý súbor balíka importuje len moduly z bieleho zoznamu a nemá cestu do siete mimo poistky', async () => {
+    const koren = fileURLToPath(new URL('../', import.meta.url));
+    const zistene: Record<string, string[]> = {};
+    let pocet = 0;
     for (const priecinok of ['src', 'scripts', 'test', 'worker']) {
-      for (const meno of await readdir(join(balik, priecinok), { recursive: true })) if (/\.(?:ts|mjs)$/.test(meno)) subory.push(join(priecinok, meno));
+      for (const meno of await readdir(join(koren, priecinok), { recursive: true })) {
+        if (!/\.(?:ts|mts|mjs|js|cjs|cts)$/.test(meno)) continue;
+        const subor = [priecinok, ...meno.split(sep)].join('/');
+        pocet += 1;
+        const zle = porusenia(subor, await readFile(join(koren, subor), 'utf8'));
+        if (zle.length > 0) zistene[subor] = zle;
+      }
     }
-    // Volanie globálneho fetch (nie definícia metódy „fetch(request, env, ctx) {“ vo vstupe Workera). / A global fetch call.
-    const ZAKAZANE = /(?<![.\w])fetch\s*\((?![^)]*\)\s*\{)|node:(?:https?|https|http2|net|tls|dgram)['"]|\bundici\b|\bWebSocket\b|\bEventSource\b|\.(?:dispatchFetch|getPlatformProxy)\b/;
-    // Harness (Wrangler) a vstup Workera nesmú posielať požiadavky mimo poistky: server.fetch je zakázané.
-    const HARNESS = /\bserver\.fetch\b|\bharness\.fetch\b|getWorker\(\)\.fetch/;
-    const porusenia = [];
-    for (const subor of subory) {
-      if (subor === join('src', 'poistka.ts') || subor === join('test', 'poistka.test.ts')) continue;
-      const text = (await readFile(join(balik, subor), 'utf8')).replace(/^\s*\/\/.*$/gm, '');
-      if (ZAKAZANE.test(text) || HARNESS.test(text)) porusenia.push(subor);
-    }
-    assert.deepEqual(porusenia, []);
-    assert.ok(subory.length >= 8, String(subory.length));
+    assert.deepEqual(zistene, {});
+    assert.ok(pocet >= 15, String(pocet));
+  });
+
+  it('obchádzky zo správy Strážcu a podobné neprejdú (na reťazcoch, bez súborov)', () => {
+    const zle: [string, string][] = [
+      ['src/x.ts', "import http from 'http';\nhttp.get('http://example.com/');"],
+      ['src/x.ts', "import { request } from 'node:https';"],
+      ['src/ciel.ts', "import http from 'node:http';"],
+      ['src/x.ts', "import { spawn } from 'node:child_process';\nspawn('curl', ['https://example.com/']);"],
+      ['test/x.test.ts', "import { execFileSync } from 'child_process';\nexecFileSync('curl', ['https://example.com/']);"],
+      ['src/x.ts', "globalThis['fet' + 'ch']('https://example.com/');"],
+      ['src/x.ts', "await globalThis.fetch('https://example.com/');"],
+      ['src/x.ts', "const g = globalThis;\ng.fetch('https://example.com/');"],
+      ['src/x.ts', 'const { fetch: f } = globalThis;'],
+      ['worker/x.mjs', "self['fetch']('https://example.com/');"],
+      ['src/x.ts', "await fetch('https://example.com/');"],
+      ['src/x.ts', 'const f = fetch;'],
+      ['src/x.ts', "\\u0066etch('https://example.com/');"],
+      ['src/x.ts', "await import('node:' + 'http');"],
+      ['src/x.ts', 'await import(`node:http`);'],
+      ['src/x.ts', "await import('node:net');"],
+      ['src/x.ts', "export { request } from 'node:http';"],
+      ['src/x.ts', "export * from 'undici';"],
+      ['src/x.ts', "import 'node:tls';"],
+      ['src/x.ts', 'const r = require;'],
+      ['src/x.ts', "require('node:http');"],
+      ['src/x.ts', "new Function('return fe' + 'tch')();"],
+      ['src/x.ts', "eval('fetch')('https://example.com/');"],
+      ['src/x.ts', "process.binding('tcp_wrap');"],
+      ['src/x.ts', "process['binding']('tcp_wrap');"],
+      ['src/x.ts', "new WebSocket('wss://example.com/');"],
+      ['src/x.ts', "import x from '../../../../mimo.ts';"],
+      ['src/x.ts', "import x from '../../verejna/src/zapis.ts';"],
+      ['worker/x.mjs', "import { connect } from 'cloudflare:sockets';"],
+    ];
+    for (const [subor, zdroj] of zle) assert.notDeepEqual(porusenia(subor, zdroj), [], zdroj);
+  });
+
+  it('komentáre, reťazce, šablóny, RegExp, metóda fetch Workera a vymenované moduly prejdú', () => {
+    const dobre: [string, string][] = [
+      ['src/poistka.ts', "import http from 'node:http';\nconst { createTestHarness } = await import('wrangler');"],
+      ['scripts/lab.ts', "import { execFileSync } from 'node:child_process';"],
+      ['test/x.test.ts', "import type { IncomingMessage } from 'node:http';\nexport type { Server } from 'node:http';"],
+      ['src/x.ts', "// import http from 'http'\nconst a = 'globalThis.fetch'; /* fetch('x') */ const b = /fetch\\(|['\"]/u; const c = `${a}fetch${`${b}`}`;"],
+      ['worker/x.mjs', 'export default {\n  fetch(request, env, ctx) {\n    return worker.fetch(request, env, ctx);\n  },\n};\nconst assets = { fetch: () => null };'],
+      ['src/x.ts', "const u = new URL('./a.ts', import.meta.url); const x = a / 2 / b; process.env['X'] = '1'; globalThis.structuredClone(x);"],
+      ['src/ciel.ts', "await import(String(new URL('../../../scripts/retazec.mjs', import.meta.url)));"],
+      ['src/x.ts', "import { posli } from './poistka.ts';\nexport { posli };\nexport * from './ciel.ts';"],
+    ];
+    for (const [subor, zdroj] of dobre) assert.deepEqual(porusenia(subor, zdroj), [], zdroj);
   });
 });

@@ -1,7 +1,6 @@
 // Jednotkové testy laboratória: histogram, generátor s otvorenou slučkou, meranie z /proc, model nákladov T35,
 // základ (zaklad.json) a nástroje T09. Servery len v tomto procese cez poistku. / Unit tests of the Laboratory parts.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { after, describe, it } from 'node:test';
@@ -107,19 +106,18 @@ describe('generátor záťaže (otvorená slučka)', () => {
 });
 
 describe('meranie z /proc', { skip: !existsSync('/proc/self/stat') }, () => {
+  // Bez node:child_process (ten smie len scripts/lab.ts): meraný potomok je tento proces – dieťa svojho rodiča.
+  // Without child processes: the measured child is this very process, a child of its parent.
   it('nájde potomka podľa mena a zmeria jeho CPU a pamäť', async () => {
-    const dieta = spawn(process.execPath, ['-e', 'let x = 0; const k = Date.now() + 300; while (Date.now() < k) x++; setTimeout(() => {}, 5000);'], { stdio: 'ignore' });
-    try {
-      await new Promise((resolve) => setTimeout(resolve, 400));
-      const pids = await potomkovia('node');
-      assert.ok(dieta.pid !== undefined && pids.includes(dieta.pid), JSON.stringify(pids));
-      assert.ok(((await cpuProcesuMs(dieta.pid as number)) ?? 0) > 50);
-      assert.ok(((await rssProcesuKb(dieta.pid as number)) ?? 0) > 1000);
-      const s = await snimka([dieta.pid as number]);
-      assert.ok((s.cpuMs ?? 0) > 50 && (s.rssKb ?? 0) > 1000 && s.generatorMs > 0);
-    } finally {
-      dieta.kill();
-    }
+    const meno = (await readFile('/proc/self/comm', 'utf8')).trim();
+    const koniec = Date.now() + 100;
+    for (let x = 0; Date.now() < koniec; x += 1);
+    const pids = await potomkovia(meno, { koren: '/proc', rodic: process.ppid });
+    assert.ok(pids.includes(process.pid), JSON.stringify(pids));
+    assert.ok(((await cpuProcesuMs(process.pid)) ?? 0) > 50);
+    assert.ok(((await rssProcesuKb(process.pid)) ?? 0) > 1000);
+    const s = await snimka([process.pid]);
+    assert.ok((s.cpuMs ?? 0) > 50 && (s.rssKb ?? 0) > 1000 && s.generatorMs > 0);
   });
 
   it('všetci potomkovia: deti aj vnúčatá, nikdy proces sám', async () => {

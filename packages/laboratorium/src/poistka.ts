@@ -41,7 +41,8 @@ export const MAX_ZIVA_RYCHLOST = 50;
 // Hlavičky, ktoré by niesli prihlásenie alebo identitu – laboratórium nemá tokeny ani účty. Host a User-Agent
 // nastavuje poistka sama. / Headers carrying credentials or identity; Host and User-Agent are set by the guard.
 const ZAKAZANE_HLAVICKY = /^(?:host|user-agent|authorization|proxy-authorization|cookie|cookie2|x-api-key|x-auth-token|cf-access-[a-z-]*|cf-authorization|content-length|transfer-encoding|connection|expect|upgrade|te|trailer)$/i;
-const METODA = /^[A-Z]{1,16}$/;
+// Metódy z pevnej množiny – nie CONNECT (tunel cez proxy) ani TRACE. / A fixed set: never CONNECT or TRACE.
+const METODY: ReadonlySet<string> = new Set(['GET', 'HEAD', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH']);
 const MENO_HLAVICKY = /^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,128}$/;
 // Hodnota hlavičky: viditeľné ASCII a medzera (bez CR, LF, NUL – žiadne vkladanie riadkov). / Visible ASCII only.
 const HODNOTA = /^[\x20-\x7e]*$/;
@@ -363,7 +364,7 @@ export interface Odpoved {
 
 function overPoziadavku(poziadavka: Poziadavka): Record<string, string> {
   const metoda = poziadavka.metoda ?? 'GET';
-  if (!METODA.test(metoda)) throw new ChybaPoistky('poziadavka.zlaMetoda');
+  if (!METODY.has(metoda)) throw new ChybaPoistky('poziadavka.zlaMetoda');
   // Len origin-form: absolútna adresa („http://iny/…“) by z nás robila proxy. / Origin-form only, never a URL.
   if (!poziadavka.cesta.startsWith('/')) throw new ChybaPoistky('poziadavka.zlaCesta');
   if (!HOSTITEL.test(poziadavka.hostitel)) throw new ChybaPoistky('poziadavka.zlyHostitel');
