@@ -68,6 +68,9 @@ const TOOL_FILES = new Map([
   ['opencode.json', 'nastavenia opencode (príkazy a servery MCP)'],
   ['opencode.jsonc', 'nastavenia opencode (príkazy a servery MCP)'],
   ['crush.json', 'nastavenia Crush (príkazy a servery MCP)'],
+  ['crush.md', 'pokyny pre Crush (pokyny sú len v koreňovom CLAUDE.md)'],
+  ['devbox.json', 'devbox (príkazy pri vstupe do prostredia)'],
+  ['devbox.lock', 'devbox (príkazy pri vstupe do prostredia)'],
   ['mise.toml', 'mise (úlohy a hooky pri vstupe do priečinka)'],
   ['mise.local.toml', 'mise (úlohy a hooky pri vstupe do priečinka)'],
   ['.mise.toml', 'mise (úlohy a hooky pri vstupe do priečinka)'],
@@ -234,6 +237,7 @@ export const WRANGLER_PROFILES = Object.freeze({
   // Statická brána prometeum.app (ADR-0013): bez kódu (main), premenných, úložísk a limitov; run_worker_first nikdy.
   'wrangler.jsonc': {
     name: 'prometeum-pripravujeme',
+    directory: './site',
     keys: COMMON_KEYS,
     assets: ASSETS_KEYS,
     routes: [undefined, [{ pattern: 'prometeum.app', custom_domain: true }]],
@@ -246,6 +250,7 @@ export const WRANGLER_PROFILES = Object.freeze({
   // a dostane limit CPU (P0-11).
   'packages/verejna/wrangler.jsonc': {
     name: 'prometeum-verejna',
+    directory: '../../site',
     keys: [...COMMON_KEYS, 'main', 'vars', 'r2_buckets', 'limits'],
     assets: [...ASSETS_KEYS, 'run_worker_first'],
     routes: [[{ pattern: '*.prometeum.app/*', zone_name: 'prometeum.app' }]],
@@ -296,6 +301,8 @@ export function checkWrangler(input, file, label = file) {
   if (!isObject(assets)) fail('assets musí byť objekt');
   else {
     unknown(assets, profile.assets, 'assets.');
+    // Presný reťazec, nie normalizovaná cesta: „./.git“ či absolútna cesta by Workers Builds nahral verejne.
+    if (own(assets, 'directory') !== profile.directory) fail(`assets.directory musí byť presne „${profile.directory}“`);
     if (Object.hasOwn(assets, 'binding') && assets.binding !== 'ASSETS') fail('väzba statických súborov smie byť len ASSETS');
     // Vynechaný run_worker_first je tiež hodnota (Wrangler použije predvolenú) – platia len výslovne povolené.
     const rwf = own(assets, 'run_worker_first');
