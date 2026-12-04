@@ -100,3 +100,13 @@ export type {
   WebResult,
 } from './stranky/model.ts';
 export { parsePage, parseWeb } from './stranky/parse.ts';
+export { renderPortalNotFound, renderPortalPage } from './portal/kontext.ts';
+export type {
+  FilterZoznamu,
+  JazykovaVerzia,
+  NavigaciaDotazu,
+  PolozkaDotazu,
+  PortalRenderContext,
+  SuborObrazka,
+  VzhladPortalu,
+} from './portal/kontext.ts';

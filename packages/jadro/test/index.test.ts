@@ -47,6 +47,8 @@ it('exposes the public API', () => {
     'portalName',
     'renderDocument',
     'renderPage',
+    'renderPortalNotFound',
+    'renderPortalPage',
     'routeRequest',
   ]);
 });
