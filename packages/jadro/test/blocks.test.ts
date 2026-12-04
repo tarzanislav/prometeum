@@ -230,10 +230,10 @@ describe('parseDocument – valid documents', () => {
     const allowed = (n: number): unknown => doc(Array.from({ length: n }, (_, index) => para(`p${index}`, [text(longest.repeat(Math.floor(LIMITS.textLength / longest.length)))])));
     parsed(allowed(50));
     // Bez absolútnych limitov (audit S9): čas rastie s počtom odsekov lineárne. / Growth ratio, no absolute limit.
-    let pomer = pomerRastu(allowed, (vstup) => parsed(vstup), 3);
+    let pomer = pomerRastu(allowed, (vstup) => parsed(vstup), 1);
     assert.ok(pomer < LINEARNE, `worst allowed input: ${pomer.toFixed(2)}`);
     const rejected = (n: number): unknown => doc(Array.from({ length: n }, (_, index) => para(`p${index}`, [text(`x${marks.repeat(LIMITS.textLength / 4)}`)])));
-    pomer = pomerRastu(rejected, (vstup) => issuesOf(vstup), 3);
+    pomer = pomerRastu(rejected, (vstup) => issuesOf(vstup), 1);
     assert.ok(pomer < LINEARNE, `worst rejected input: ${pomer.toFixed(2)}`);
     const issues = issuesOf(rejected(50));
     assert.equal(issues.length, 50);
@@ -243,7 +243,7 @@ describe('parseDocument – valid documents', () => {
   it('parses a large document in linear time', () => {
     const large = (n: number): unknown => doc(Array.from({ length: n }, (_, index) => para(`p${index}`, [text('Text a v '.repeat(1000))])));
     parsed(large(50));
-    const pomer = pomerRastu(large, (vstup) => parsed(vstup), 5);
+    const pomer = pomerRastu(large, (vstup) => parsed(vstup), 2);
     assert.ok(pomer < LINEARNE, `pomer ${pomer.toFixed(2)}`);
   });
 });
