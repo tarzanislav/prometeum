@@ -8,7 +8,7 @@ import { after, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { spustiZataz } from '../src/generator.ts';
 import { Histogram } from '../src/histogram.ts';
-import { cpuProcesuMs, potomkovia, rssProcesuKb, snimka } from '../src/meranie.ts';
+import { cpuProcesuMs, potomkovia, rssProcesuKb, snimka, vsetciPotomkovia } from '../src/meranie.ts';
 import { CENNIK, KRITERIUM_JEDNA_IP_USD, maxCpuPreJednuIp, modelT35, nakladZaDen } from '../src/naklady.ts';
 import { spustiServerProcesu, zatvorCiel } from '../src/poistka.ts';
 import { literalyRegExp, prehliadkaRegExp, zmerajRast } from '../src/redos.ts';
@@ -120,6 +120,18 @@ describe('meranie z /proc', { skip: !existsSync('/proc/self/stat') }, () => {
     } finally {
       dieta.kill();
     }
+  });
+
+  it('všetci potomkovia: deti aj vnúčatá, nikdy proces sám', async () => {
+    const stat = await readFile(`/proc/${process.ppid}/stat`, 'utf8');
+    const staryRodic = Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[1]);
+    if (staryRodic > 0) {
+      const vnucata = await vsetciPotomkovia({ koren: '/proc', rodic: staryRodic });
+      assert.ok(vnucata.includes(process.ppid) && vnucata.includes(process.pid), JSON.stringify(vnucata));
+      assert.ok(!vnucata.includes(staryRodic));
+    }
+    assert.ok(!(await vsetciPotomkovia({ koren: '/proc', rodic: process.pid })).includes(process.pid));
+    assert.deepEqual(await vsetciPotomkovia({ koren: '/neexistuje', rodic: process.pid }), []);
   });
 
   it('chýbajúci proces či /proc = null, nie výnimka', async () => {

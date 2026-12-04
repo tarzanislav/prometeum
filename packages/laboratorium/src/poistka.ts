@@ -1,18 +1,28 @@
 // Poistka rozsahu Laboratória Prometea (ADR-0020, bod 3). Trieda R3. Laboratórium posiela požiadavky jedine cez
-// posli() a posliSurovo() z tohto modulu a tie prijmú len cieľ, ktorý vznikol tu: server, ktorý laboratórium samo
-// spustilo (workerd cez createTestHarness alebo server node:http v tom istom procese) a ktorý počúva na loopbacku.
-// Meno sa preloží raz a všetky adresy musia byť loopback; spojenie ide na overenú IP (ochrana pred DNS rebinding),
-// nikdy cez meno, proxy ani globálny fetch. Presmerovania sa nenasledujú, telo požiadavky ani prihlasovacie hlavičky
-// laboratórium neposiela. Živý režim (skúšobná doména, V8) je zatiaľ zavretý: zoznam cieľov je prázdny a bez
-// prepínača a súhlasu vlastníka v main sa nedá ani overiť. Neoprávnený zásah do cudzieho systému je trestný čin
-// (§ 247 – 247d Trestného zákona SR) – poistka je preto aj právna ochrana.
-// Scope guard of the Prometheum Laboratory: the only way to send a request. Targets are servers the Laboratory
-// started itself on loopback; names resolve once to loopback-only addresses and the connection uses the checked IP.
-// No redirects are followed, no bodies or credentials are sent; live mode is closed (empty target list).
+// posli() a posliSurovo() z tohto modulu a tie prijmú len cieľ, ktorý vznikol tu: workerd, ktorý poistka sama
+// spustila (spustiWorkerd – createTestHarness z Wranglera) a ktorý preukázal kľúč behu, alebo server node:http, ktorý
+// poistka sama vytvorila v tomto procese. Overenie workerd pred registráciou cieľa: adresa je loopback; na Linuxe
+// patrí každý počúvajúci socket na porte potomkovi tohto procesu (/proc/net/tcp, tcp6 a /proc/<pid>/fd), až potom
+// ide jediná požiadavka – náhodná výzva na riadiaceho hostiteľa – a odpoveď musí byť HMAC-SHA-256(kľúč behu, výzva)
+// (porovnanie v konštantnom čase, bez presmerovania, do limitu). Kľúč behu (32 náhodných bajtov) dostane len ten
+// workerd; po sieti ide až po overení. Meno sa preloží raz a všetky adresy musia byť loopback; spojenie ide na overenú
+// IP (ochrana pred DNS rebinding), nikdy cez meno, proxy ani globálny fetch. Presmerovania sa nenasledujú, telo
+// požiadavky ani prihlasovacie hlavičky laboratórium neposiela. Živý režim (skúšobná doména, V8) je zatiaľ zavretý:
+// zoznam cieľov je prázdny a bez prepínača a súhlasu vlastníka v main sa nedá ani overiť. Neoprávnený zásah do
+// cudzieho systému je trestný čin (§ 247 – 247d Trestného zákona SR) – poistka je preto aj právna ochrana.
+// Scope guard of the Prometheum Laboratory: the only way to send a request. Targets are the workerd the guard started
+// itself and that proved the per-run key (HMAC challenge; on Linux its listening socket must belong to a descendant
+// process first), or an in-process node:http server the guard created. Names resolve once to loopback-only addresses
+// and the connection uses the checked IP. No redirects are followed, no bodies or credentials are sent; live mode is
+// closed (empty target list).
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
+import { readFile, readdir, readlink } from 'node:fs/promises';
 import http from 'node:http';
 import { isIP, connect } from 'node:net';
-import type { AddressInfo } from 'node:net';
+import type { AddressInfo, LookupFunction } from 'node:net';
+import type { TestHarness } from 'wrangler';
+import { vsetciPotomkovia } from './meranie.ts';
 
 /** User-Agent každej požiadavky laboratória (nedá sa zmeniť). / The fixed User-Agent of every request. */
 export const USER_AGENT = 'PrometeumLaboratorium/1';
@@ -100,42 +110,213 @@ export async function overLoopback(hostitel: string, preklad: Preklad = systemov
 }
 
 function zaregistruj(ip: string, port: number): Ciel {
-  if (!Number.isSafeInteger(port) || port < 1 || port > 65_535) throw new ChybaPoistky('ciel.zlyPort');
   const ciel: Ciel = Object.freeze({ druh: 'lokalny', ip, port });
   CIELE.set(ciel, { agent: new http.Agent({ keepAlive: true, maxSockets: 512, maxFreeSockets: 512 }), zatvoreny: false });
   return ciel;
 }
 
-/** Adresa, na ktorej server laboratória počúva (URL z createTestHarness). / The URL a Laboratory server listens on. */
-async function cielZUrl(adresa: URL, preklad: Preklad): Promise<Ciel> {
-  if (adresa.protocol !== 'http:' || adresa.username !== '' || adresa.password !== '') throw new ChybaPoistky('ciel.zlaAdresa');
-  const port = Number(adresa.port || '80');
-  return zaregistruj(await overLoopback(adresa.hostname, preklad), port);
-}
+/** Riadiaci hostiteľ vstupu Workera laboratória (RFC 2606 .invalid – nikde sa nepreloží). / The control host. */
+export const RIADENIE = 'laboratorium.invalid';
+/** Cesta výzvy identity na riadiacom hostiteľovi. / The identity challenge path on the control host. */
+const CESTA_IDENTITY = '/identita';
+/** Limit overenia identity – spustenie izolátu na pomalom stroji CI, nie meranie. / Identity check time limit. */
+const LIMIT_OVERENIA_MS = 15_000;
+/** Odpoveď na výzvu je 64 znakov hex; viac sa nečíta. / The challenge answer is 64 hex chars; no more is read. */
+const MAX_ODPOVED_IDENTITY = 256;
+const HEX_64 = /^[0-9a-f]{64}$/;
 
-/** Server, ktorý laboratórium spustí cez createTestHarness (wrangler). / What the harness API offers us. */
+/** Server, ktorý laboratórium spustilo (createTestHarness z Wranglera). / A server started by the Laboratory. */
 export interface SpustitelnyServer {
   listen(): Promise<{ url: URL }>;
   close(): Promise<void>;
 }
 
+/** Konfigurácia workerd: koreň relatívnych ciest a inline konfigurácia Wranglera (main, väzby, vars…). / Config. */
+export interface KonfiguraciaWorkerd {
+  readonly koren: string;
+  readonly konfiguracia: Readonly<Record<string, unknown>>;
+}
+
+/** Overený workerd laboratória. / A verified Laboratory workerd. */
+export interface SpustenyWorkerd {
+  readonly ciel: Ciel;
+  /**
+   * Kľúč behu (64 hex) pre hlavičku riadiaceho hostiteľa – poistka ho vydá až po overení identity a platí len pre
+   * tento proces workerd. / The run key for the control header, released only after the identity check.
+   */
+  readonly klucBehu: string;
+  /** prostredie Workera (väzby, napr. zápis do lokálneho R2) / the Worker env (bindings) */
+  prostredie(): Promise<unknown>;
+  zatvor(): Promise<void>;
+}
+
 /**
- * Spustí server laboratória (workerd cez createTestHarness) a vráti overený cieľ. Iná cesta k cieľu workerd nie je –
- * adresu dodá server, ktorý sme práve spustili, nie volajúci. / Starts a Laboratory server and returns its target.
+ * Len pre testy poistky: podvrhnutý server namiesto workerd. Podvrh kľúč behu nedostane (nikto ho nepozná), a aj keby
+ * overením prešiel, cieľ z neho nevznikne (`ciel.podvrh`). `vlastnikSocketu` a `limitMs` preto nič neoslabujú.
+ * Tests only: a forged server instead of workerd. It never learns the run key and never yields a target.
  */
-export async function spustiServer<T extends SpustitelnyServer>(vytvor: () => T, preklad: Preklad = systemovyPreklad): Promise<{ ciel: Ciel; server: T }> {
-  const server = vytvor();
-  const { url } = await server.listen();
+export interface PodvrhServera {
+  readonly vytvor: () => SpustitelnyServer;
+  readonly vlastnikSocketu?: (port: number) => Promise<boolean>;
+  readonly limitMs?: number;
+}
+
+/**
+ * Inódy počúvajúcich socketov TCP (stav 0A) na porte z tabuľky /proc/net/tcp alebo /proc/net/tcp6.
+ * Inodes of listening TCP sockets on a port from a /proc/net/tcp or tcp6 table.
+ */
+export function inodyPocuvajucich(tabulka: string, port: number): string[] {
+  const vysledok: string[] = [];
+  for (const riadok of tabulka.split('\n').slice(1)) {
+    const stlpce = riadok.trim().split(/\s+/);
+    const lokalna = /^[0-9A-Fa-f]{8,32}:([0-9A-Fa-f]{4})$/.exec(stlpce[1] ?? '');
+    const inode = stlpce[9] ?? '';
+    if (lokalna && stlpce[3] === '0A' && Number.parseInt(lokalna[1] as string, 16) === port && /^\d+$/.test(inode)) vysledok.push(inode);
+  }
+  return vysledok;
+}
+
+/**
+ * Na Linuxe: každý počúvajúci socket na porte (tcp aj tcp6, akákoľvek adresa) patrí potomkovi tohto procesu – nie jemu
+ * samému ani cudziemu procesu (proxy, tunel, iná služba). Nečitateľné /proc = nie (fail closed). Mimo Linuxu kontrola
+ * chýba a ostáva len výzva s kľúčom behu. / On Linux every listening socket on the port belongs to a descendant.
+ */
+async function socketPatriPotomkovi(port: number): Promise<boolean> {
+  if (process.platform !== 'linux') return true;
+  const tabulky = await Promise.all(['/proc/net/tcp', '/proc/net/tcp6'].map((subor) => readFile(subor, 'utf8').catch(() => null)));
+  const inody = tabulky.flatMap((tabulka) => (tabulka === null ? [] : inodyPocuvajucich(tabulka, port)));
+  if (inody.length === 0) return false;
+  const nase = new Set<string>();
+  for (const pid of await vsetciPotomkovia()) {
+    for (const fd of await readdir(`/proc/${pid}/fd`).catch(() => [] as string[])) {
+      const inode = /^socket:\[(\d+)\]$/.exec(await readlink(`/proc/${pid}/fd/${fd}`).catch(() => ''))?.[1];
+      if (inode !== undefined) nase.add(inode);
+    }
+  }
+  return inody.every((inode) => nase.has(inode));
+}
+
+/**
+ * Výzva identity: GET na riadiaceho hostiteľa s 32 náhodnými bajtmi (hex); platí len odpoveď 200 s telom
+ * HMAC-SHA-256(kľúč behu, výzva) v hex, porovnaná v konštantnom čase, do limitu, bez presmerovania a bez ďalších
+ * požiadaviek. Kľúč sa neposiela. Nikdy nehádže. / The identity challenge; the key itself is never sent.
+ */
+function overIdentitu(ip: string, port: number, kluc: Uint8Array, limitMs: number): Promise<boolean> {
+  const vyzva = randomBytes(32).toString('hex');
+  const ocakavane = createHmac('sha256', kluc).update(vyzva).digest();
+  return new Promise<boolean>((resolve) => {
+    const req = http.request({
+      host: ip,
+      port,
+      family: isIP(ip),
+      method: 'GET',
+      path: `${CESTA_IDENTITY}?vyzva=${vyzva}`,
+      headers: { Host: RIADENIE, 'User-Agent': USER_AGENT, Connection: 'close' },
+      setHost: false,
+      agent: false,
+      lookup: bezPrekladu as unknown as LookupFunction,
+    });
+    const casovac = setTimeout(() => koniec(false), limitMs);
+    function koniec(ok: boolean): void {
+      clearTimeout(casovac);
+      req.destroy();
+      resolve(ok);
+    }
+    req.on('error', () => koniec(false));
+    req.on('response', (res) => {
+      if (res.statusCode !== 200) return koniec(false);
+      const kusy: Buffer[] = [];
+      let dlzka = 0;
+      res.on('data', (kus: Buffer) => {
+        dlzka += kus.length;
+        if (dlzka > MAX_ODPOVED_IDENTITY) koniec(false);
+        else kusy.push(kus);
+      });
+      res.on('error', () => koniec(false));
+      res.on('end', () => {
+        const text = Buffer.concat(kusy).toString('latin1');
+        koniec(HEX_64.test(text) && timingSafeEqual(Buffer.from(text, 'hex'), ocakavane));
+      });
+    });
+    req.end();
+  });
+}
+
+/**
+ * Overí spustený server a vráti jeho overenú adresu: http na IP loopbacku s platným portom, socket patrí potomkovi
+ * (Linux) a odpoveď na výzvu sedí. Inak ho zavrie a hodí chybu – cieľ nevznikne. / Verifies a started server.
+ */
+async function overServer(server: SpustitelnyServer, kluc: Uint8Array, podvrh: PodvrhServera | undefined): Promise<{ ip: string; port: number }> {
   try {
-    return { ciel: await cielZUrl(new URL(String(url)), preklad), server };
+    const adresa = new URL(String((await server.listen()).url));
+    if (adresa.protocol !== 'http:' || adresa.username !== '' || adresa.password !== '') throw new ChybaPoistky('ciel.zlaAdresa');
+    const port = Number(adresa.port || '80');
+    if (!Number.isSafeInteger(port) || port < 1 || port > 65_535) throw new ChybaPoistky('ciel.zlyPort');
+    const ip = await overLoopback(adresa.hostname);
+    // Najprv /proc: cudzí server (proxy, tunel) nedostane ani výzvu. / /proc first: a foreign server gets nothing.
+    if (!(await (podvrh?.vlastnikSocketu ?? socketPatriPotomkovi)(port))) throw new ChybaPoistky('ciel.neoverenyServer');
+    if (!(await overIdentitu(ip, port, kluc, podvrh?.limitMs ?? LIMIT_OVERENIA_MS))) throw new ChybaPoistky('ciel.neoverenyServer');
+    return { ip, port };
   } catch (error) {
     await server.close();
     throw error;
   }
 }
 
+/** Harness Wranglera s kľúčom behu vo vars (LAB_TOKEN); bez telemetrie a sťahovania údajov cf. / The harness. */
+async function harness(konfiguracia: KonfiguraciaWorkerd, klucBehu: string | null): Promise<TestHarness> {
+  process.env['CLOUDFLARE_CF_FETCH_ENABLED'] = 'false';
+  process.env['WRANGLER_SEND_METRICS'] = 'false';
+  const { createTestHarness } = await import('wrangler');
+  const { vars, ...ostatne } = konfiguracia.konfiguracia;
+  const premenne = { ...(vars as Record<string, string> | undefined), ...(klucBehu === null ? {} : { LAB_TOKEN: klucBehu }) };
+  return createTestHarness({ root: konfiguracia.koren, workers: [{ config: { ...ostatne, vars: premenne } }] });
+}
+
 /**
- * Spustí server node:http v tomto procese na 127.0.0.1 (testy poistky a generátora). / An in-process server.
+ * Spustí workerd laboratória (createTestHarness) s novým kľúčom behu (32 náhodných bajtov) a vráti overený cieľ.
+ * Iná cesta k cieľu workerd nie je: server vytvorí poistka sama a cieľ zaregistruje až po overení (overServer).
+ * `podvrh` je len pre testy – cieľ z neho nikdy nevznikne. / Starts the Laboratory workerd and returns a verified target.
+ */
+export async function spustiWorkerd(konfiguracia: KonfiguraciaWorkerd, podvrh?: PodvrhServera): Promise<SpustenyWorkerd> {
+  const kluc = randomBytes(32);
+  if (podvrh !== undefined) {
+    const server = podvrh.vytvor();
+    await overServer(server, kluc, podvrh);
+    await server.close();
+    throw new ChybaPoistky('ciel.podvrh');
+  }
+  const server = await harness(konfiguracia, kluc.toString('hex'));
+  const { ip, port } = await overServer(server, kluc, undefined);
+  const ciel = zaregistruj(ip, port);
+  return {
+    ciel,
+    klucBehu: kluc.toString('hex'),
+    prostredie: () => server.getWorker().getEnv(),
+    async zatvor() {
+      zatvorCiel(ciel);
+      await server.close();
+    },
+  };
+}
+
+/**
+ * Zostaví a krátko spustí Worker (zostavovač Wranglera), počas behu zavolá `pocasBehu` a zavrie ho – bez cieľa
+ * a bez kľúča behu (meranie veľkosti balíka). / Builds and briefly runs a Worker without a target (bundle size).
+ */
+export async function zostavWorkera<T>(konfiguracia: KonfiguraciaWorkerd, pocasBehu: () => Promise<T>): Promise<T> {
+  const server = await harness(konfiguracia, null);
+  try {
+    await server.listen();
+    return await pocasBehu();
+  } finally {
+    await server.close();
+  }
+}
+
+/**
+ * Server node:http, ktorý poistka sama vytvorí v tomto procese na 127.0.0.1 (testy poistky a generátora); adresu
+ * berie zo servera, nie od volajúceho. / An in-process server the guard creates itself.
  */
 export async function spustiServerProcesu(obsluha: http.RequestListener): Promise<{ ciel: Ciel; server: http.Server }> {
   const server = http.createServer(obsluha);
@@ -219,7 +400,7 @@ export function posli(ciel: Ciel, poziadavka: Poziadavka): Promise<Odpoved> {
       headers: hlavicky,
       setHost: false,
       agent: zaznam.agent,
-      lookup: bezPrekladu as unknown as typeof import('node:dns').lookup,
+      lookup: bezPrekladu as unknown as LookupFunction,
     });
     req.setTimeout(limit, () => req.destroy(new ChybaPoistky('siet.casovyLimit')));
     req.on('error', (error) => reject(error instanceof ChybaPoistky ? error : new ChybaPoistky('siet.chyba')));

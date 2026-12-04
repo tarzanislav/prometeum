@@ -23,17 +23,48 @@ async function citaj(cesta: string): Promise<string | null> {
   }
 }
 
-/** PID priamych potomkov `rodic` s menom `meno` (pole comm v /proc/<pid>/stat). / Direct children by name. */
-export async function potomkovia(meno: string, zdroj: ZdrojProc = PROC): Promise<number[]> {
+interface Proces {
+  readonly pid: number;
+  readonly comm: string;
+  readonly ppid: number;
+}
+
+/** Všetky procesy z /proc/<pid>/stat (pid, meno, rodič). / Every process with its name and parent. */
+async function procesy(zdroj: ZdrojProc): Promise<Proces[]> {
   const mena = await readdir(zdroj.koren).catch(() => [] as string[]);
-  const vysledok: number[] = [];
+  const vysledok: Proces[] = [];
   for (const pid of mena.filter((x) => /^\d+$/.test(x))) {
     const stat = await citaj(`${zdroj.koren}/${pid}/stat`);
     if (stat === null) continue;
     const koniecMena = stat.lastIndexOf(')');
-    const comm = stat.slice(stat.indexOf('(') + 1, koniecMena);
-    const ppid = Number(stat.slice(koniecMena + 2).split(' ')[1]);
-    if (comm === meno && ppid === zdroj.rodic) vysledok.push(Number(pid));
+    vysledok.push({ pid: Number(pid), comm: stat.slice(stat.indexOf('(') + 1, koniecMena), ppid: Number(stat.slice(koniecMena + 2).split(' ')[1]) });
+  }
+  return vysledok;
+}
+
+/** PID priamych potomkov `rodic` s menom `meno` (pole comm v /proc/<pid>/stat). / Direct children by name. */
+export async function potomkovia(meno: string, zdroj: ZdrojProc = PROC): Promise<number[]> {
+  return (await procesy(zdroj))
+    .filter((proces) => proces.comm === meno && proces.ppid === zdroj.rodic)
+    .map((proces) => proces.pid)
+    .sort((a, b) => a - b);
+}
+
+/**
+ * PID všetkých potomkov `rodic` (deti, vnúčatá…), bez neho samého – poistka nimi overí, komu patrí socket cieľa.
+ * Every descendant of `rodic` (not itself) – the scope guard checks who owns a target's listening socket.
+ */
+export async function vsetciPotomkovia(zdroj: ZdrojProc = PROC): Promise<number[]> {
+  const deti = new Map<number, number[]>();
+  for (const proces of await procesy(zdroj)) deti.set(proces.ppid, [...(deti.get(proces.ppid) ?? []), proces.pid]);
+  const vysledok: number[] = [];
+  const fronta = [zdroj.rodic];
+  for (let rodic = fronta.shift(); rodic !== undefined; rodic = fronta.shift()) {
+    for (const pid of deti.get(rodic) ?? []) {
+      if (pid === zdroj.rodic || vysledok.includes(pid)) continue;
+      vysledok.push(pid);
+      fronta.push(pid);
+    }
   }
   return vysledok.sort((a, b) => a - b);
 }

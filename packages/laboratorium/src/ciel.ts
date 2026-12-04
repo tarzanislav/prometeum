@@ -2,27 +2,26 @@
 // (packages/verejna/wrangler.jsonc – väzby, assets, run_worker_first, Cache API) vo workerd cez createTestHarness,
 // so vstupom worker/vstup.mjs (testovací register, obal R2 s počítadlom a poruchami). R2 (Miniflare) naplní tlač
 // ukážky ukazky/kniznica a testovacieho portálu galeria – v pamäti, bez dočasných súborov – plus kópie pre izolované
-// scenáre a zámerne pokazené manifesty (T22). Všetka sieť ide cez poistku. Bez siete von, bez tokenov.
+// scenáre a zámerne pokazené manifesty (T22). workerd spúšťa a overuje len poistka (spustiWorkerd, zostavWorkera);
+// všetka sieť ide cez ňu. Bez siete von, bez tokenov.
 // The local target: the real public Worker in workerd with the production config, R2 filled by the printer in memory.
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { readFile, readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
-import type { TestHarness } from 'wrangler';
 import { parseRegistry } from '@prometeum/jadro';
 import type { PortalRegistry } from '@prometeum/jadro';
 import { tlacPortal } from '@prometeum/tlac';
 import type { MoznostiTlace, VstupTlace } from '@prometeum/tlac';
 import { nacitajVstup } from '../../tlac/scripts/tlac.ts';
 import { OBRAZKY, vstup as testovaciVstup, vstupneSubory } from '../../tlac/test/support/portal.ts';
-import { posli, spustiServer, zatvorCiel } from './poistka.ts';
-import type { Ciel, Odpoved, Poziadavka } from './poistka.ts';
+import { RIADENIE, posli, spustiWorkerd, zostavWorkera } from './poistka.ts';
+import type { Ciel, KonfiguraciaWorkerd, Odpoved, Poziadavka } from './poistka.ts';
 import { cpuProcesuMs, potomkovia } from './meranie.ts';
 
 export const DOMENA = 'prometeum.app';
-/** Riadiaci hostiteľ vstupu Workera (RFC 2606 .invalid). / The control host of the Worker entry. */
-export const RIADENIE = 'laboratorium.invalid';
+export { RIADENIE };
 const HLAVICKA_RIADENIA = 'X-Laboratorium-Riadenie';
 const VYTLACENE = '2026-12-04T00:00:00Z';
 
@@ -92,14 +91,12 @@ async function produkcnaKonfiguracia(): Promise<Record<string, unknown>> {
   return konfiguracia;
 }
 
-async function vytvorHarness(main: string, premenne: Record<string, string>): Promise<TestHarness> {
-  process.env['CLOUDFLARE_CF_FETCH_ENABLED'] = 'false';
-  process.env['WRANGLER_SEND_METRICS'] = 'false';
-  const { createTestHarness } = await import('wrangler');
-  const konfiguracia = await produkcnaKonfiguracia();
-  const vars = { ...(konfiguracia['vars'] as Record<string, string>), ...premenne };
-  // Koreň je priečinok laboratória (rovnaká hĺbka ako verejna – relatívne cesty konfigurácie platia bez zmeny).
-  return createTestHarness({ root: BALIK, workers: [{ config: { ...konfiguracia, main, vars } }] });
+/**
+ * Konfigurácia workerd pre poistku: produkčná konfigurácia verejného Workera s iným vstupom (main). Koreň je priečinok
+ * laboratória (rovnaká hĺbka ako verejna – relatívne cesty konfigurácie platia bez zmeny). / Config for the guard.
+ */
+export async function konfiguraciaWorkerd(main: string): Promise<KonfiguraciaWorkerd> {
+  return { koren: BALIK, konfiguracia: { ...(await produkcnaKonfiguracia()), main } };
 }
 
 /** Register laboratória (worker/register.json). / The Laboratory registry. */
@@ -218,17 +215,17 @@ async function najdiProcesWorkera(ciel: Ciel, pids: readonly number[], hlavicky:
 export async function spustiProstredie(): Promise<Prostredie> {
   const register = await registerLaboratoria();
   const obsah = await obsahR2(register);
-  const token = randomUUID();
-  const harness = await vytvorHarness('worker/vstup.mjs', { LAB_TOKEN: token });
-  const { ciel, server } = await spustiServer(() => harness);
+  // Poistka spustí workerd s novým kľúčom behu a cieľ vráti až po overení identity (ADR-0020, bod 3.2).
+  const workerd = await spustiWorkerd(await konfiguraciaWorkerd('worker/vstup.mjs'));
+  const { ciel } = workerd;
   try {
-    const env = (await server.getWorker().getEnv()) as { ZVEREJNENE: R2Zapis };
+    const env = (await workerd.prostredie()) as { ZVEREJNENE: R2Zapis };
     // Manifesty až po objektoch (ako tlač v M1-6). / Manifests after objects, as the real print does.
     const poradie = [...obsah.objekty.keys()].sort((a, b) => Number(a.endsWith('/manifest.json')) - Number(b.endsWith('/manifest.json')));
     for (const kluc of poradie) await env.ZVEREJNENE.put(kluc, obsah.objekty.get(kluc) as Uint8Array);
     const portaly = new Map([...obsah.manifesty].map(([slug, manifest]) => [slug, popisPortalu(slug, manifest)]));
     const pids = await potomkovia('workerd');
-    const riadiaceHlavicky = { [HLAVICKA_RIADENIA]: token };
+    const riadiaceHlavicky = { [HLAVICKA_RIADENIA]: workerd.klucBehu };
     const pidWorkera = await najdiProcesWorkera(ciel, pids, riadiaceHlavicky);
     const riadenie = async (cesta: string): Promise<Odpoved> => {
       const odpoved = await posli(ciel, { hostitel: RIADENIE, cesta, hlavicky: riadiaceHlavicky });
@@ -256,13 +253,11 @@ export async function spustiProstredie(): Promise<Prostredie> {
         await env.ZVEREJNENE.put(kluc, bajty);
       },
       async zatvor() {
-        zatvorCiel(ciel);
-        await server.close();
+        await workerd.zatvor();
       },
     };
   } catch (error) {
-    zatvorCiel(ciel);
-    await server.close();
+    await workerd.zatvor();
     throw error;
   }
 }
@@ -275,13 +270,11 @@ export interface VelkostBalika {
 
 /**
  * Zostaví produkčný vstup packages/verejna/src/index.ts tým istým zostavovačom ako nasadenie (Wrangler, esbuild,
- * bez minifikácie) a zmeria výsledný súbor. Spustí na to krátko workerd (bez siete). / Measures the bundle.
+ * bez minifikácie) a zmeria výsledný súbor. Poistka na to krátko spustí workerd – bez cieľa a bez siete. / Measures the bundle.
  */
 export async function velkostBalika(): Promise<VelkostBalika> {
   const zaciatok = Date.now() - 1000;
-  const harness = await vytvorHarness('../verejna/src/index.ts', {});
-  const { ciel, server } = await spustiServer(() => harness);
-  try {
+  return zostavWorkera(await konfiguraciaWorkerd('../verejna/src/index.ts'), async () => {
     const tmp = join(BALIK, '.wrangler/tmp');
     let najdeny: Buffer | null = null;
     for (const priecinok of await readdir(tmp)) {
@@ -292,10 +285,7 @@ export async function velkostBalika(): Promise<VelkostBalika> {
     }
     if (najdeny === null) throw new Error('balík Workera sa nenašiel');
     return { bajty: najdeny.length, gzip: gzipSync(najdeny, { level: 9 }).length };
-  } finally {
-    zatvorCiel(ciel);
-    await server.close();
-  }
+  });
 }
 
 /** Telo odpovede ako SHA-256. / SHA-256 of a response body. */
