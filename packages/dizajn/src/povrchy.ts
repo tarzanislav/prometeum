@@ -155,15 +155,18 @@ interface ZakladVysledku {
 }
 
 function odvodZaklad(id: TemaId, p: ParametreFarieb, akcent: Akcent, roly: RolyAkcentu, upravy: Uprava[]): ZakladVysledku | null {
-  // Neutrály šablóny sa pri neúspechu najprv skúsia sivé; svetlosti (a polarita) sa nikdy nemenia.
-  for (const podiel of p.neutraly ? [1, 0] : [1]) {
-    const zaklad = zakladTemy(id, p.akcent.polarita, p.neutraly, podiel);
+  // Sýtosť neutrálov šablóny sa pri neúspechu znižuje v 10 krokoch až po sivé (pri každom kroku sa znova skúsi
+  // celý rad akcentu); svetlosti a polarita sa nikdy nemenia. / Neutral chroma steps down to grey; lightness never.
+  for (let n = KROKY; n >= (p.neutraly ? 0 : KROKY); n--) {
+    const zaklad = zakladTemy(id, p.akcent.polarita, p.neutraly, n / KROKY);
     for (let krok = KROKY; krok >= 0; krok--) {
       const sytost = sytostKroku(akcent.sytost, krok);
       const tema = odvodTemu(zaklad, roly, { odtien: akcent.odtien, sytost });
       const povrchy = povrchyAkcentu(tema);
       if (!povrchy.every(([, povrch]) => povrchVyhovuje(povrch, id))) continue;
-      if (p.neutraly && podiel < 1) upravy.push(zaznam({ druh: 'sytost', tema: id, ciel: 'neutraly', z: p.neutraly.sytost, na: 0 }));
+      if (p.neutraly && n < KROKY) {
+        upravy.push(zaznam({ druh: 'sytost', tema: id, ciel: 'neutraly', z: p.neutraly.sytost, na: sytostKroku(p.neutraly.sytost, n) }));
+      }
       if (krok < KROKY) upravy.push(zaznam({ druh: 'sytost', tema: id, ciel: 'akcent', z: akcent.sytost, na: sytost }));
       return { zaklad, tema, povrchy };
     }

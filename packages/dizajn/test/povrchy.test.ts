@@ -160,7 +160,7 @@ describe('parametre farieb / colour parameters', () => {
     overFarby(farby, 2);
   });
 
-  it('falls back to grey neutrals when tinted ones fail (injected roles)', () => {
+  it('lowers the neutral chroma step by step when tinted neutrals fail (injected roles)', () => {
     const roly = sRolou('svetly-text', 'svetla', 'akcent-plocha', [87, 0.2]);
     const p: ParametreFarieb = {
       akcent: { odtien: 0, sytost: 0, polarita: 'svetly-text' },
@@ -169,8 +169,9 @@ describe('parametre farieb / colour parameters', () => {
     };
     const farby = odvodFarby(p, p.akcent, roly);
     assert.ok(farby);
-    assert.deepEqual(kopia(farby.upravy), [{ druh: 'sytost', tema: 'svetla', ciel: 'neutraly', z: 0.04, na: 0 }]);
-    assert.equal(farby.temy.svetla.stranka?.pozadie.c, 0);
+    // Stačí prvý krok (0,04 → 0,036), nie hneď sivá. / One step is enough, not straight to grey.
+    assert.deepEqual(kopia(farby.upravy), [{ druh: 'sytost', tema: 'svetla', ciel: 'neutraly', z: 0.04, na: 0.036 }]);
+    assert.equal(farby.temy.svetla.stranka?.pozadie.c, 0.036);
     assert.ok(Object.values(farby.temy.svetla).every((povrch) => povrchVyhovuje(povrch, 'svetla')));
   });
 
