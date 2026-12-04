@@ -55,6 +55,8 @@ interface Zaznam {
 /** Falošná Cache API s hodinami: záznam platí max-age sekúnd od uloženia. / A fake Cache API with a clock. */
 export class FalosnaKes implements KesTlace {
   readonly zaznamy = new Map<string, Zaznam>();
+  /** koľkokrát sa začalo čítať telo záznamu (podľa kľúča) / how often a cached body was read, by key */
+  readonly citaniTiel = new Map<string, number>();
   matchov = 0;
   putov = 0;
   vypadok = false;
@@ -73,7 +75,16 @@ export class FalosnaKes implements KesTlace {
       this.zaznamy.delete(kluc);
       return undefined;
     }
-    return new Response(zaznam.bajty.slice(), { headers: zaznam.hlavicky });
+    // Telo ako prúd, ktorý sa začne čítať až na požiadanie – počítadlo vidí, či Worker telo naozaj čítal.
+    const bajty = zaznam.bajty.slice();
+    const telo = new ReadableStream<Uint8Array>({
+      pull: (ovladac) => {
+        this.citaniTiel.set(kluc, (this.citaniTiel.get(kluc) ?? 0) + 1);
+        if (bajty.length > 0) ovladac.enqueue(bajty);
+        ovladac.close();
+      },
+    }, { highWaterMark: 0 });
+    return new Response(telo, { headers: zaznam.hlavicky });
   }
 
   async put(kluc: string, odpoved: Response): Promise<void> {

@@ -315,12 +315,24 @@ async function obnovManifest(portal: Portal, domena: string, hostitel: string, z
   if (odlozene && platny(l1)) return l1;
   const kes = await otvorKes(zdroje);
   const klucKese = `https://${hostitel}/.prometeum/manifest`;
-  const l2 = await zManifestovejKese(kes, klucKese, portal, domena);
-  if (l2 && teraz - l2.ziskane < CERSTVOST_MS) return dotykni(zdroje, portal.slug, l2);
-  const zalohy = [l1, l2].filter(platny).sort((a, b) => b.ziskane - a.ziskane);
-  const zaloha = zalohy[0] ?? null;
-  if (zaloha) dotykni(zdroje, portal.slug, zaloha);
-  if (odlozene) return zaloha;
+  // L2 sa parsuje, len ak je čerstvý alebo ak R2 zlyhá – najprv sa prečíta len čas získania (Strážca S1).
+  // L2 is parsed only when fresh or when R2 fails; first only its fetch time is read.
+  let l2 = await zKese(kes, klucKese);
+  const l2Ziskane = Number(l2?.headers.get(ZISKANE) ?? Number.NaN);
+  if (!Number.isSafeInteger(l2Ziskane)) l2 = undefined;
+  if (l2 && teraz - l2Ziskane < CERSTVOST_MS) {
+    const cerstvy = await zManifestovejKese(l2, l2Ziskane, portal, domena);
+    l2 = undefined; // telo je prečítané / the body is consumed
+    if (cerstvy) return dotykni(zdroje, portal.slug, cerstvy);
+  }
+  const zaloha = async (): Promise<ZaznamManifestu | null> => {
+    let najlepsi = platny(l1) ? l1 : null;
+    if (l2 && teraz - l2Ziskane <= ZALOHA_MS && (!najlepsi || l2Ziskane > najlepsi.ziskane)) {
+      najlepsi = (await zManifestovejKese(l2, l2Ziskane, portal, domena)) ?? najlepsi;
+    }
+    return najlepsi ? dotykni(zdroje, portal.slug, najlepsi) : null;
+  };
+  if (odlozene) return zaloha();
   try {
     const bajty = await sLimitom(precitajZR2(zdroje, kluc, 0, null, LIMITY_TLACE.manifest), zdroje.limitR2 ?? LIMIT_R2_MS);
     let text: string;
@@ -336,18 +348,16 @@ async function obnovManifest(portal: Portal, domena: string, hostitel: string, z
     return zaznam;
   } catch (error) {
     zaloguj(error instanceof ChybaTlace ? error.message : 'manifest.error');
-    zablokuj(zdroje, kluc, teraz, zaloha ? ODKLAD_SO_ZALOHOU_MS : ODKLAD_BEZ_ZALOHY_MS);
-    return zaloha;
+    const z = await zaloha();
+    zablokuj(zdroje, kluc, teraz, z ? ODKLAD_SO_ZALOHOU_MS : ODKLAD_BEZ_ZALOHY_MS);
+    return z;
   }
 }
 
-async function zManifestovejKese(kes: KesTlace | null, kluc: string, portal: Portal, domena: string): Promise<ZaznamManifestu | null> {
-  const ulozene = await zKese(kes, kluc);
-  if (!ulozene) return null;
+async function zManifestovejKese(ulozene: Response, ziskane: number, portal: Portal, domena: string): Promise<ZaznamManifestu | null> {
   try {
-    const ziskane = Number(ulozene.headers.get(ZISKANE));
     const vysledok = parseManifest(await ulozene.text(), { portal, domena });
-    return vysledok.ok && Number.isSafeInteger(ziskane) ? { manifest: vysledok.manifest, ziskane } : null;
+    return vysledok.ok ? { manifest: vysledok.manifest, ziskane } : null;
   } catch {
     return null;
   }

@@ -115,6 +115,35 @@ describe('parseManifest()', () => {
     assert.deepEqual(chyby(s((v) => { v['subory'] = 'x'; })), ['/subory type.notObject']);
   });
 
+  // Strážca S1: manifest na limite sa prečíta aj dvakrát v jednej požiadavke hlboko pod cpu_ms: 50. Bez absolútneho
+  // času: rast je lineárny a celé čítanie stojí najviac 20× JSON.parse toho istého textu (dnes ≈ 6×).
+  // A manifest at the limits parses linearly and costs at most 20 × JSON.parse of the same text.
+  it('parses a manifest at the limits linearly and within 20 × JSON.parse (Strážca S1)', () => {
+    const naLimite = (n: number): string => s((v) => {
+      const zaklad = Object.keys(subory(v)).length;
+      for (let i = 0; i < n - zaklad; i += 1) subory(v)[`/clanky/clanok-${String(i).padStart(4, '0')}-${'x'.repeat(48)}/`] = { hash: H('1'), typ: 'html', velkost: 123_456 };
+    });
+    const citaj = (t: string): boolean => parseManifest(t, { portal: portal(), domena: DOMENA }).ok;
+    const text = naLimite(LIMITY_TLACE.cesty);
+    assert.ok(citaj(text));
+    assert.ok(text.length <= LIMITY_TLACE.manifest, `${text.length} B`);
+    const pomer = pomerRastu((n) => naLimite(n), citaj, LIMITY_TLACE.cesty / 4);
+    assert.ok(pomer < LINEARNE, `rast ${pomer.toFixed(2)}`);
+    const cpu = (f: () => unknown): number => {
+      let najmenej = Number.POSITIVE_INFINITY;
+      for (let i = 0; i < 5; i += 1) {
+        const start = process.cpuUsage();
+        for (let j = 0; j < 10; j += 1) f();
+        const { user, system } = process.cpuUsage(start);
+        najmenej = Math.min(najmenej, user + system);
+      }
+      return najmenej;
+    };
+    const rozpocet = cpu(() => citaj(text)) / Math.max(cpu(() => JSON.parse(text)), 1);
+    assert.ok(rozpocet < 20, `${rozpocet.toFixed(1)} × JSON.parse`);
+    assert.deepEqual(chyby(naLimite(LIMITY_TLACE.cesty + 1)), ['/subory manifest.tooManyPaths']);
+  });
+
   it('limits the number of paths before reading them and stops after 100 issues', () => {
     const many = s((v) => {
       for (let i = 0; i < LIMITY_TLACE.cesty; i += 1) subory(v)[`/p${i}/`] = { hash: H('1'), typ: 'html', velkost: 1 };

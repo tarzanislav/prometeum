@@ -32,12 +32,15 @@ export const TYPY_OBSAHU: Readonly<Record<TypSuboru, string>> = record({
 const KIB = 1024;
 const MIB = 1024 * KIB;
 
-/** Limity tlače a manifestu (ADR-0016, bod 2 a 3). / Print and manifest limits. */
+/**
+ * Limity tlače a manifestu (ADR-0016, bod 2 a 3). Manifest na limite sa musí prečítať hlboko pod `cpu_ms: 50` aj
+ * dvakrát v jednej požiadavke (Strážca S1): 1 000 ciest / 256 KiB ≈ 3 ms v Node.js. / Print and manifest limits.
+ */
 export const LIMITY_TLACE = record({
   /** bajty manifestu / manifest bytes */
-  manifest: MIB,
+  manifest: 256 * KIB,
   /** cesty v manifeste / paths in a manifest */
-  cesty: 5000,
+  cesty: 1000,
   /** najväčší objekt podľa typu / largest object by type */
   html: MIB,
   css: 256 * KIB,

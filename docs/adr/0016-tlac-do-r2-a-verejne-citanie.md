@@ -12,18 +12,18 @@ Krok 3 míľnika M1-5 má stránky z modelu ADR-0014/0015 vytlačiť (ADR-0002) 
 
 **Manifest v1** overí `parseManifest()` v jadre podľa pravidiel ADR-0011 (parse, don't trust; stabilné kódy chýb):
 `{ schema: 1, portal, domena, vytlacene, jazyky, predvolenyJazyk, subory: { "<cesta>": { hash, typ, velkost } }, nenajdene: { "<jazyk>": { hash, typ: "html", velkost } } }`.
-`portal`, `domena`, `jazyky` a `predvolenyJazyk` sa musia zhodovať s registrom a `PLATFORM_DOMAIN`; cesty sú kanonické (bod 3), stránky (`html`) končia `/`, ostatné sú len `/o/<hash>.<typ>` so zhodným hashom a typom; každý jazyk má úvod a 404. `hash` = SHA-256 (64 malých hex) a zároveň silný ETag. Limity: manifest 1 MiB a 5 000 ciest, HTML a obrázok 1 MiB, CSS 256 KiB.
+`portal`, `domena`, `jazyky` a `predvolenyJazyk` sa musia zhodovať s registrom a `PLATFORM_DOMAIN`; cesty sú kanonické (bod 3), stránky (`html`) končia `/`, ostatné sú len `/o/<hash>.<typ>` so zhodným hashom a typom; každý jazyk má úvod a 404. `hash` = SHA-256 (64 malých hex) a zároveň silný ETag. Limity: manifest 256 KiB a 1 000 ciest (na limite ≈ 3 – 7 ms parsovania v Node.js, aj dvakrát v požiadavke pod `cpu_ms: 50`), HTML a obrázok 1 MiB, CSS 256 KiB.
 
 **Adresy:** `/` = predvolený jazyk portálu, ostatné `/cs/`, `/en/` (ADR-0008); stránky `/<slug>/…/` (segmenty `[a-z0-9-]`, ≤ 3 úrovne, rovnaký slug vo všetkých jazykoch); stránkovanie v ceste (`/novinky/strana-2/`); CSS témy a obrázky `/o/<hash>.<typ>`; spoločné CSS a písma `/assets/` (bod 9). Prvý segment s dvoma znakmi, `o`, `assets`, `cdn-cgi` a `.well-known` stránky nepoužijú. `/robots.txt` nie je v R2: politika V1 je spoločná, text je konštanta jadra (ADR-0017) a `site/robots.txt` sa jej rovná (CI).
 
 **3. Cesta → položka manifestu** – čistá funkcia jadra `resolvePath(cesta, manifest)`:
 - vstup je `URL.pathname`; dotaz sa **nikdy** nepoužije (odkazy s `fbclid` fungujú, cache sa nedá obísť);
-- dĺžka > 256, `%` (aj `%2e`, `%2f`, `%00`), znak mimo `[A-Za-z0-9/._-]`, prázdny segment (`//`), segment `.`, `..` či začínajúci bodkou → 404;
+- dĺžka > 256, `%` (aj `%2f`, `%00`), znak mimo `[A-Za-z0-9/._-]`, prázdny segment (`//`), segment `.`, `..` či začínajúci bodkou → 404 (bodkové segmenty vrátane `%2e` rozloží už parser URL – `/a/%2e%2e/` príde ako `/`);
 - **301 na kanonickú cestu bez dotazu, len ak cieľ je v manifeste:** veľké písmená, chýbajúca koncová lomka, `…/index.html`, predpona predvoleného jazyka (`/sk/x/` → `/x/`) – vždy jediným presmerovaním;
 - inak položka manifestu, alebo 404 v jazyku predpony (inak predvolenom).
 **Kľúč R2 vzniká len z overenej položky** (`<slug>/o/<hash>.<typ>`), nikdy z textu požiadavky: prechod adresárom ani cudzí portál nie sú možné konštrukciou a neznáma cesta stojí 0 operácií R2 (T22).
 
-**4. Manifest bez R2 pri každej požiadavke.** (L1) pamäť izolátu – mapa podľa slugu z registra, najviac 8 manifestov (LRU), nikdy podľa vstupu; (L2) Cache API, kľúč `https://<hostiteľ>/.prometeum/manifest`, uložený 24 h s časom získania; (L3) R2 s limitom 1,5 s. Manifest je čerstvý 60 s od získania z R2; súbežné obnovy jedného portálu aj čítania jedného objektu sa v izoláte zlúčia.
+**4. Manifest bez R2 pri každej požiadavke.** (L1) pamäť izolátu – mapa podľa slugu z registra, najviac 8 manifestov (LRU), nikdy podľa vstupu; (L2) Cache API, kľúč `https://<hostiteľ>/.prometeum/manifest`, uložený 24 h s časom získania v hlavičke – parsuje sa, len ak je čerstvý alebo ak R2 zlyhá; (L3) R2 s limitom 1,5 s. Manifest je čerstvý 60 s od získania z R2; súbežné obnovy jedného portálu aj čítania jedného objektu sa v izoláte zlúčia.
 
 | Situácia | Operácie R2 (trieda B) | CPU a cena (odhad, overí T01) |
 |---|---|---|
@@ -31,7 +31,7 @@ Krok 3 míľnika M1-5 má stránky z modelu ADR-0014/0015 vytlačiť (ADR-0002) 
 | 304 podľa hashu z manifestu, HEAD | 0 (ani Cache API) | ≈ 0,3 ms |
 | T03, T22 neznáma cesta | 0 (404 portálu z Cache API) | ≈ 0,5 ms |
 | prvé čítanie objektu v DC | 1 na objekt a verziu, ≤ 1 za 24 h | + SHA-256 |
-| manifest | ≤ 1 na DC a portál za 60 s (20 DC ≈ 0,9 z 10 mil./mes. zadarmo) | parsovanie ≤ 10 ms za 60 s |
+| manifest | ≤ 1 na DC a portál za 60 s (20 DC ≈ 0,9 z 10 mil./mes. zadarmo) | parsovanie ≈ 1 ms, na limite ≈ 3 – 7 ms, raz za 60 s |
 | T04 náhodná subdoména | 0 – DNS ju nepreloží (ADR-0017) | 0 |
 | T35 1 IP na hranici 1 500/10 s, 24 h | 0 | ≈ 13 mil. požiadaviek ≈ 4 $/deň (ADR-0017) |
 
@@ -70,7 +70,7 @@ Všetky odmietnuté:
 + M1-5 nezavádza nič dočasné: M1-6 pridá zapisovateľa, verejný Worker ostáva.
 − Skutočný obsah knižnice bude naživo až v M1-6.
 − Nová tlač sa prejaví do ≈ 2 min (manifest 60 s + HTML 60 s v prehliadači).
-− Prvé čítanie objektu v DC počíta SHA-256; portál nad 5 000 ciest potrebuje delený manifest.
+− Prvé čítanie objektu v DC počíta SHA-256; portál nad 1 000 ciest potrebuje delený manifest.
 
 ## Otvorené otázky
 - Model položiek dotazov (článok, oznam…) a stránka detailu v ADR-0015 chýbajú – doplnok pred tlačou dotazov; dovtedy ukážky s ručnými položkami.

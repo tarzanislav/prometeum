@@ -443,6 +443,37 @@ describe('T20 and T15 – R2 outage, delay and bad content', () => {
   });
 });
 
+describe('manifest from the cache only when fresh or as a backup (Strážca S1)', () => {
+  const L2 = `${KNIZNICA}/.prometeum/manifest`;
+
+  it('with a stale cache copy and a working R2 the cached manifest is never read', async () => {
+    assert.equal((await p.get(`${KNIZNICA}/novinky/`)).status, 200);
+    assert.ok(p.kes.zaznamy.has(L2));
+    p.hodiny.posun(CERSTVOST_MS + 1);
+    // Nový izolát aj ten istý: L1 aj L2 sú staré, R2 funguje → parsuje sa len manifest z R2.
+    for (const pamat of [p.pamat, new PamatIzolatu()]) {
+      const r2 = p.r2.pocty.get('kniznica/manifest.json') ?? 0;
+      assert.equal((await p.get(`${KNIZNICA}/novinky/`, {}, { tlac: { ...p.context().tlac!, pamat } })).status, 200);
+      assert.equal(p.r2.pocty.get('kniznica/manifest.json'), r2 + 1);
+      assert.equal(p.kes.citaniTiel.get(L2) ?? 0, 0, 'telo L2 sa nečítalo');
+      p.hodiny.posun(CERSTVOST_MS + 1);
+    }
+  });
+
+  it('reads the cached manifest when it is fresh, and as a backup when R2 fails', async () => {
+    await p.get(`${KNIZNICA}/novinky/`);
+    const cerstvy = new PamatIzolatu();
+    assert.equal((await p.get(`${KNIZNICA}/novinky/`, {}, { tlac: { ...p.context().tlac!, pamat: cerstvy } })).status, 200);
+    assert.equal(p.kes.citaniTiel.get(L2), 1);
+    p.hodiny.posun(CERSTVOST_MS + 1);
+    p.r2.vypadok = true;
+    const zaloha = await p.get(`${KNIZNICA}/novinky/`, {}, { tlac: { ...p.context().tlac!, pamat: new PamatIzolatu() } });
+    assert.equal(zaloha.status, 200);
+    assert.equal(await zaloha.text(), p.kniznica.tela.get('/novinky/'));
+    assert.equal(p.kes.citaniTiel.get(L2), 2);
+  });
+});
+
 describe('T17 – every kind of response carries the full set of security headers', () => {
   // Rýchla sada: 1 000 odpovedí; 100 000 a viac beží v Laboratóriu (audit S9). / 1 000 here, 100 000 in the Lab.
   it('1 000 responses: 200, 301, 304, 404, 405, 421, 503 and robots', async () => {
