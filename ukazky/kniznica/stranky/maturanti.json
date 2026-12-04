@@ -1,0 +1,397 @@
+{
+  "schema": 1,
+  "sekcie": [
+    {
+      "typ": "uvod",
+      "variant": "delene",
+      "obrazokStrana": "vpravo",
+      "pomer": "3:2",
+      "nadtitulok": {
+        "sk": "Maturita · školský rok [2026/2027]",
+        "en": "School leaving exams · [2026/2027]"
+      },
+      "nadpis": {
+        "sk": "Studnica materiálov k maturite",
+        "cs": "Studnice materiálů k maturitě",
+        "en": "A well of exam materials"
+      },
+      "perex": {
+        "sk": [
+          {
+            "type": "text",
+            "text": "Rozbory diel, zoznamy literatúry, testy a prezentácie – triedené podľa predmetu a typu."
+          }
+        ],
+        "en": [
+          {
+            "type": "text",
+            "text": "Analyses, reading lists, tests and presentations, sorted by subject and type."
+          }
+        ]
+      },
+      "tlacidla": [
+        {
+          "odkaz": "#s-materialy",
+          "text": {
+            "sk": "Najnovšie materiály",
+            "en": "Latest materials"
+          },
+          "druh": "hlavne"
+        }
+      ],
+      "obrazok": {
+        "subor": "zlozky",
+        "sirka": 960,
+        "vyska": 600,
+        "alt": {
+          "sk": "Zložky s materiálmi k maturite",
+          "en": "Folders with exam materials"
+        }
+      }
+    },
+    {
+      "typ": "mriezka",
+      "id": "predmety",
+      "nadpis": {
+        "sk": "Predmety",
+        "en": "Subjects"
+      },
+      "karta": "ikona-vedla",
+      "maxStlpcov": 4,
+      "polozky": [
+        {
+          "nazov": {
+            "sk": "Slovenský jazyk a literatúra",
+            "en": "Slovak language and literature"
+          },
+          "popis": {
+            "sk": [
+              {
+                "type": "text",
+                "text": "[N] materiálov"
+              }
+            ]
+          },
+          "ikona": "kniha",
+          "kategoria": 0,
+          "odkaz": "#s-materialy"
+        },
+        {
+          "nazov": {
+            "sk": "Dejepis",
+            "en": "History"
+          },
+          "popis": {
+            "sk": [
+              {
+                "type": "text",
+                "text": "[N] materiálov"
+              }
+            ]
+          },
+          "ikona": "svitok",
+          "kategoria": 3,
+          "odkaz": "#s-materialy"
+        },
+        {
+          "nazov": {
+            "sk": "Informatika",
+            "en": "Computer science"
+          },
+          "popis": {
+            "sk": [
+              {
+                "type": "text",
+                "text": "[N] materiálov"
+              }
+            ]
+          },
+          "ikona": "pocitac",
+          "kategoria": 5,
+          "odkaz": "#s-materialy"
+        },
+        {
+          "nazov": {
+            "sk": "Anglický jazyk",
+            "en": "English"
+          },
+          "popis": {
+            "sk": [
+              {
+                "type": "text",
+                "text": "[N] materiálov"
+              }
+            ]
+          },
+          "ikona": "zemegula",
+          "kategoria": 4,
+          "odkaz": "#s-materialy"
+        }
+      ]
+    },
+    {
+      "typ": "tabulka",
+      "id": "materialy",
+      "nadpis": {
+        "sk": "Najnovšie materiály",
+        "en": "Latest materials"
+      },
+      "popis": {
+        "sk": "Posledné pridané materiály. Súbory sú vo formáte PDF alebo DOCX.",
+        "en": "Recently added materials in PDF or DOCX."
+      },
+      "stlpce": [
+        "nazov",
+        "typ",
+        "predmet",
+        "velkost",
+        "subor"
+      ],
+      "vedlajsie": [
+        "typ",
+        "velkost"
+      ],
+      "dotaz": {
+        "zdroj": "materialy",
+        "poradie": "najnovsie",
+        "pocet": 8
+      }
+    },
+    {
+      "typ": "mriezka",
+      "nadpis": {
+        "sk": "Čítanka k maturite",
+        "en": "Exam reading list"
+      },
+      "perex": {
+        "sk": [
+          {
+            "type": "text",
+            "text": "Výber diel na čítanie pred maturitou. Zoznam dopĺňajú učitelia."
+          }
+        ],
+        "en": [
+          {
+            "type": "text",
+            "text": "Books to read before the exam, chosen by teachers."
+          }
+        ]
+      },
+      "karta": "obalka",
+      "ram": "okraj",
+      "polozky": [
+        {
+          "nazov": {
+            "sk": "[Názov diela 1]"
+          },
+          "stitok": {
+            "sk": "Novela"
+          },
+          "podpis": {
+            "sk": "[Autor]"
+          },
+          "kategoria": 5
+        },
+        {
+          "nazov": {
+            "sk": "[Názov diela 2]"
+          },
+          "stitok": {
+            "sk": "Epická skladba"
+          },
+          "podpis": {
+            "sk": "[Autor]"
+          },
+          "kategoria": 0
+        },
+        {
+          "nazov": {
+            "sk": "[Názov diela 3]"
+          },
+          "stitok": {
+            "sk": "Povesti"
+          },
+          "podpis": {
+            "sk": "[Autor]"
+          },
+          "kategoria": 1
+        },
+        {
+          "nazov": {
+            "sk": "[Názov diela 4]"
+          },
+          "stitok": {
+            "sk": "Román"
+          },
+          "podpis": {
+            "sk": "[Autor]"
+          },
+          "kategoria": 2
+        },
+        {
+          "nazov": {
+            "sk": "[Názov diela 5]"
+          },
+          "stitok": {
+            "sk": "Dráma"
+          },
+          "podpis": {
+            "sk": "[Autor]"
+          },
+          "kategoria": 4
+        },
+        {
+          "nazov": {
+            "sk": "[Názov diela 6]"
+          },
+          "stitok": {
+            "sk": "Poézia"
+          },
+          "podpis": {
+            "sk": "[Autor]"
+          },
+          "kategoria": 3
+        }
+      ]
+    },
+    {
+      "typ": "cislovany-zoznam",
+      "variant": "kroky-karty",
+      "nadtitulok": {
+        "sk": "Návod v 4 krokoch",
+        "en": "A guide in 4 steps"
+      },
+      "nadpis": {
+        "sk": "Ako sa pripraviť na ústnu maturitu",
+        "en": "How to prepare for the oral exam"
+      },
+      "polozky": [
+        {
+          "nazov": {
+            "sk": "Zistite, čo vás čaká",
+            "en": "Find out what to expect"
+          },
+          "popis": {
+            "sk": [
+              {
+                "type": "text",
+                "text": "Prečítajte si zoznam tém a podmienky skúšky."
+              }
+            ],
+            "en": [
+              {
+                "type": "text",
+                "text": "Read the list of topics and the exam rules."
+              }
+            ]
+          },
+          "ikona": "otaznik",
+          "kategoria": 0
+        },
+        {
+          "nazov": {
+            "sk": "Čítajte a robte si poznámky",
+            "en": "Read and take notes"
+          },
+          "popis": {
+            "sk": [
+              {
+                "type": "text",
+                "text": "Zapíšte si obdobie, žáner a hlavné postavy."
+              }
+            ],
+            "en": [
+              {
+                "type": "text",
+                "text": "Note the period, genre and main characters."
+              }
+            ]
+          },
+          "ikona": "pero",
+          "kategoria": 3
+        },
+        {
+          "nazov": {
+            "sk": "Hovorte nahlas",
+            "en": "Speak out loud"
+          },
+          "popis": {
+            "sk": [
+              {
+                "type": "text",
+                "text": "Odpovede si precvičte nahlas."
+              }
+            ],
+            "en": [
+              {
+                "type": "text",
+                "text": "Practise your answers out loud."
+              }
+            ]
+          },
+          "ikona": "mikrofon",
+          "kategoria": 5
+        },
+        {
+          "nazov": {
+            "sk": "Deň pred skúškou",
+            "en": "The day before"
+          },
+          "popis": {
+            "sk": [
+              {
+                "type": "text",
+                "text": "Zopakujte si osnovy a choďte včas spať."
+              }
+            ],
+            "en": [
+              {
+                "type": "text",
+                "text": "Revise your outlines and go to bed early."
+              }
+            ]
+          },
+          "ikona": "hodiny",
+          "kategoria": 4
+        }
+      ]
+    },
+    {
+      "typ": "vyzva",
+      "povrch": "akcent-plocha",
+      "sirkaPozadia": "cela",
+      "motiv": "ciapka-kniha",
+      "nadtitulok": {
+        "sk": "Pre učiteľov",
+        "en": "For teachers"
+      },
+      "nadpis": {
+        "sk": "Pridajte materiál",
+        "en": "Add a material"
+      },
+      "text": {
+        "sk": [
+          {
+            "type": "text",
+            "text": "Máte dobrý rozbor, test alebo prezentáciu? Pošlite ich knižnici – pred zverejnením ich skontrolujeme."
+          }
+        ],
+        "en": [
+          {
+            "type": "text",
+            "text": "Send us a good analysis, test or presentation; we check it before publishing."
+          }
+        ]
+      },
+      "tlacidla": [
+        {
+          "odkaz": "mailto:kniznica@skola.example",
+          "text": {
+            "sk": "Poslať materiál",
+            "en": "Send a material"
+          }
+        }
+      ]
+    }
+  ]
+}

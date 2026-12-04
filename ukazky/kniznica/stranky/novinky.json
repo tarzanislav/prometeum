@@ -1,0 +1,118 @@
+{
+  "schema": 1,
+  "sekcie": [
+    {
+      "typ": "uvod",
+      "variant": "jednoduchy",
+      "nadtitulok": {
+        "sk": "Knižnica",
+        "cs": "Knihovna",
+        "en": "Library"
+      },
+      "nadpis": {
+        "sk": "Novinky z knižnice",
+        "cs": "Novinky z knihovny",
+        "en": "Library news"
+      },
+      "perex": {
+        "sk": [
+          {
+            "type": "text",
+            "text": "Nové knihy, podujatia, súťaže a jazykové okienko – všetko na jednom mieste. Vyberte si, čo vás zaujíma."
+          }
+        ],
+        "en": [
+          {
+            "type": "text",
+            "text": "New books, events, competitions and language tips – all in one place."
+          }
+        ]
+      }
+    },
+    {
+      "typ": "zoznam",
+      "variant": "oznamy",
+      "povrch": "varovanie",
+      "nadpis": {
+        "sk": "Dôležité oznamy",
+        "en": "Important notices"
+      },
+      "dotaz": {
+        "zdroj": "oznamy",
+        "poradie": "najnovsie",
+        "pocet": 2
+      }
+    },
+    {
+      "typ": "dvojstlpec",
+      "pomer": "2:1",
+      "mobilPoradie": "hlavny-prvy",
+      "hlavny": {
+        "typ": "zoznam",
+        "id": "spravy",
+        "variant": "riadky-miniatura",
+        "nadpis": {
+          "sk": "Najnovšie správy",
+          "en": "Latest news"
+        },
+        "dotaz": {
+          "zdroj": "clanky",
+          "filter": "kniznica",
+          "poradie": "najnovsie",
+          "pocet": 5
+        },
+        "filtre": true,
+        "strankovanie": true
+      },
+      "bocny": {
+        "typ": "kalendar",
+        "id": "kalendar",
+        "povrch": "plocha",
+        "ram": "okraj",
+        "nadpis": {
+          "sk": "Kalendár podujatí",
+          "en": "Events"
+        },
+        "dotaz": {
+          "zdroj": "udalosti",
+          "poradie": "najblizsie",
+          "pocet": 5
+        },
+        "mesiace": 1
+      }
+    },
+    {
+      "typ": "vyzva",
+      "povrch": "akcent",
+      "sirkaPozadia": "cela",
+      "motiv": "obalka-list",
+      "nadpis": {
+        "sk": "Novinky e-mailom",
+        "en": "News by e-mail"
+      },
+      "text": {
+        "sk": [
+          {
+            "type": "text",
+            "text": "Odber noviniek pripravujeme. Zatiaľ nám napíšte – radi odpovieme."
+          }
+        ],
+        "en": [
+          {
+            "type": "text",
+            "text": "A newsletter is coming. Until then, write to us."
+          }
+        ]
+      },
+      "tlacidla": [
+        {
+          "odkaz": "mailto:kniznica@skola.example",
+          "text": {
+            "sk": "Napíšte nám",
+            "en": "Write to us"
+          }
+        }
+      ]
+    }
+  ]
+}

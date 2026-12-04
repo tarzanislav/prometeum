@@ -1,0 +1,76 @@
+[
+  {
+    "id": "odp-1",
+    "zverejnene": true,
+    "nazov": {
+      "sk": "[Názov knihy 1]"
+    },
+    "podpis": {
+      "sk": "[Autor knihy] · odporúča [Meno, trieda]"
+    },
+    "stitok": {
+      "sk": "Novela"
+    },
+    "popis": {
+      "sk": "Prečítal som ju za jeden večer a stále na ňu myslím."
+    },
+    "datum": "2026-11-30",
+    "odkaz": {
+      "stranka": "domov"
+    },
+    "kategoria": 5
+  },
+  {
+    "id": "odp-2",
+    "zverejnene": true,
+    "nazov": {
+      "sk": "[Názov knihy 2]"
+    },
+    "podpis": {
+      "sk": "[Autor knihy] · odporúča [Meno, trieda]"
+    },
+    "stitok": {
+      "sk": "Epická skladba"
+    },
+    "popis": {
+      "sk": "Krásny jazyk a silný príbeh."
+    },
+    "datum": "2026-11-22",
+    "odkaz": {
+      "stranka": "domov"
+    },
+    "kategoria": 2
+  },
+  {
+    "id": "odp-3",
+    "zverejnene": true,
+    "nazov": {
+      "sk": "[Názov knihy 3]"
+    },
+    "podpis": {
+      "sk": "[Autor knihy] · odporúča [Meno, trieda]"
+    },
+    "stitok": {
+      "sk": "Povesti"
+    },
+    "popis": {
+      "sk": "Ideálne na čítanie nahlas."
+    },
+    "datum": "2026-11-15",
+    "odkaz": {
+      "stranka": "domov"
+    },
+    "kategoria": 1
+  },
+  {
+    "id": "odp-koncept",
+    "zverejnene": false,
+    "nazov": {
+      "sk": "[NEZVEREJNENÉ] Odporúčanie čaká na schválenie"
+    },
+    "datum": "2026-12-01",
+    "odkaz": {
+      "stranka": "domov"
+    }
+  }
+]

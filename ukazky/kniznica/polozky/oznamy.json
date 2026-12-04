@@ -1,0 +1,49 @@
+[
+  {
+    "id": "zatvorene-sviatky",
+    "zverejnene": true,
+    "nazov": {
+      "sk": "Počas vianočných prázdnin je knižnica zatvorená",
+      "en": "The library is closed over the holidays"
+    },
+    "popis": {
+      "sk": "Knihy vráťte do 19. decembra alebo do schránky pri vchode."
+    },
+    "datum": "2026-12-02",
+    "odkaz": {
+      "stranka": "novinky"
+    },
+    "stitok": {
+      "sk": "Otváracie hodiny",
+      "en": "Opening hours"
+    }
+  },
+  {
+    "id": "nove-preukazy",
+    "zverejnene": true,
+    "nazov": {
+      "sk": "Prváci si môžu vyzdvihnúť preukazy"
+    },
+    "popis": {
+      "sk": "Preukaz dostanete v knižnici cez veľkú prestávku."
+    },
+    "datum": "2026-11-26",
+    "odkaz": {
+      "stranka": "novinky"
+    },
+    "stitok": {
+      "sk": "Výpožičky"
+    }
+  },
+  {
+    "id": "oznam-koncept",
+    "zverejnene": false,
+    "nazov": {
+      "sk": "[NEZVEREJNENÉ] Oznam v príprave"
+    },
+    "datum": "2026-12-03",
+    "odkaz": {
+      "stranka": "novinky"
+    }
+  }
+]
