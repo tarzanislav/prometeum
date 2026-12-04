@@ -3,10 +3,10 @@
 // for a `[data-povrch]` subtree, derived from numbers only and checked in all four themes by the ADR-0012 rules.
 import { maxSytost, oklch, vGamute, type Oklch } from './farby.ts';
 import {
-  FAREBNE_TOKENY, ROLY, TEMY_ID, TMAVE, VYSOKY_KONTRAST, ZAKLAD, odvodTemu, skontrolujTemu,
+  FAREBNE_TOKENY, ROLY, TEMY_ID, ZAKLAD, jeTmava, jeVysokyKontrast, odvodTemu, skontrolujTemu,
   type Akcent, type FarebnyToken, type RolyAkcentu, type Tema, type TemaId, type ZakladTemy,
 } from './temy.ts';
-import { zaznam } from './zaznam.ts';
+import { nemenne, zaznam } from './zaznam.ts';
 
 /** Najviac odtieňov kategórií v téme. / Maximum number of category hues in a theme. */
 export const MAX_KATEGORII = 8;
@@ -70,9 +70,9 @@ export type RolyPolarity = Readonly<Record<Polarita, Readonly<Record<TemaId, Rol
  * tmavé témy majú tmavý text na akcente vždy (ADR-0012) a vysoký kontrast by pri opačnej polarite 7 : 1 nesplnil.
  * Accent roles per polarity; only the light theme changes, high contrast cannot reach 7 : 1 the other way.
  */
-export const ROLY_POLARITY: RolyPolarity = Object.freeze({
+export const ROLY_POLARITY: RolyPolarity = nemenne({
   'svetly-text': ROLY,
-  'tmavy-text': Object.freeze({ ...ROLY, svetla: Object.freeze({ ...ROLY.svetla, akcent: [61, 1] as const }) }),
+  'tmavy-text': { ...ROLY, svetla: { ...ROLY.svetla, akcent: [61, 1] as const } },
 });
 const TMAVY_TEXT_NA_AKCENTE = oklch(16, 0.02, 45);
 
@@ -81,13 +81,13 @@ const TEXTY_NEUTRALOV = ['text', 'text-tlmeny', 'akcent-na'] as const;
 const SYTOST_POZADIA = ZAKLAD.svetla.pozadie.c;
 // Na akcentovom páse má všetko popredie farbu textu na akcente; tlačidlo je obrátené (výplň = text pásu).
 // On the accent band every foreground takes the on-accent colour; the button is inverted.
-const POPREDIE_PASU: readonly FarebnyToken[] = [
+const POPREDIE_PASU: readonly FarebnyToken[] = nemenne([
   'text', 'text-tlmeny', 'odkaz', 'okraj', 'okraj-ovladac', 'akcent', 'zameranie', 'uspech', 'varovanie', 'chyba',
-];
+]);
 /** Tmavý povrch = plocha tmavej témy (vo svetlých témach ich tmavý náprotivok). / The dark surface's theme. */
-const TMAVY_NAPROTIVOK: Readonly<Record<TemaId, TemaId>> = {
+const TMAVY_NAPROTIVOK: Readonly<Record<TemaId, TemaId>> = nemenne({
   svetla: 'tmava', tmava: 'tmava', kontrast: 'kontrast-tmava', 'kontrast-tmava': 'kontrast-tmava',
-};
+});
 // Sýtosť sa pri nesplnenom kontraste znižuje v 10 krokoch až po sivú (ako prisposobTemy, ADR-0012).
 const KROKY = 10;
 
@@ -103,7 +103,7 @@ function sytostKroku(sytost: number, krok: number): number {
 
 /** Spĺňa povrch gamut a všetky dvojice ADR-0012 (vysoký kontrast 7 : 1)? / Gamut and every ADR-0012 pair. */
 export function povrchVyhovuje(povrch: Tema, id: TemaId): boolean {
-  return FAREBNE_TOKENY.every((token) => vGamute(povrch[token])) && skontrolujTemu(povrch, VYSOKY_KONTRAST.has(id)).length === 0;
+  return FAREBNE_TOKENY.every((token) => vGamute(povrch[token])) && skontrolujTemu(povrch, jeVysokyKontrast(id)).length === 0;
 }
 
 function zakladTemy(id: TemaId, polarita: Polarita, neutraly: Neutraly | null, podiel: number): ZakladTemy {
@@ -115,8 +115,8 @@ function zakladTemy(id: TemaId, polarita: Polarita, neutraly: Neutraly | null, p
     vysledok[token] = farba(l * 100, (c * neutraly.sytost * podiel) / SYTOST_POZADIA, neutraly.odtien);
   }
   for (const token of TEXTY_NEUTRALOV) vysledok[token] = farba(zaklad[token].l * 100, zaklad[token].c * podiel, neutraly.odtienTextu);
-  if (!TMAVE.has(id)) {
-    const svetlost = VYSOKY_KONTRAST.has(id) ? Math.min(neutraly.svetlostTextu, zaklad.text.l * 100) : neutraly.svetlostTextu;
+  if (!jeTmava(id)) {
+    const svetlost = jeVysokyKontrast(id) ? Math.min(neutraly.svetlostTextu, zaklad.text.l * 100) : neutraly.svetlostTextu;
     vysledok.text = farba(svetlost, zaklad.text.c * podiel, neutraly.odtienTextu);
   }
   return vysledok;

@@ -1,9 +1,9 @@
 // Lýceum – vzorová téma šablóny ako dáta (ADR-0014, katalóg C3). Farby = predvolené témy ADR-0012; prejde overením
 // aj kontrolou farieb bez úprav (test). / The Lyceum sample theme as plain data; passes parsing and colour checks as is.
 import type { TemaSablony } from '../sablona.ts';
-import { hlbokoZmraz } from '../zaznam.ts';
+import { nemenne } from '../zaznam.ts';
 
-export const LYCEUM: TemaSablony = hlbokoZmraz<TemaSablony>({
+export const LYCEUM: TemaSablony = nemenne<TemaSablony>({
   schema: 1,
   id: 'lyceum',
   charakter: 'vyvazena',

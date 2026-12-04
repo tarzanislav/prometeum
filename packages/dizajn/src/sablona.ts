@@ -6,7 +6,7 @@ import {
   type FarbyPovrchov, type Neutraly, type Polarita, type Povrch, type RolyPolarity,
 } from './povrchy.ts';
 import { overAkcent, type Akcent } from './temy.ts';
-import { hlbokoZmraz, zaznam } from './zaznam.ts';
+import { nemenne, zaznam } from './zaznam.ts';
 
 export const SCHEMA_TEMY = 1;
 
@@ -21,7 +21,7 @@ export const LIMITY_TEMY = zaznam({
  * Voľby (enumy) témy; hodnoty sú stabilné, nové sa len pridávajú (rozšírenie bez zmeny `schema`).
  * Enum choices; values are stable and only ever added.
  */
-export const VOLBY_TEMY = hlbokoZmraz({
+export const VOLBY_TEMY = nemenne({
   charakter: ['vyvazena', 'obrazova', 'textova', 'dynamicka', 'umelecka'],
   polarita: POLARITY,
   farbaOkraja: ['jemna', 'kontrastna'],
