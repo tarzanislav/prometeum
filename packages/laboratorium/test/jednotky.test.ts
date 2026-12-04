@@ -217,9 +217,10 @@ describe('T09 – nástroje', () => {
         for (let i = 0; i < text.length; i += 1) for (let j = 0; j < text.length; j += 1) x += i ^ j;
         return x;
       },
-      3000,
+      1000,
     );
     assert.equal(kvadraticka.ok, false, JSON.stringify(kvadraticka));
+    assert.ok(kvadraticka.pomer > 8 && kvadraticka.t4nMs > kvadraticka.tnMs);
   });
 
   it('nájde literály RegExp v zdroji a preskočí delenie', () => {

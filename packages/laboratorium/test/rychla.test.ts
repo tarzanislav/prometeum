@@ -1,7 +1,7 @@
 // Rýchla sada Laboratória (ADR-0020, bod 8) – beží v `pnpm run test` pri každom PR, ≤ 60 s: skutočný verejný Worker
 // s produkčnou konfiguráciou vo workerd, R2 naplnené tlačou ukážky knižnice, krátke verzie scenárov T00 – T35
 // (T02, T03, T06/T07, T09, T13, T15, T20 – T22 s kritériami; T00, T01, T04, T35 len dym) a veľkosť balíka Workera
-// voči zaklad.json. CPU a latencie sa tu neposudzujú (súbežné testy) – to robí skript `lab`.
+// voči zaklad.json. CPU, latencie ani absolútne časy sa tu neposudzujú (súbežné testy, audit S9) – to robí skript `lab`.
 // The fast suite: short scenario variants against the real Worker in workerd plus the bundle-size baseline check.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -70,8 +70,8 @@ describe('rýchla sada laboratória vo workerd', { timeout: 90_000 }, () => {
     assert.ok(kriterium.ok, kriterium.hodnota);
   });
 
-  it('rýchla sada trvá ≤ 60 s', () => {
-    const sekundy = (performance.now() - zaciatok) / 1000;
-    assert.ok(sekundy <= 60, `${sekundy.toFixed(1)} s`);
+  // Trvanie sa len hlási (cieľ ≤ 60 s) – časy v rýchlej sade bez absolútnych limitov (audit S9). / Reported only.
+  it('hlási trvanie rýchlej sady (cieľ ≤ 60 s)', (t) => {
+    t.diagnostic(`rýchla sada laboratória: ${((performance.now() - zaciatok) / 1000).toFixed(1)} s`);
   });
 });

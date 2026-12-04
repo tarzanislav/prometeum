@@ -236,7 +236,7 @@ interface Pripad {
 /** Statusy, ktoré nevracia náš Worker, ale workerd pred ním (v produkcii okraj Cloudflaru). / Pre-Worker rejections. */
 const PRED_WORKEROM = new Set([0, 400, 413, 414, 431]);
 
-async function pripady(prostredie: Prostredie, zoznam: readonly Pripad[], limitMs: number): Promise<{ metriky: Metriky; kriteria: Kriterium[]; zle: string[]; statusy: string[] }> {
+async function pripady(prostredie: Prostredie, zoznam: readonly Pripad[], limitMs: number | null): Promise<{ metriky: Metriky; kriteria: Kriterium[]; zle: string[]; statusy: string[] }> {
   const zle: string[] = [];
   const statusy: string[] = [];
   let maxMs = 0;
@@ -256,14 +256,15 @@ async function pripady(prostredie: Prostredie, zoznam: readonly Pripad[], limitM
     statusy,
     kriteria: [
       k('každý prípad má očakávaný status (nikdy 500) a hlavičky', zle.length === 0, zle.length === 0 ? `${zoznam.length} prípadov` : zle.join('; ')),
-      k(`najpomalší prípad ≤ ${limitMs} ms`, maxMs <= limitMs, `${Math.round(maxMs)} ms`),
+      // Absolútny čas len v dlhom behu; rýchla sada beží súbežne s inými testami (časy ako pomer, audit S9).
+      ...(limitMs === null ? [] : [k(`najpomalší prípad ≤ ${limitMs} ms`, maxMs <= limitMs, `${Math.round(maxMs)} ms`)]),
       k('0 čítaní objektov z R2', metriky.r2.objekty === 0, metriky.r2.objekty),
     ],
   };
 }
 
 /** T06 – obrie URL (cesta 256/257 znakov, 16 KB, 100 KB; dotaz 64 KB). / Huge URLs. */
-export const t06: Scenar = async (prostredie) => {
+export const t06: Scenar = async (prostredie, volby) => {
   const p = portal(prostredie, 'kniznica');
   await zahrej(prostredie, [get(p, '/'), get(p, '/novinky/'), get(p, '/nic/')]);
   const cez = (cesta: string, ocakavane: readonly number[]): Pripad => ({ nazov: `${cesta.slice(0, 24)}… (${cesta.length} B)`, ocakavane, poslat: () => posli(prostredie.ciel, get(p, cesta)) });
@@ -277,7 +278,7 @@ export const t06: Scenar = async (prostredie) => {
       cez(`/?${'q='.repeat(32 * 1024)}`, [200, 414, 431]),
       cez(`/novinky/?${'x'.repeat(8000)}`, [200]),
     ],
-    2000,
+    volby.rychla ? null : 2000,
   );
   return vysledok('T06', 'obrie URL – cesta 256 / 257 / 16 KB / 100 KB, dotaz 64 KB (zadanie: časť „T13“)', metriky, kriteria, statusy);
 };
@@ -291,7 +292,7 @@ export const t07: Scenar = async (prostredie, volby) => {
   const { metriky: m1, kriteria, statusy } = await pripady(
     prostredie,
     [s('100 hlavičiek × 1 KB', sto, [200, 431]), s('Accept-Language 8 KB, 800 × q', jazyky, [200]), s('1 hlavička 64 KB', { 'X-Lab': 'v'.repeat(64 * 1024) }, [0, 200, 400, 431]), s('1 000 krátkych hlavičiek', Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`X-${i}`, '1'])), [0, 200, 400, 431])],
-    2000,
+    volby.rychla ? null : 2000,
   );
   // Krátko a pomalšie: 100 KB hlavičiek na požiadavku nafúkne pamäť workerd (réžia Miniflare, nie náš kód).
   const pomalsie = { ...volby, rychlost: Math.max(1, Math.round(volby.rychlost / 4)) };
@@ -360,15 +361,15 @@ export const t09: Scenar = async (prostredie, volby) => {
     hostitel('kniznica.prometeum.app@evil.example', [400, 421]),
     hostitel('www.prometeum.app', [301]),
   ];
-  const http = await pripady(prostredie, zoznam, volby.rychla ? 1000 : 250);
+  const http = await pripady(prostredie, zoznam, volby.rychla ? null : 250);
   const zleSondy = sondy.filter((sonda) => !sonda.ok);
   return {
     ...vysledok('T09', 'najhoršie vstupy – ReDoS a O(n²) v procese, %, Unicode, bodky a dlhé mená cez HTTP', http.metriky, [
-      k('funkcie cesty a brány: t(2n)/t(n) ≤ 2,5 a čas v limite (n = 10⁵)', zleSondy.length === 0, zleSondy.length === 0 ? `${sondy.length} sond, najdlhšie ${Math.max(...sondy.map((s) => s.t2nMs))} ms` : JSON.stringify(zleSondy)),
+      k('funkcie cesty a brány: čas procesora t(4n)/t(n) ≤ 8 (4n = 10⁵)', zleSondy.length === 0, zleSondy.length === 0 ? `${sondy.length} sond, najväčší pomer ${Math.max(...sondy.map((s) => s.pomer))}` : JSON.stringify(zleSondy)),
       k('žiadny literál RegExp nerastie nadlineárne', prehliadka.podozrive.length === 0, prehliadka.podozrive.length === 0 ? `${prehliadka.vyrazov} výrazov × ${prehliadka.vstupov / Math.max(1, prehliadka.vyrazov)} vstupov` : JSON.stringify(prehliadka.podozrive)),
       ...http.kriteria,
     ]),
-    poznamky: [...sondy.map((s) => `${s.nazov}: n ${s.tnMs} ms, 2n ${s.t2nMs} ms (×${s.pomer})`), ...http.statusy],
+    poznamky: [...sondy.map((s) => `${s.nazov}: n ${s.tnMs} ms, 4n ${s.t4nMs} ms (pomer ${s.pomer})`), ...http.statusy],
   };
 };
 
@@ -517,10 +518,12 @@ export const t20: Scenar = async (prostredie, volby) => {
       const po = await prostredie.stav();
       const citani = (po.kluce[p.kluce.get('/novinky/') ?? ''] ?? 0) - (pred.kluce[p.kluce.get('/novinky/') ?? ''] ?? 0);
       if (citani > 1) zle.push(`R2 zahlcované: ${citani} čítaní jedného kľúča`);
-      await prostredie.nastav({ oneskorenieR2Ms: 3000 });
+      // Relatívne k vloženému oneskoreniu: Worker čaká limit 1,5 s, nie celé oneskorenie R2. / Relative to the delay.
+      const vlozene = 3000;
+      await prostredie.nastav({ oneskorenieR2Ms: vlozene });
       const pomala = await g('/maturanti/');
       oneskorenieMs = Math.round(pomala.ms);
-      if (!je503(pomala) || pomala.ms < 1400 || pomala.ms > 2600) zle.push(`oneskorené R2: ${pomala.status} za ${Math.round(pomala.ms)} ms`);
+      if (!je503(pomala) || pomala.ms < 1400 || pomala.ms >= vlozene) zle.push(`oneskorené R2: ${pomala.status} za ${Math.round(pomala.ms)} ms`);
       await prostredie.nastav({});
       if (!je503(await g('/novinky/'))) zle.push('odklad 10 s po chybe bez zálohy');
       if (!volby.rychla) {

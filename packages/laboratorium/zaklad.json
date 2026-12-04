@@ -2,10 +2,10 @@
   "schema": 1,
   "datum": "2026-12-04",
   "prah": 0.1,
-  "balik": { "bajty": 127465, "gzip": 33970 },
+  "balik": { "bajty": 99554, "gzip": 26488 },
   "cpuIndex": { "T01": 1.346, "T02": 1.347, "T03": 1.226, "T04": 0.953 },
   "informativne": {
-    "poznamka": "Priemer dvoch behov lab (45 s, 150/s, súbežnosť 128) na 2-jadrovom Linuxe, Node.js 22.23.5, workerd 1.20261123.1. Index = CPU procesu Workera / prázdna požiadavka T00. Rozdiel medzi behmi bol až 12 %.",
+    "poznamka": "Priemer dvoch behov lab (45 s, 150/s, súbežnosť 128) na 2-jadrovom Linuxe, Node.js 22.23.5, workerd 1.20261123.1. Index = CPU procesu Workera / prázdna požiadavka T00. Rozdiel medzi behmi bol až 12 %. Balík zmeraný po zlúčení m1-5-tlac 232ba5d (jadro „sideEffects: false“, predtým 127 465 B).",
     "T00cpuWorkeraMs": [1.7944, 2.0432],
     "cistyCpuWorkeraMs": { "T01": [0.7302, 0.5804], "T02": [0.6659, 0.6589], "T03": [0.2855, 0.599], "T04": [0, 0] },
     "p50p99ms": { "T00": [6.04, 39.62], "T01": [14.94, 192.77], "T02": [7.67, 157.98], "T03": [6.16, 95.11], "T04": [5.42, 138.81] }
