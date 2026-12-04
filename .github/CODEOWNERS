@@ -4,6 +4,9 @@
 # Citlivé časti (trieda R3) sú uvedené zvlášť, aby boli viditeľné aj po pribudnutí ďalších ľudí.
 *                       @tarzanislav
 /.github/               @tarzanislav
+/.github/CODEOWNERS     @tarzanislav
+/CLAUDE.md              @tarzanislav
+/.gitattributes         @tarzanislav
 /pnpm-workspace.yaml    @tarzanislav
 /pnpm-lock.yaml         @tarzanislav
 /package.json           @tarzanislav
@@ -12,6 +15,7 @@
 /packages/*/tsconfig*.json @tarzanislav
 /scripts/               @tarzanislav
 /wrangler.jsonc         @tarzanislav
+/packages/verejna/wrangler.jsonc @tarzanislav
 /site/_headers          @tarzanislav
 /site/.well-known/      @tarzanislav
 /SECURITY.md            @tarzanislav

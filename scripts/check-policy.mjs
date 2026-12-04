@@ -1,9 +1,10 @@
 // Kontroly politiky repozitára (ADR-0003, ADR-0010) – vlastný kód bez závislostí, spúšťa sa v CI: pnpm run check
 // Repository policy checks: no install-time code paths, package rules, core isolation. Changing this file is risk class R3.
 import { execFileSync } from 'node:child_process';
-import { readFile } from 'node:fs/promises';
+import { lstat, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { WRANGLER_FILES, checkGitattributes, checkModes, checkPaths, checkWorkflow, checkWrangler, parseStage } from './retazec.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const errors = [];
@@ -94,8 +95,52 @@ for (const f of files.filter((x) => /^packages\/[^/]+\/src\/.+\.[cm]?[jt]sx?$/.t
 const coreConfig = await readFile(join(root, 'packages/jadro/tsconfig.json'), 'utf8');
 if (/"(lib|types|typeRoots)"\s*:/.test(coreConfig)) fail('packages/jadro/tsconfig.json: jadro nesmie meniť lib ani types (len ECMAScript)');
 
+// 6) Dodávateľský reťazec v2 (ADR-0018): zakázané cesty (konfigurácie AI nástrojov, IDE a Git hookov), len bežné
+//    súbory, oba wrangler.jsonc, GitHub workflowy a .gitattributes. Pravidlá sú čisté funkcie v scripts/retazec.mjs.
+for (const msg of checkPaths(files)) fail(msg);
+
+// Režimy: index gitu (sledované súbory) a lstat pracovnej kópie (aj nové súbory) – odkaz ani podmodul neprejde.
+const staged = parseStage(git(['ls-files', '-s', '-z']));
+const modes = [...staged];
+const regular = new Set();
+for (const f of files) {
+  const stats = await lstat(join(root, f)).catch(() => null);
+  if (!stats) continue;
+  if (stats.isFile()) regular.add(f);
+  modes.push({ path: f, mode: stats.isSymbolicLink() ? '120000' : stats.isFile() ? '100644' : stats.isDirectory() ? '040000' : 'iný' });
+}
+for (const msg of new Set(checkModes(modes))) fail(msg);
+
+// Obsah, ktorý číta GitHub (a s povolenými atribútmi aj Workers Builds): blob z indexu. Ak sa pracovná kópia líši,
+// kontroluje sa aj tá. Súbor, ktorý nie je bežný (odkaz), sa nečíta – nahlásili ho režimy vyššie.
+const inIndex = new Set(staged.map((e) => e.path));
+async function versions(f) {
+  const out = [];
+  if (inIndex.has(f)) {
+    try {
+      out.push([f, execFileSync('git', ['cat-file', 'blob', `:${f}`], { cwd: root, maxBuffer: 64 * 1024 * 1024 })]);
+    } catch {
+      fail(`${f}: nedá sa prečítať z indexu gitu`);
+    }
+  }
+  const disk = regular.has(f) ? await readFile(join(root, f)) : null;
+  if (disk && !(out.length && out[0][1].equals(disk))) out.push([inIndex.has(f) ? `${f} (pracovná kópia)` : f, disk]);
+  if (out.length === 0 && !inIndex.has(f)) fail(`${f}: chýba`);
+  return out;
+}
+for (const f of WRANGLER_FILES) {
+  for (const [label, bytes] of await versions(f)) for (const msg of checkWrangler(bytes, f, label)) fail(msg);
+}
+const workflows = files.filter((f) => /^\.github\/workflows\/[^/]+\.ya?ml$/i.test(f));
+for (const f of workflows) {
+  for (const [label, bytes] of await versions(f)) for (const msg of checkWorkflow(bytes, label)) fail(msg);
+}
+if (files.includes('.gitattributes')) {
+  for (const [label, bytes] of await versions('.gitattributes')) for (const msg of checkGitattributes(bytes, label)) fail(msg);
+}
+
 if (errors.length) {
   console.error(`Politika repozitára – ${errors.length} chýb / policy errors:\n- ${errors.join('\n- ')}`);
   process.exit(1);
 }
-console.log(`OK – politika repozitára (${manifests.length} package.json, ${packages.length} balíkov). / Policy checks passed.`);
+console.log(`OK – politika repozitára (${manifests.length} package.json, ${packages.length} balíkov, ${WRANGLER_FILES.length} wrangler.jsonc, ${workflows.length} workflow). / Policy checks passed.`);
