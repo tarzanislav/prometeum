@@ -522,6 +522,25 @@ describe('bodies from the Cache API are streamed with a length check (Laboratór
     }
   });
 
+  it('on Workers the native FixedLengthStream enforces the stored size', async () => {
+    const dlzky: number[] = [];
+    const g = globalThis as { FixedLengthStream?: unknown };
+    g.FixedLengthStream = class extends TransformStream<Uint8Array, Uint8Array> {
+      constructor(dlzka: number) {
+        super();
+        dlzky.push(dlzka);
+      }
+    };
+    try {
+      await p.get(NOVINKY);
+      const response = await p.get(NOVINKY);
+      assert.equal(await response.text(), p.kniznica.tela.get('/novinky/'));
+      assert.deepEqual(dlzky, [p.kniznica.tela.get('/novinky/')!.length]);
+    } finally {
+      delete g.FixedLengthStream;
+    }
+  });
+
   it('a body shorter or longer than its stored size fails the stream instead of serving it', async () => {
     await p.get(NOVINKY);
     const z = zaznam();
