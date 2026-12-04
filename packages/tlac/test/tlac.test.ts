@@ -238,3 +238,53 @@ describe('tlacPortal() – the print gate and failures (nothing or everything)',
     assert.match(result.manifest, /"jazyky":\["sk","en"\]/);
   });
 });
+
+describe('T23 – hostile documents through the whole print (property)', () => {
+  const HOSTILE = [
+    '<script>alert(1)</script>', '"><img src=x onerror=alert(1)>', "' onmouseover='a()", 'javascript:alert(1)', 'JaVaScRiPt:a()',
+    '<style>*{}</style>', ' style="x"', 'https://evil.example/x.png', '//evil.example/', 'data:text/html,x', '</title><script>',
+    '&lt;script&gt;', '‮', '{{x}}', '<!--', 'url(https://evil.example/)', '@import "x";',
+  ];
+  // Kontroluje sa len vnútro značiek – text je escapovaný a „<“ v ňom nie je. / Only tags are checked; text is escaped.
+  const FORBIDDEN = /^<\/?(?:script|style|iframe|object|embed|svg|base|form)\b|\son[a-z]+=|\sstyle=|="\s*javascript:|src="(?:https?:)?\/\/|^<link[^>]+href="(?!https:\/\/(?:kniznica|galeria)\.prometeum\.app\/|\/)/i;
+
+  /** Deterministický generátor (xorshift32). / A deterministic generator. */
+  function generator(seed: number): () => number {
+    let x = seed;
+    return () => {
+      x ^= x << 13;
+      x ^= x >>> 17;
+      x ^= x << 5;
+      return (x >>> 0) / 2 ** 32;
+    };
+  }
+
+  it('anything printed from hostile input is free of scripts, styles and foreign resources', async () => {
+    const random = generator(0x23);
+    const pick = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length)] as T;
+    let printed = 0;
+    for (let run = 0; run < 60; run += 1) {
+      const subory = JSON.parse(JSON.stringify(vstupneSubory())) as Record<string, any>;
+      const zly = (): string => `${pick(['', '[A] ', 'Názov '])}${pick(HOSTILE)}`;
+      const zmeny: (() => void)[] = [
+        () => { subory['web.json'].nazov.sk = zly(); },
+        () => { subory['stranky/domov.json'].sekcie[0].nadpis.sk = zly(); },
+        () => { subory['polozky/clanky.json'][0].nazov.sk = zly(); },
+        () => { subory['polozky/clanky.json'][1].odkaz = pick(HOSTILE); },
+        () => { subory['rubriky.json'][0].nazov.sk = zly(); },
+        () => { subory['web.json'].ponuka[2].odkaz = pick(HOSTILE); },
+        () => { subory['stranky/domov.json'].sekcie[0].obrazok.subor = pick(HOSTILE); },
+        () => { subory['subory.json'][0].subor = pick(HOSTILE); },
+      ];
+      for (let i = 0; i < 1 + Math.floor(random() * 3); i += 1) pick(zmeny)();
+      const result = await tlacPortal(vstup(subory), moznosti());
+      if (!result.ok) continue;
+      printed += 1;
+      for (const [key, bajty] of result.objekty) {
+        if (!/\.(html|css)$/.test(key)) continue;
+        for (const [tag] of new TextDecoder().decode(bajty).matchAll(/<[^>]*>/g)) assert.doesNotMatch(tag, FORBIDDEN, `${key}: ${tag}`);
+      }
+    }
+    assert.ok(printed > 5, `aspoň niektoré tlače majú prejsť (${printed})`);
+  });
+});
