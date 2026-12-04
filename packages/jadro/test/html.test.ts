@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { HtmlWriter, escapeHtml } from '../src/html.ts';
+import { HTML_ALLOWLIST, HtmlWriter, escapeHtml } from '../src/html.ts';
 import type { AttributeName, ContainerTag, VoidTag } from '../src/html.ts';
 
 describe('escapeHtml', () => {
@@ -122,5 +122,44 @@ describe('HtmlWriter', () => {
     unclosed.open('p');
     assert.throws(() => unclosed.toString(), /unclosed/);
     assert.throws(() => new HtmlWriter().close('p'), /mismatched/);
+  });
+});
+
+describe('HTML_ALLOWLIST', () => {
+  it('exposes the frozen allowlists the print gate checks against (ADR-0016)', () => {
+    assert.ok(Object.isFrozen(HTML_ALLOWLIST));
+    for (const profile of [HTML_ALLOWLIST.fragment, HTML_ALLOWLIST.page]) {
+      assert.ok(Object.isFrozen(profile));
+      for (const list of [profile.containers, profile.voids, profile.attributes]) assert.ok(Object.isFrozen(list));
+    }
+    for (const tag of [...HTML_ALLOWLIST.fragment.containers, ...HTML_ALLOWLIST.fragment.voids]) {
+      assert.ok([...HTML_ALLOWLIST.page.containers, ...HTML_ALLOWLIST.page.voids].includes(tag), tag);
+    }
+    for (const tag of ['section', 'details', 'table', 'html']) assert.ok(!HTML_ALLOWLIST.fragment.containers.includes(tag), tag);
+  });
+
+  it('never allows script, styles, frames, forms, embedded SVG or event handlers', () => {
+    const tags = [...HTML_ALLOWLIST.page.containers, ...HTML_ALLOWLIST.page.voids];
+    for (const tag of ['script', 'style', 'iframe', 'frame', 'object', 'embed', 'form', 'input', 'button', 'svg', 'math', 'template', 'base', 'noscript']) {
+      assert.ok(!tags.includes(tag), tag);
+    }
+    for (const name of HTML_ALLOWLIST.page.attributes) {
+      assert.doesNotMatch(name, /^on|^(style|srcdoc|target|http-equiv|formaction|action|srcset|xmlns)$/, name);
+    }
+  });
+
+  it('writes the portal structure only in a page writer', () => {
+    const page = HtmlWriter.page();
+    page.open('section', [['class', 'sekcia'], ['data-povrch', 'tlmeny'], ['aria-labelledby', 'n-1']]);
+    page.open('details');
+    page.open('summary');
+    page.text('Ponuka');
+    page.close('summary');
+    page.close('details');
+    page.close('section');
+    assert.equal(page.toString(), '<!doctype html><section class="sekcia" data-povrch="tlmeny" aria-labelledby="n-1"><details><summary>Ponuka</summary></details></section>');
+    const fragment = new HtmlWriter();
+    // @ts-expect-error – sekcia len v stránke / sections only in a page
+    assert.throws(() => fragment.open('section'), /tag not allowed/);
   });
 });

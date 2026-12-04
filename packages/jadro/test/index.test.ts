@@ -11,6 +11,7 @@ it('exposes the public API', () => {
     'DAILY_SOURCES',
     'DEFAULT_LANGUAGE',
     'EMPTY_REGISTRY',
+    'HTML_ALLOWLIST',
     'ICONS',
     'ISSUE_CODES',
     'LANGUAGES',
