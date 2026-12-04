@@ -45,11 +45,16 @@ export function compact(fields: object): object {
   return Object.freeze(result);
 }
 
-/** Čítanie polí objektu: každé pole raz, zdedené sa ignorujú. / Reads each own field once; inherited ones are ignored. */
+/**
+ * Čítanie polí objektu: každé pole sa prečíta najviac raz (hodnota sa zapamätá), zdedené sa ignorujú a pole
+ * s hodnotou undefined chýba – rovnako pre has(), need() aj may().
+ * Reads each own field at most once (the value is cached); inherited fields are ignored, undefined means absent.
+ */
 export class Fields {
   readonly #c: Checker;
   readonly #input: InputRecord;
   readonly #path: string;
+  readonly #values = new Map<string, unknown>();
 
   constructor(c: Checker, input: InputRecord, path: string) {
     this.#c = c;
@@ -57,20 +62,25 @@ export class Fields {
     this.#path = path;
   }
 
-  /** Je pole prítomné (bez čítania hodnoty)? / Is the field present (without reading it)? */
+  #value(key: string): unknown {
+    if (!this.#values.has(key)) this.#values.set(key, field(this.#input, key));
+    return this.#values.get(key);
+  }
+
+  /** Je pole prítomné? / Is the field present? */
   has(key: string): boolean {
-    return Object.hasOwn(this.#input, key);
+    return this.#value(key) !== undefined;
   }
 
   need<T>(key: string, slot: Slot<T>): T | undefined {
-    const value = field(this.#input, key);
+    const value = this.#value(key);
     if (value === undefined) return this.#c.report(`${this.#path}/${key}`, 'field.missing');
     return slot(this.#c, value, `${this.#path}/${key}`);
   }
 
   /** Nepovinné pole; `allowed = false` = pole sem nepatrí (iný variant, stĺpec…). / Optional, or not allowed here. */
   may<T>(key: string, slot: Slot<T>, allowed = true): T | undefined {
-    const value = field(this.#input, key);
+    const value = this.#value(key);
     if (value === undefined) return undefined;
     if (!allowed) return this.#c.report(`${this.#path}/${key}`, 'section.fieldNotAllowed');
     return slot(this.#c, value, `${this.#path}/${key}`);
@@ -178,14 +188,13 @@ export const content: Slot<LocalizedContent> = localized(inline);
 export const icon: Slot<Icon> = oneOf(ICONS);
 
 /** Adresa podľa ADR-0011 (url.ts). / A URL checked by the ADR-0011 grammar. */
-export const href: Slot<string> = (c, value, path) => {
-  if (typeof value !== 'string') return c.report(path, 'type.notString');
+function href(c: Checker, value: string, path: string): string | undefined {
   const result = parseHref(value);
   if (!result.ok) return c.report(path, result.code);
   c.size(0, result.url.length);
   c.fragment(result.url, path);
   return result.url;
-};
+}
 
 const PAGE_LINK_FIELDS = Object.freeze(['stranka']);
 
@@ -279,14 +288,13 @@ export const image: Slot<PageImage> = (c, value, path) => {
   const sirka = f.need('sirka', dimension);
   const vyska = f.need('vyska', dimension);
   const decorative = f.may('decorative', bool);
-  const altValue = field(input, 'alt');
   let alt: LocalizedText | undefined;
   if (decorative === true) {
-    if (altValue !== undefined) c.report(`${path}/alt`, 'image.altWithDecorative');
-  } else if (altValue === undefined) {
+    if (f.has('alt')) c.report(`${path}/alt`, 'image.altWithDecorative');
+  } else if (!f.has('alt')) {
     c.report(`${path}/alt`, 'image.altMissing');
   } else {
-    alt = altText(c, altValue, `${path}/alt`);
+    alt = f.need('alt', altText);
   }
   const popis = f.may('popis', content);
   if (subor === undefined || sirka === undefined || vyska === undefined || c.count !== before) return undefined;
