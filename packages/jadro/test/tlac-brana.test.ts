@@ -146,7 +146,10 @@ describe('checkOutput()', () => {
   it('reports a thrown error as a failure, never as success', () => {
     const v = vystup();
     const objekty = { get: () => { throw new Error('boom'); }, keys: () => [] } as unknown as Map<string, string>;
-    assert.equal(checkOutput({ manifest: v.manifest, objekty }).ok, false);
+    const vysledok = checkOutput({ manifest: v.manifest, objekty });
+    assert.equal(vysledok.ok, false);
+    // Vlastný kód, nie html.syntax (audit N6). / Its own code, never html.syntax.
+    assert.deepEqual(vysledok.ok ? [] : vysledok.issues.map((i) => i.code), ['output.internal']);
   });
 
   it('has stable issue codes', () => {
