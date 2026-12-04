@@ -2,18 +2,18 @@
 // atribúty sú vždy v úvodzovkách a vnorenie sa kontroluje. Surové HTML sa sem nedá vložiť (ADR-0002).
 // Safe-by-construction HTML writer: allowlisted tags and attributes, every value escaped and quoted, nesting checked.
 
-const CONTAINER_TAGS = [
+export const CONTAINER_TAGS = [
   'p', 'h2', 'h3', 'h4', 'ul', 'ol', 'li', 'blockquote', 'figure', 'figcaption',
   'a', 'strong', 'em', 'code', 'sub', 'sup',
 ] as const;
-const VOID_TAGS = ['br', 'hr', 'img'] as const;
-const ATTRIBUTE_NAMES = ['id', 'href', 'rel', 'src', 'alt', 'width', 'height', 'loading', 'decoding', 'fetchpriority'] as const;
+export const VOID_TAGS = ['br', 'hr', 'img'] as const;
+export const ATTRIBUTE_NAMES = ['id', 'href', 'rel', 'src', 'alt', 'width', 'height', 'loading', 'decoding', 'fetchpriority'] as const;
 
 // Kostra stránky (šablóna stránky, ADR-0013) – povolené len v zapisovači z HtmlWriter.page(), nikdy v blokoch.
 // Page shell tags and attributes, allowed only in a writer from HtmlWriter.page(), never in block output.
-const PAGE_CONTAINER_TAGS = ['html', 'head', 'title', 'body', 'nav', 'main', 'footer', 'h1'] as const;
-const PAGE_VOID_TAGS = ['meta', 'link'] as const;
-const PAGE_ATTRIBUTE_NAMES = ['lang', 'charset', 'name', 'content', 'type', 'class'] as const;
+export const PAGE_CONTAINER_TAGS = ['html', 'head', 'title', 'body', 'nav', 'main', 'footer', 'h1'] as const;
+export const PAGE_VOID_TAGS = ['meta', 'link'] as const;
+export const PAGE_ATTRIBUTE_NAMES = ['lang', 'charset', 'name', 'content', 'type', 'class'] as const;
 
 export type ContainerTag = (typeof CONTAINER_TAGS)[number];
 export type VoidTag = (typeof VOID_TAGS)[number];

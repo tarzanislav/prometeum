@@ -10,6 +10,7 @@ import {
   classifyHost,
   findPortal,
   isReservedName,
+  languageFromPath,
   normalizeHost,
   parseRegistry,
   portalName,
@@ -236,6 +237,7 @@ describe('parseRegistry()', () => {
   });
 
   it('checks the status', () => {
+    assert.equal(valid(registryInput({ ...kniznica(), status: 'published' })).portals[0]?.status, 'published');
     assert.deepEqual(portalIssues({ status: undefined }), ['/portals/0/status field.missing']);
     for (const status of ['public', 'Preparing', '', 1, null]) {
       assert.deepEqual(portalIssues({ status }), ['/portals/0/status portal.statusInvalid'], String(status));
@@ -348,22 +350,50 @@ describe('routeRequest()', () => {
     }
   });
 
-  it('serves the portal home page and the same 404 for every other path', () => {
+  it('serves the coming-soon page on / and /<language>/ of the portal, and the same 404 for every other path', () => {
     const home = routeRequest(request('kniznica.prometeum.app'), registry, DOMAIN);
     assert.equal(home.kind, 'portal');
     assert.equal(home.kind === 'portal' ? home.portal : undefined, registry.portals[0]);
     assert.ok(Object.isFrozen(home) && Object.getPrototypeOf(home) === null);
+    assert.deepEqual(route('kniznica.prometeum.app', '/cs/'), { kind: 'portal', portal: registry.portals[0], language: 'cs' });
+    assert.deepEqual(route('kniznica.prometeum.app', '/en/'), { kind: 'portal', portal: registry.portals[0], language: 'en' });
+    assert.deepEqual(route('kniznica.prometeum.app', '/'), { kind: 'portal', portal: registry.portals[0], language: 'sk' });
+    // Jazyk len z cesty – Accept-Language sa nečíta. / The language comes from the path only.
     assert.equal(kind('kniznica.prometeum.app', '/', { search: '?utm=x' }), 'portal');
     assert.equal(kind('Kniznica.Prometeum.App.:8443'), 'portal');
-    for (const pathname of ['/index.html', '/cs/', '/en/', '/x', '/robots.txt', '//', '/.well-known/', '/.well-known/x']) {
-      assert.equal(kind('kniznica.prometeum.app', pathname), 'notFound', pathname);
+    for (const [pathname, language] of [['/index.html', 'sk'], ['/sk/', 'sk'], ['/cs', 'cs'], ['/cs/x', 'cs'], ['/en/x/', 'en'], ['/hu/', 'sk'], ['/x', 'sk'], ['//', 'sk'], ['/.well-known/', 'sk'], ['/.well-known/x', 'sk']] as const) {
+      assert.deepEqual(route('kniznica.prometeum.app', pathname), { kind: 'notFound', language }, pathname);
+    }
+    const english = valid(registryInput({ ...kniznica(), languages: ['en'], defaultLanguage: 'en', name: { en: 'Library' } }));
+    assert.deepEqual({ ...routeRequest(request('kniznica.prometeum.app'), english, DOMAIN) }, { kind: 'portal', portal: english.portals[0], language: 'en' });
+    assert.equal(routeRequest(request('kniznica.prometeum.app', '/cs/'), english, DOMAIN).kind, 'notFound');
+  });
+
+  it('hands every path of a published portal to the printed manifest', () => {
+    const published = valid(registryInput({ ...kniznica(), status: 'published' }));
+    for (const pathname of ['/', '/cs/', '/x', '/index.html', '/.well-known/x', '/o/x.css']) {
+      assert.deepEqual({ ...routeRequest(request('kniznica.prometeum.app', pathname), published, DOMAIN) }, { kind: 'published', portal: published.portals[0] }, pathname);
+    }
+    assert.equal(routeRequest(request('kniznica.prometeum.app', '/favicon.svg'), published, DOMAIN).kind, 'shared');
+  });
+
+  it('serves the platform robots.txt on every subdomain except www', () => {
+    for (const host of ['kniznica.prometeum.app', 'neznamy.prometeum.app', 'sprava.prometeum.app']) assert.deepEqual(route(host, '/robots.txt'), { kind: 'robots' }, host);
+    assert.equal(kind('www.prometeum.app', '/robots.txt'), 'redirect');
+    assert.equal(kind('prometeum.app', '/robots.txt'), 'gateway');
+    assert.equal(kind('kniznica.prometeum.app', '/robots.txt/'), 'notFound');
+  });
+
+  it('takes the language of a path from its first segment only', () => {
+    for (const [pathname, language] of [['/', 'sk'], ['/cs', 'cs'], ['/en/a/b', 'en'], ['/sk/', 'sk'], ['/CS/', 'sk'], ['/hu/', 'sk'], ['', 'sk'], ['/cs%2F', 'sk']] as const) {
+      assert.equal(languageFromPath(pathname), language, pathname);
     }
   });
 
   it('answers reserved and unknown names exactly like a missing page', () => {
     for (const host of ['sprava.prometeum.app', 'api.prometeum.app', 'admin.prometeum.app', 'neznamy.prometeum.app', 'xn--kninica-0ya.prometeum.app', 'ab.prometeum.app', '1.prometeum.app']) {
-      assert.deepEqual(route(host), { kind: 'notFound' }, host);
-      assert.deepEqual(route(host, '/x'), { kind: 'notFound' }, host);
+      assert.deepEqual(route(host), { kind: 'notFound', language: 'sk' }, host);
+      assert.deepEqual(route(host, '/en/x'), { kind: 'notFound', language: 'en' }, host);
     }
     // Aj keby sa vyhradené meno dostalo do registra mimo parseRegistry. / Even if a reserved name bypassed parseRegistry.
     const forged = { schema: 1, portals: [{ ...registry.portals[0], slug: 'admin' } as Portal] } as const;

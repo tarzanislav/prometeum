@@ -1,0 +1,222 @@
+// Manifest v1 a cesta → položka (ADR-0016, body 2 a 3): každý kód chyby, kanonické cesty, presmerovania a vlastnostné
+// testy s deterministickým generátorom (nepriateľské cesty nikdy nevrátia nič mimo manifestu – T22).
+// Manifest v1 and path resolution: every issue code, canonical paths, redirects and property tests.
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import {
+  LIMITY_TLACE, MANIFEST_ISSUE_CODES, TYPY_OBSAHU, cestaObjektu, jeCestaStranky, klucManifestu, klucObjektu, limitTypu, parseManifest,
+  resolvePath, uvodJazyka,
+} from '../src/index.ts';
+import type { Manifest } from '../src/index.ts';
+import { Random } from './support/random.ts';
+import { DOMENA, H, chyby, manifest, portal, vstupManifestu } from './support/tlac.ts';
+
+const s = (zmena: (vstup: Record<string, unknown>) => void): string => {
+  const vstup = vstupManifestu();
+  zmena(vstup);
+  return JSON.stringify(vstup);
+};
+const subory = (vstup: Record<string, unknown>): Record<string, unknown> => vstup['subory'] as Record<string, unknown>;
+
+describe('parseManifest()', () => {
+  it('accepts a valid manifest and returns a frozen, prototype-free copy', () => {
+    const m = manifest();
+    assert.equal(m.portal, 'kniznica');
+    assert.deepEqual([...m.jazyky], ['sk', 'cs', 'en']);
+    assert.equal(m.subory['/']?.hash, H('1'));
+    assert.equal(m.nenajdene.cs?.hash, H('8'));
+    assert.ok(Object.isFrozen(m) && Object.isFrozen(m.subory) && Object.isFrozen(m.subory['/']) && Object.isFrozen(m.nenajdene));
+    assert.equal(Object.getPrototypeOf(m), null);
+    assert.equal(Object.getPrototypeOf(m.subory), null);
+    assert.equal(m.subory['toString'], undefined);
+  });
+
+  it('accepts a single-language portal without a language prefix', () => {
+    const sk = portal({ languages: ['sk'], name: { sk: 'Knižnica' } });
+    const vstup = { ...vstupManifestu(), jazyky: ['sk'], subory: { '/': { hash: H('1'), typ: 'html', velkost: 1 } }, nenajdene: { sk: { hash: H('7'), typ: 'html', velkost: 1 } } };
+    assert.ok(parseManifest(JSON.stringify(vstup), { portal: sk, domena: DOMENA }).ok);
+  });
+
+  it('rejects text that is not a small ASCII JSON object', () => {
+    assert.deepEqual(chyby(42), [' type.notString']);
+    assert.deepEqual(chyby('{'), [' manifest.unreadable']);
+    assert.deepEqual(chyby('[]'), [' type.notObject']);
+    assert.deepEqual(chyby('null'), [' type.notObject']);
+    assert.deepEqual(chyby(s((v) => { v['portal'] = 'knižnica'; })), [' manifest.notAscii']);
+    assert.deepEqual(chyby(`﻿${s(() => undefined)}`), [' manifest.notAscii']);
+    assert.deepEqual(chyby(' '.repeat(LIMITY_TLACE.manifest + 1)), [' manifest.tooLarge']);
+    assert.deepEqual(chyby(s(() => undefined), { portal: null as never, domena: DOMENA }), [' manifest.contextInvalid']);
+  });
+
+  it('checks the schema and unknown fields, also __proto__', () => {
+    assert.deepEqual(chyby(s((v) => { v['schema'] = 2; })), ['/schema manifest.schemaUnsupported']);
+    assert.deepEqual(chyby(s((v) => { delete v['schema']; })), ['/schema field.missing']);
+    assert.deepEqual(chyby(s((v) => { v['x'] = 1; })), ['/x field.unknown']);
+    assert.deepEqual(chyby(s(() => undefined).replace('{', '{"__proto__":{"a":1},')), ['/__proto__ field.unknown']);
+    assert.deepEqual(chyby(s((v) => { v['n e'] = 1; })), [' field.unknown']);
+  });
+
+  it('must match the registry portal and the platform domain', () => {
+    assert.deepEqual(chyby(s((v) => { v['portal'] = 'galeria'; })), ['/portal manifest.portalMismatch']);
+    assert.deepEqual(chyby(s((v) => { delete v['portal']; })), ['/portal field.missing']);
+    assert.deepEqual(chyby(s((v) => { v['domena'] = 'evil.example'; })), ['/domena manifest.domainMismatch']);
+    assert.deepEqual(chyby(s((v) => { delete v['domena']; })), ['/domena field.missing']);
+    assert.deepEqual(chyby(s((v) => { v['jazyky'] = ['sk', 'en', 'cs']; })), ['/jazyky manifest.languagesMismatch']);
+    assert.deepEqual(chyby(s((v) => { v['jazyky'] = 'sk'; })), ['/jazyky manifest.languagesMismatch']);
+    assert.deepEqual(chyby(s((v) => { delete v['jazyky']; })), ['/jazyky field.missing']);
+    assert.deepEqual(chyby(s((v) => { v['predvolenyJazyk'] = 'cs'; })), ['/predvolenyJazyk manifest.defaultLanguageMismatch']);
+    assert.deepEqual(chyby(s((v) => { delete v['predvolenyJazyk']; })), ['/predvolenyJazyk field.missing']);
+  });
+
+  it('checks the print time as a real UTC date', () => {
+    for (const vytlacene of ['2026-02-31T00:00:00Z', '2026-12-04', '2026-12-04T00:00:00.000Z', '2026-12-04T25:00:00Z', 1]) {
+      assert.deepEqual(chyby(s((v) => { v['vytlacene'] = vytlacene; })), ['/vytlacene manifest.printedInvalid'], String(vytlacene));
+    }
+    assert.deepEqual(chyby(s((v) => { delete v['vytlacene']; })), ['/vytlacene field.missing']);
+  });
+
+  it('checks every entry: hash, type and size limit', () => {
+    const entry = (zmena: Record<string, unknown>): string => s((v) => { subory(v)['/novinky/'] = { hash: H('4'), typ: 'html', velkost: 100, ...zmena }; });
+    assert.deepEqual(chyby(entry({ hash: H('A') })), ['/subory/~1novinky~1/hash manifest.hashInvalid']);
+    assert.deepEqual(chyby(entry({ hash: undefined })), ['/subory/~1novinky~1/hash field.missing']);
+    assert.deepEqual(chyby(entry({ typ: 'svg' })), ['/subory/~1novinky~1/typ manifest.typeInvalid', '/subory/~1novinky~1/velkost manifest.sizeInvalid']);
+    assert.deepEqual(chyby(entry({ typ: undefined })), ['/subory/~1novinky~1/typ field.missing', '/subory/~1novinky~1/velkost manifest.sizeInvalid']);
+    for (const velkost of [0, -1, 1.5, '1', LIMITY_TLACE.html + 1]) {
+      assert.deepEqual(chyby(entry({ velkost })), ['/subory/~1novinky~1/velkost manifest.sizeInvalid'], String(velkost));
+    }
+    assert.deepEqual(chyby(entry({ velkost: undefined })), ['/subory/~1novinky~1/velkost field.missing']);
+    assert.deepEqual(chyby(entry({ extra: 1 })), ['/subory/~1novinky~1/extra field.unknown']);
+    assert.deepEqual(chyby(s((v) => { subory(v)['/novinky/'] = [1]; })), ['/subory/~1novinky~1 type.notObject']);
+    const css = s((v) => { subory(v)[`/o/${H('c')}.css`] = { hash: H('c'), typ: 'css', velkost: LIMITY_TLACE.css + 1 }; });
+    assert.deepEqual(chyby(css), [`/subory/~1o~1${H('c')}.css/velkost manifest.sizeInvalid`]);
+    assert.equal(limitTypu('png'), LIMITY_TLACE.obrazok);
+  });
+
+  it('allows only canonical page paths and content addresses', () => {
+    const page = (cesta: string): string[] => chyby(s((v) => { subory(v)[cesta] = { hash: H('4'), typ: 'html', velkost: 1 }; }));
+    for (const cesta of ['/Novinky/', '/novinky', '/novinky/index.html', '/sk/novinky/', '/xx/', '/o/', '/assets/x/', '/cdn-cgi/', '/a/b/c/d/', '//', '/a b/', '/.well-known/', `/${'a'.repeat(65)}/`, `/${'a/'.repeat(130)}`]) {
+      assert.ok(page(cesta).every((issue) => issue.endsWith('manifest.pathInvalid')), cesta);
+    }
+    const object = (cesta: string, typ = 'png', hash = H('d')): string[] => chyby(s((v) => { subory(v)[cesta] = { hash, typ, velkost: 1 }; }));
+    assert.deepEqual(object(`/o/${H('e')}.png`), [`/subory/~1o~1${H('e')}.png manifest.pathTypeMismatch`]);
+    assert.deepEqual(object(`/o/${H('d')}.jpg`), [`/subory/~1o~1${H('d')}.jpg manifest.pathTypeMismatch`]);
+    assert.deepEqual(object('/obrazok.png'), ['/subory/~1obrazok.png manifest.pathInvalid']);
+    assert.deepEqual(object('/novinky/x/', 'css', H('c')), ['/subory/~1novinky~1x~1 manifest.pathInvalid']);
+  });
+
+  it('requires a home page and a 404 page in every language', () => {
+    assert.deepEqual(chyby(s((v) => { delete subory(v)['/cs/']; })), ['/subory/~1cs~1 manifest.homeMissing']);
+    assert.deepEqual(chyby(s((v) => { subory(v)['/'] = { hash: H('c'), typ: 'css', velkost: 1 }; })), ['/subory/~1 manifest.pathInvalid', '/subory/~1 manifest.homeMissing']);
+    assert.deepEqual(chyby(s((v) => { delete (v['nenajdene'] as Record<string, unknown>)['en']; })), ['/nenajdene/en field.missing']);
+    assert.deepEqual(chyby(s((v) => { (v['nenajdene'] as Record<string, unknown>)['en'] = { hash: H('c'), typ: 'css', velkost: 1 }; })), ['/nenajdene/en/typ manifest.typeInvalid']);
+    assert.deepEqual(chyby(s((v) => { (v['nenajdene'] as Record<string, unknown>)['hu'] = {}; })), ['/nenajdene/hu field.unknown']);
+    assert.deepEqual(chyby(s((v) => { v['nenajdene'] = []; })), ['/nenajdene type.notObject']);
+    assert.deepEqual(chyby(s((v) => { v['subory'] = 'x'; })), ['/subory type.notObject']);
+  });
+
+  it('limits the number of paths before reading them and stops after 100 issues', () => {
+    const many = s((v) => {
+      for (let i = 0; i < LIMITY_TLACE.cesty; i += 1) subory(v)[`/p${i}/`] = { hash: H('1'), typ: 'html', velkost: 1 };
+    });
+    assert.deepEqual(chyby(many), ['/subory manifest.tooManyPaths']);
+    const bad = s((v) => {
+      for (let i = 0; i < 200; i += 1) subory(v)[`/P${i}/`] = { hash: H('1'), typ: 'html', velkost: 1 };
+    });
+    const issues = chyby(bad);
+    assert.equal(issues.length, 101);
+    assert.equal(issues.at(-1), ' manifest.tooManyIssues');
+  });
+
+  it('has stable issue codes', () => {
+    assert.equal(new Set(MANIFEST_ISSUE_CODES).size, MANIFEST_ISSUE_CODES.length);
+    assert.ok(Object.isFrozen(MANIFEST_ISSUE_CODES));
+  });
+});
+
+describe('manifest helpers', () => {
+  it('builds keys and paths only from validated entries', () => {
+    const polozka = { hash: H('a'), typ: 'css' as const };
+    assert.equal(cestaObjektu(polozka), `/o/${H('a')}.css`);
+    assert.equal(klucObjektu('kniznica', polozka), `kniznica/o/${H('a')}.css`);
+    assert.equal(klucManifestu('kniznica'), 'kniznica/manifest.json');
+    assert.equal(uvodJazyka('sk', 'sk'), '/');
+    assert.equal(uvodJazyka('en', 'sk'), '/en/');
+    assert.equal(TYPY_OBSAHU.html, 'text/html; charset=utf-8');
+    assert.equal(TYPY_OBSAHU.jpg, 'image/jpeg');
+  });
+
+  it('recognises canonical page paths', () => {
+    const jazyky = ['sk', 'cs', 'en'] as const;
+    for (const ok of ['/', '/cs/', '/novinky/', '/en/novinky/strana-2/', '/a/b/c/', '/cs/a/b/c/', '/abc/']) assert.ok(jeCestaStranky(ok, jazyky, 'sk'), ok);
+    for (const bad of ['', 'novinky/', '/novinky', '/sk/', '/hu/', '/ab/', '/cs/ab/', '/o/', '/assets/', '/a/b/c/d/', '/cs/a/b/c/d/', '/A/', `/${'a'.repeat(300)}/`]) {
+      assert.ok(!jeCestaStranky(bad, jazyky, 'sk'), bad);
+    }
+    assert.ok(!jeCestaStranky('/cs/', ['sk', 'en'], 'sk'), 'a language outside the portal is no prefix');
+  });
+});
+
+describe('resolvePath()', () => {
+  const m = manifest();
+  const r = (cesta: string): unknown => ({ ...resolvePath(cesta, m) });
+
+  it('serves entries of the manifest with the page language', () => {
+    assert.deepEqual(r('/'), { kind: 'subor', cesta: '/', polozka: m.subory['/'], jazyk: 'sk' });
+    assert.deepEqual(r('/cs/novinky/'), { kind: 'subor', cesta: '/cs/novinky/', polozka: m.subory['/cs/novinky/'], jazyk: 'cs' });
+    assert.deepEqual(r(`/o/${H('c')}.css`), { kind: 'subor', cesta: `/o/${H('c')}.css`, polozka: m.subory[`/o/${H('c')}.css`], jazyk: 'sk' });
+  });
+
+  it('redirects once to the canonical path, only when it exists', () => {
+    const cases: [string, string][] = [
+      ['/novinky', '/novinky/'],
+      ['/Novinky/', '/novinky/'],
+      ['/NOVINKY', '/novinky/'],
+      ['/novinky/index.html', '/novinky/'],
+      ['/index.html', '/'],
+      ['/sk/', '/'],
+      ['/sk', '/'],
+      ['/SK/Novinky/index.html', '/novinky/'],
+      ['/cs', '/cs/'],
+      ['/cs/index.html', '/cs/'],
+      [`/O/${H('C')}.CSS`, `/o/${H('c')}.css`],
+    ];
+    for (const [from, to] of cases) assert.deepEqual(r(from), { kind: 'presmerovanie', ciel: to }, from);
+    for (const cesta of ['/nic', '/sk/nic/', '/novinky/strana-3', '/o/x.css/', `/o/${H('c')}.css/`]) assert.equal((r(cesta) as { kind: string }).kind, 'nenajdene', cesta);
+  });
+
+  it('answers 404 in the prefix language, otherwise in the default one', () => {
+    assert.deepEqual(r('/cs/nic/'), { kind: 'nenajdene', jazyk: 'cs' });
+    assert.deepEqual(r('/en/x'), { kind: 'nenajdene', jazyk: 'en' });
+    assert.deepEqual(r('/hu/x/'), { kind: 'nenajdene', jazyk: 'sk' });
+    assert.deepEqual(r('/nic/'), { kind: 'nenajdene', jazyk: 'sk' });
+  });
+
+  it('rejects traversal, encodings and odd characters without looking anything up', () => {
+    const hostile = ['', 'novinky/', '//', '//novinky/', '/./', '/../', '/novinky/../', '/.env', '/novinky/.git/', '/%2e%2e/', '/novinky%2F', '/%00', '/a b/', '/novinky/?x', '/ž/', `/${'a'.repeat(LIMITY_TLACE.dlzkaCesty)}`, '/a\\b/', '/__proto__/', '/constructor'];
+    for (const cesta of hostile) assert.equal((r(cesta) as { kind: string }).kind, 'nenajdene', JSON.stringify(cesta));
+    assert.equal(resolvePath(7 as never, m).kind, 'nenajdene');
+  });
+
+  it('property: never invents an entry and every redirect lands on one (T22)', () => {
+    const random = new Random(0x7e57);
+    const pieces = ['/', '/', 'novinky', 'NOVINKY', 'cs', 'sk', 'en', 'o', H('c'), '.css', 'index.html', '.', '..', '%2e', '%2F', '-', '_', 'strana-2', '\\', '?', '#', ' ', 'ž', 'A'];
+    const entries = new Set(Object.values(m.subory));
+    for (let i = 0; i < 20_000; i += 1) {
+      const cesta = random.string(pieces, 8);
+      const result = resolvePath(cesta, m);
+      if (result.kind === 'subor') {
+        assert.ok(entries.has(result.polozka) && Object.hasOwn(m.subory, result.cesta) && result.cesta === cesta, cesta);
+      } else if (result.kind === 'presmerovanie') {
+        assert.notEqual(result.ciel, cesta);
+        assert.equal(resolvePath(result.ciel, m).kind, 'subor', `${cesta} → ${result.ciel}`);
+      } else {
+        assert.ok(m.jazyky.includes(result.jazyk));
+      }
+    }
+  });
+
+  it('runs in linear time on long hostile paths', () => {
+    const start = performance.now();
+    for (const cesta of ['/'.repeat(100_000), `/${'a/'.repeat(50_000)}`, `/${'.'.repeat(100_000)}`, `/${'A'.repeat(100_000)}`]) resolvePath(cesta, m as Manifest);
+    assert.ok(performance.now() - start < 200);
+  });
+});
