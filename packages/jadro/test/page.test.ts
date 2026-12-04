@@ -27,7 +27,7 @@ describe('renderPage()', () => {
         '<title>Knižnica – pripravujeme</title>',
         '<meta name="color-scheme" content="light dark">',
         '<link rel="icon" href="/favicon.svg" type="image/svg+xml">',
-        '<link rel="stylesheet" href="/assets/pripravujeme.css">',
+        '<link rel="stylesheet" href="/assets/pripravujeme.17618b48be397c0c.css">',
         '</head>',
         '<body>',
         '<nav class="jazyky"><a href="https://prometeum.app/">Prometeum</a></nav>',
