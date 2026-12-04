@@ -30,6 +30,7 @@ Záznamy AAAA majú v Cloudflare komentár „ADR-0017“. Presný záznam má p
 | `prometeum-verejna` | route `*.prometeum.app/*`, zóna `prometeum.app` | `packages/verejna/wrangler.jsonc` – `limits.cpu_ms` 50, väzba R2 `ZVEREJNENE` |
 
 - Oba bez `workers.dev` a náhľadových adries, nasadenie len z `main`.
+- **Inštalácia vo Workers Builds** (V1): závislosti sa inštalujú s voľbou `--config.ignore-pnpmfile=true`, aby pnpm nespustil žiadny pnpmfile ani plugin – napr. `pnpm install --frozen-lockfile --config.ignore-pnpmfile=true` v nastavení buildu (Build command/Install). Ak rozhranie príkaz inštalácie zmeniť nedovolí, rovnaký účinok má premenná prostredia buildu `npm_config_ignore_pnpmfile=true`. Overiť v zázname buildu.
 - Route nezahŕňa samotné `prometeum.app` a platí len pre mená so záznamom DNS – nový portál nepotrebuje nasadenie.
 - Modul s vlastným Workerom (M1-6, napr. `sprava.`) dostane konkrétnejšiu route, nikdy Custom Domain.
 - **R2:** bucket `prometeum-tlac`, jurisdikcia EU, súkromný (bez verejného prístupu a bez `r2.dev`). Vytvára ho vlastník vopred. Verejný Worker z neho len číta (`get`), zapisuje len tlač ([ADR-0016](../adr/0016-tlac-do-r2-a-verejne-citanie.md)).
@@ -101,7 +102,7 @@ Poradie podľa ADR-0017, bod 11. Každý krok končí riadkom v denníku.
    4. zmazať `*`;
    5. overiť NXDOMAIN náhodného mena a znova obe adresy.
 3. **Pred krokom 3 – WAF:** pravidlá 1 a 2 (kap. 3), ≈ 10 min.
-4. **Pred zlúčením kroku 3:** bucket R2 (kap. 2); Workers Paid, limit výdavkov a upozornenia (kap. 7); prah rate limitingu 1 500 (kap. 4).
+4. **Pred zlúčením kroku 3:** bucket R2 (kap. 2); Workers Paid, limit výdavkov a upozornenia (kap. 7); prah rate limitingu 1 500 (kap. 4); inštalácia vo Workers Builds s `--config.ignore-pnpmfile=true` pre oba Workery (kap. 2).
 5. **Monitoring** (kap. 8), ≈ 10 min.
 6. **Po nasadení kroku 3:** so súhlasom T33 (kap. 8).
 
