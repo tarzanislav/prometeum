@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { describe, it } from 'node:test';
+import { ASSETS } from '@prometeum/dizajn';
 import { parseManifest, parseRegistry } from '@prometeum/jadro';
 import type { Manifest } from '@prometeum/jadro';
 import { tlacPortal } from '../src/index.ts';
@@ -177,10 +178,15 @@ describe('tlacPortal() – the print gate and failures (nothing or everything)',
     await vytlac(vstup(), { ...m, znameAssets: ['/assets/zaklad.0123abcd.css'] });
   });
 
-  it('turns renderer exceptions and the default (not yet delivered) renderers into errors', async () => {
-    const { vykresliStranku: _a, vykresli404: _b, ...bez } = moznosti();
-    const result = await chyby(vstup(), bez);
-    assert.ok(result.includes('stranky/domov.json / render.failed') && result.includes('vystup /nenajdene/sk render.failed'), JSON.stringify(result));
+  it('uses the real renderer, theme CSS and shared assets by default; renderer exceptions become errors', async () => {
+    const { vykresliStranku: _a, vykresli404: _b, cssTemy: _c, vzhlad: _d, ...bez } = moznosti();
+    const real = await vytlac(vstup(), bez);
+    const home = text(real, '/');
+    assert.match(home, /<html lang="sk">/);
+    assert.ok(home.includes(`<link rel="stylesheet" href="${ASSETS.css[0]}">`));
+    assert.ok(home.includes(`<link rel="preload" href="${ASSETS.pisma[0]}" as="font" type="font/woff2" crossorigin="anonymous">`));
+    const css = text(real, Object.keys(manifest(real).subory).find((cesta) => cesta.endsWith('.css')) ?? '');
+    assert.match(css, /^\/\* Prometeum – téma „lyceum“/);
     assert.deepEqual(await chyby(vstup(), moznosti({ vykresli404: () => { throw new Error('x'); } })), ['vystup /nenajdene/sk render.failed', 'vystup /nenajdene/cs render.failed', 'vystup /nenajdene/en render.failed']);
     assert.deepEqual(await chyby(vstup(), moznosti({ vykresli404: (jazyk, kontext) => vykresli404(jazyk, kontext).replace(' content="noindex"', ' content="all"') })).then((list) => [...new Set(list.map((c) => c.split(' ').at(-1)))]), ['html.noindex']);
   });

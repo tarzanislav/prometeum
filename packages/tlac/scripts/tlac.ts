@@ -8,7 +8,6 @@ import { lstat, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { LIMITY_TLACE, parseRegistry } from '@prometeum/jadro';
-import * as dizajn from '@prometeum/dizajn';
 import { tlacPortal } from '../src/index.ts';
 import type { ChybaTlace, MoznostiTlace, VstupTlace } from '../src/index.ts';
 
@@ -111,16 +110,6 @@ export async function nacitajVstup(koren: string): Promise<VstupTlace> {
   };
 }
 
-/** Funkcie dizajnu, ktoré dodá C3 (vytvorCssTemy, vzhladTemy, ASSETS); kým nie sú, ovládač skončí chybou. */
-function zDizajnu(): Partial<Pick<MoznostiTlace, 'cssTemy' | 'vzhlad' | 'assets'>> {
-  const modul = dizajn as unknown as Readonly<Record<string, unknown>>;
-  const vysledok: { cssTemy?: MoznostiTlace['cssTemy']; vzhlad?: MoznostiTlace['vzhlad']; assets?: NonNullable<MoznostiTlace['assets']> } = {};
-  if (typeof modul['vytvorCssTemy'] === 'function') vysledok.cssTemy = modul['vytvorCssTemy'] as MoznostiTlace['cssTemy'];
-  if (typeof modul['vzhladTemy'] === 'function') vysledok.vzhlad = modul['vzhladTemy'] as MoznostiTlace['vzhlad'];
-  if (typeof modul['ASSETS'] === 'object' && modul['ASSETS'] !== null) vysledok.assets = modul['ASSETS'] as NonNullable<MoznostiTlace['assets']>;
-  return vysledok;
-}
-
 /**
  * Vytlačí priečinok portálu do prázdneho výstupného priečinka. Pri chybe nezapíše nič.
  * Prints a portal folder into an empty output folder; writes nothing on any issue.
@@ -140,21 +129,17 @@ export async function spustiOvladac(zadanie: ZadanieOvladaca): Promise<VysledokO
   }
   const registerVysledok = parseRegistry(register);
   if (!registerVysledok.ok) return { ok: false, chyby: registerVysledok.issues.map((issue) => ({ subor: 'register', path: issue.path, code: issue.code })) };
-  const zoZdroja = zDizajnu();
-  const cssTemy = zadanie.cssTemy ?? zoZdroja.cssTemy;
-  const vzhlad = zadanie.vzhlad ?? zoZdroja.vzhlad;
-  if (!cssTemy || !vzhlad) return chyba('dizajn', 'print.designMissing');
+  // Brána pustí len spoločné súbory, ktoré v site/assets naozaj sú. / Only shared files that really exist.
   const assetsPriecinok = zadanie.assetsPriecinok ?? join(KOREN, 'site', 'assets');
   const znameAssets = (await readdir(assetsPriecinok).catch(() => [] as string[])).map((meno) => `/assets/${meno}`);
-  const assets = zadanie.assets ?? zoZdroja.assets;
   const moznosti: MoznostiTlace = {
     register: registerVysledok.registry,
     domena: zadanie.domena,
     vytlacene: `${zadanie.datum}T00:00:00Z`,
-    cssTemy,
-    vzhlad,
     znameAssets,
-    ...(assets ? { assets } : {}),
+    ...(zadanie.cssTemy ? { cssTemy: zadanie.cssTemy } : {}),
+    ...(zadanie.vzhlad ? { vzhlad: zadanie.vzhlad } : {}),
+    ...(zadanie.assets ? { assets: zadanie.assets } : {}),
     ...(zadanie.vykresliStranku ? { vykresliStranku: zadanie.vykresliStranku } : {}),
     ...(zadanie.vykresli404 ? { vykresli404: zadanie.vykresli404 } : {}),
   };

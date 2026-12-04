@@ -4,6 +4,7 @@
 // Výsledok je celý výstup v rozložení R2 (`<slug>/manifest.json`, `<slug>/o/<sha256>.<typ>`), alebo nič.
 // Printing a portal: validate every input, evaluate queries with public rights, render every page and 404, name
 // objects by content hash, build the manifest and run the print gate. The whole R2 layout, or nothing.
+// Predvolene skutočný renderer jadra, CSS témy, vzhľad a spoločné súbory z dizajnu. / Real renderer and design defaults.
 import {
   LANGUAGES, MANIFEST_SCHEMA_VERSION, checkOutput, cestaObjektu, klucManifestu, klucObjektu, parseManifest, parsePage,
   parsePolozky, parsePortalTlace, parseRubriky, parseSubory, parseWeb, parseZoznamStranok, QUERY_SOURCES,
@@ -13,7 +14,7 @@ import type {
   JazykovaVerzia, Language, Page, PageContext, PolozkaManifestu, PolozkaVstupu, Portal, PortalRegistry, PortalRenderContext,
   Query, QuerySource, Rubrika, Section, StrankaPortalu, SuborObrazka, SuborVstupu, TypSuboru, VzhladPortalu, Web,
 } from '@prometeum/jadro';
-import { parseTemaSablony } from '@prometeum/dizajn';
+import { ASSETS, parseTemaSablony, vytvorCssTemy, vzhladTemy } from '@prometeum/dizajn';
 import type { Akcent, TemaSablony } from '@prometeum/dizajn';
 import { naPolozku, navigaciaZoznamu, navigovatelne, predvolenyPocet, sekcieDotazov, varianty, vyber } from './dotazy.ts';
 import type { StavZoznamu, Verejne } from './dotazy.ts';
@@ -50,13 +51,16 @@ export interface MoznostiTlace {
   readonly domena: string;
   /** čas tlače `YYYY-MM-DDTHH:MM:SSZ` – parameter, nie hodiny (výstup je deterministický) / the print time */
   readonly vytlacene: string;
-  /** CSS témy a portálu (z dizajnu, keď ho C3 dodá) / the theme stylesheet generator */
-  readonly cssTemy: (tema: TemaSablony, akcent: Akcent | null) => string;
-  /** štruktúrne voľby témy pre renderer (z dizajnu) / structural theme choices */
-  readonly vzhlad: (tema: TemaSablony) => VzhladPortalu;
-  /** spoločné súbory zo site/assets (štýly v poradí, písma) / shared assets */
+  /** CSS témy a portálu; predvolene vytvorCssTemy z dizajnu / the theme stylesheet generator */
+  readonly cssTemy?: (tema: TemaSablony, akcent: Akcent | null) => string;
+  /** štruktúrne voľby témy pre renderer; predvolene vzhladTemy z dizajnu / structural theme choices */
+  readonly vzhlad?: (tema: TemaSablony) => VzhladPortalu;
+  /** spoločné súbory zo site/assets (štýly v poradí, písma); predvolene ASSETS z dizajnu / shared assets */
   readonly assets?: { readonly css: readonly string[]; readonly pisma: readonly string[] };
-  /** všetky súbory `/assets/<meno>` – brána iné nepustí; bez zoznamu len tvar mena / every known shared file */
+  /**
+   * Všetky existujúce súbory `/assets/<meno>` – brána iné nepustí. Predvolene len `assets` (štýly a písma), ktoré
+   * stránka smie použiť. / Every existing shared file; defaults to the stylesheets and fonts of `assets`.
+   */
   readonly znameAssets?: readonly string[];
   /** predvolene renderPortalPage z jadra / defaults to the core renderer */
   readonly vykresliStranku?: VykreslenieStranky;
@@ -182,7 +186,7 @@ async function tlac(vstup: VstupTlace, moznosti: MoznostiTlace, chyby: Chyby): P
   const jazyky = portal.languages;
   const predvoleny = portal.defaultLanguage;
   const datum = moznosti.vytlacene.slice(0, 10);
-  const vzhlad = moznosti.vzhlad(tema);
+  const vzhlad = (moznosti.vzhlad ?? vzhladTemy)(tema);
   if (vzhlad.kategorie !== tema.kategorie.odtiene.length) chyby.add('tema.json', '/kategorie', 'tema.vzhladMismatch');
 
   // Zverejnené súbory: obsah, podpis a rozmery z hlavičky. Nezverejnené sa ani nečítajú. / Published files only.
@@ -243,8 +247,8 @@ async function tlac(vstup: VstupTlace, moznosti: MoznostiTlace, chyby: Chyby): P
   };
   if (chyby.list.length > 0) return undefined;
 
-  const css = await objekt('css', moznosti.cssTemy(tema, overene.akcent));
-  const assets = moznosti.assets ?? { css: [], pisma: [] };
+  const css = await objekt('css', (moznosti.cssTemy ?? vytvorCssTemy)(tema, overene.akcent));
+  const assets = moznosti.assets ?? ASSETS;
   const vykresliStranku = moznosti.vykresliStranku ?? renderPortalPage;
   const vykresli404 = moznosti.vykresli404 ?? renderPortalNotFound;
   const kontext = (jazyk: Language, jazykoveVerzie: readonly JazykovaVerzia[], dotaz: (q: Query) => ReturnType<PortalRenderContext['dotaz']>, navigacia: PortalRenderContext['navigacia']): PortalRenderContext =>
@@ -347,11 +351,8 @@ async function tlac(vstup: VstupTlace, moznosti: MoznostiTlace, chyby: Chyby): P
     return undefined;
   }
   // Brána tlače: jediná chyba = žiadny výstup. / The print gate: one issue means no output.
-  const znameAssets = moznosti.znameAssets === undefined ? undefined : new Set(moznosti.znameAssets);
-  const brana = checkOutput(
-    { manifest: manifest.manifest, objekty: new Map([...objekty].map(([kluc, o]) => [kluc, o.obsah])) },
-    znameAssets === undefined ? {} : { assets: znameAssets },
-  );
+  const znameAssets = new Set(moznosti.znameAssets ?? [...assets.css, ...assets.pisma]);
+  const brana = checkOutput({ manifest: manifest.manifest, objekty: new Map([...objekty].map(([kluc, o]) => [kluc, o.obsah])) }, { assets: znameAssets });
   if (!brana.ok) {
     for (const issue of brana.issues) chyby.add('vystup', issue.objekt, issue.code);
     return undefined;

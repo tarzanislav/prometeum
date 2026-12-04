@@ -1,6 +1,7 @@
-// Vlastné malé testovacie dáta tlače (formát ukazky/README.md) a jednoduché vykresľovače cez HtmlWriter – kým C3
-// nedodá renderPortalPage. Všetko syntetické: zástupné texty, žiadne osobné údaje, obrázky sú len hlavičky PNG.
-// Small synthetic print input and simple HtmlWriter renderers used until the real portal renderer exists.
+// Vlastné malé testovacie dáta tlače (formát ukazky/README.md) a jednoduché vykresľovače cez HtmlWriter – testy tlače
+// a podávania tak nezávisia od vzhľadu skutočného renderera (ten skúša ukazky.test.ts). Všetko syntetické: zástupné
+// texty, žiadne osobné údaje, obrázky sú len hlavičky PNG.
+// Small synthetic print input and simple HtmlWriter renderers, so printing tests do not depend on the real renderer.
 import { LYCEUM } from '@prometeum/dizajn';
 import { parseRegistry } from '@prometeum/jadro';
 import type { Language, Page, PortalRegistry, PortalRenderContext } from '@prometeum/jadro';
@@ -230,9 +231,9 @@ export function vykresli404(jazyk: Language, kontext: PortalRenderContext): stri
   return koniec(w);
 }
 
-/** CSS témy na test (C3 dodá vytvorCssTemy). / A theme stylesheet for tests. */
-export const cssTemy: MoznostiTlace['cssTemy'] = (tema, akcent) => `@layer tema { :root { --akcent-odtien: ${akcent?.odtien ?? tema.akcent.odtien}; --kategorie: ${tema.kategorie.odtiene.length}; } }\n`;
-export const vzhlad: MoznostiTlace['vzhlad'] = (tema) => ({ hlavicka: 'stranka', lista: null, pata: 'tmavy', kategorie: tema.kategorie.odtiene.length });
+/** Jednoduché CSS témy na test (predvolene vytvorCssTemy z dizajnu). / A simple theme stylesheet for tests. */
+export const cssTemy: NonNullable<MoznostiTlace['cssTemy']> = (tema, akcent) => `@layer tema { :root { --akcent-odtien: ${akcent?.odtien ?? tema.akcent.odtien}; --kategorie: ${tema.kategorie.odtiene.length}; } }\n`;
+export const vzhlad: NonNullable<MoznostiTlace['vzhlad']> = (tema) => ({ hlavicka: 'stranka', lista: null, pata: 'tmavy', kategorie: tema.kategorie.odtiene.length });
 
 export function moznosti(zmena: Partial<MoznostiTlace> = {}): MoznostiTlace {
   return { register: register(), domena: DOMENA, vytlacene: VYTLACENE, cssTemy, vzhlad, vykresliStranku, vykresli404, ...zmena };

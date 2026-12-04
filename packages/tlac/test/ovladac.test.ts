@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFile, readdir, rm, symlink, writeFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
-import * as dizajn from '@prometeum/dizajn';
+import { ASSETS } from '@prometeum/dizajn';
 import { spustiOvladac } from '../scripts/tlac.ts';
 import type { ZadanieOvladaca } from '../scripts/tlac.ts';
 import { tlacPortal } from '../src/index.ts';
@@ -30,7 +30,6 @@ const zadanie = (zmena: Partial<ZadanieOvladaca> = {}): ZadanieOvladaca => {
     vzhlad,
     vykresliStranku,
     vykresli404,
-    assetsPriecinok: join(koren, 'ziadne-assets'),
     ...zmena,
   };
 };
@@ -73,12 +72,14 @@ describe('print driver', () => {
     await writeFile(zly, JSON.stringify({ schema: 1, portals: [{ slug: 'www' }] }));
     const bad = await spustiOvladac(zadanie({ register: zly }));
     assert.ok(!bad.ok && bad.chyby.every((chyba) => chyba.subor === 'register'));
-    // Kým C3 nedodá vytvorCssTemy a vzhladTemy, ovládač bez nich skončí zrozumiteľnou chybou. / Until C3 delivers.
-    const { cssTemy: _c, vzhlad: _v, ...bez } = zadanie();
-    const dodane = typeof (dizajn as Record<string, unknown>)['vytvorCssTemy'] === 'function' && typeof (dizajn as Record<string, unknown>)['vzhladTemy'] === 'function';
-    const vysledok = await spustiOvladac(bez as ZadanieOvladaca);
-    if (!dodane) assert.deepEqual(vysledok, { ok: false, chyby: [{ subor: 'dizajn', path: '', code: 'print.designMissing' }] });
-    else assert.ok(vysledok.ok || vysledok.chyby.every((chyba) => chyba.code !== 'print.designMissing'));
+    // Bez parametrov použije skutočné predvolené hodnoty: renderer jadra, vytvorCssTemy, vzhladTemy a ASSETS.
+    // Without parameters the driver uses the real defaults: the core renderer and the design package.
+    const { cssTemy: _c, vzhlad: _v, vykresliStranku: _s, vykresli404: _n, ...bez } = zadanie();
+    const vysledok = await spustiOvladac(bez);
+    assert.ok(vysledok.ok, JSON.stringify(vysledok));
+    const domov = (await readdir(join(bez.vystup, 'kniznica', 'o'))).filter((meno) => meno.endsWith('.html'));
+    const texty = await Promise.all(domov.map((meno) => readFile(join(bez.vystup, 'kniznica', 'o', meno), 'utf8')));
+    assert.ok(texty.every((text) => text.includes(`href="${ASSETS.css[0]}"`)), 'spoločné CSS z ASSETS / shared CSS from ASSETS');
   });
 
   it('reads only regular files and known names', async () => {

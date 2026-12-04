@@ -1,7 +1,8 @@
-// Integračný test tlače a podávania vo workerd (ADR-0016, bod 12 b): ovládač vytlačí vlastné malé testovacie dáta
-// (dva portály), test nimi naplní lokálne R2 (Miniflare, cez getWorker().getEnv()) a skutočný Worker s produkčnou
-// konfiguráciou (väzby, assets, run_worker_first, Cache API) a testovacím registrom ich podáva. Bez siete.
-// Integration test in workerd: the driver prints test data, the test fills the local R2, the real Worker serves it.
+// Integračný test tlače a podávania vo workerd (ADR-0016, bod 12 b): ovládač vytlačí skutočným rendererom ukážku
+// ukazky/kniznica a vlastné malé testovacie dáta druhého portálu (galeria), test nimi naplní lokálne R2 (Miniflare, cez
+// getWorker().getEnv()) a skutočný Worker s produkčnou konfiguráciou (väzby, assets, run_worker_first, Cache API)
+// a testovacím registrom ich podáva. Produkčný portaly/register.json ostáva „preparing“. Bez siete.
+// Integration test in workerd: the library sample and a second test portal, printed and served by the real Worker.
 import assert from 'node:assert/strict';
 import { readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -9,8 +10,9 @@ import { after, before, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createTestHarness } from 'wrangler';
 import { spustiOvladac } from '../../tlac/scripts/tlac.ts';
-import { cssTemy, testovaciRegister, vykresli404, vykresliStranku, vzhlad } from '../../tlac/test/support/portal.ts';
+import { testovaciRegister } from '../../tlac/test/support/portal.ts';
 import { docasnyPriecinok } from '../../tlac/test/support/priecinok.ts';
+import { ASSETS } from '../../dizajn/src/assets.ts';
 import { SECURITY_HEADERS } from '../src/headers.ts';
 
 process.env['CLOUDFLARE_CF_FETCH_ENABLED'] = 'false';
@@ -22,7 +24,8 @@ const verejna = fileURLToPath(new URL('../', import.meta.url));
 const produkcna = parseJsonc(await readFile(join(verejna, 'wrangler.jsonc'), 'utf8')) as Record<string, unknown>;
 const { $schema: _schema, ...config } = produkcna;
 const server = createTestHarness({ root: verejna, workers: [{ config: { ...config, main: 'test/support/worker-tlac.mjs' } }] });
-const koren = await docasnyPriecinok(['kniznica', 'galeria']);
+const koren = await docasnyPriecinok(['galeria']);
+const UKAZKA = fileURLToPath(new URL('../../../ukazky/kniznica/', import.meta.url));
 
 async function subory(dir: string, prefix = ''): Promise<string[]> {
   const out: string[] = [];
@@ -37,16 +40,17 @@ interface R2 {
   put(key: string, value: Uint8Array): Promise<unknown>;
 }
 
-let manifesty: Record<string, { subory: Record<string, { hash: string; typ: string }> }> = {};
+let manifesty: Record<string, { subory: Record<string, { hash: string; typ: string }>; nenajdene?: Record<string, { hash: string; typ: string }> }> = {};
 
 before(async () => {
   await server.listen();
   const register = join(koren, 'register.json');
   await writeFile(register, JSON.stringify(testovaciRegister()));
   const env = (await server.getWorker().getEnv()) as { ZVEREJNENE: R2 };
-  for (const slug of ['kniznica', 'galeria']) {
+  for (const [slug, vstup] of [['kniznica', UKAZKA], ['galeria', join(koren, 'vstup', 'galeria')]] as const) {
     const vystup = join(koren, `vystup-${slug}`);
-    const result = await spustiOvladac({ vstup: join(koren, 'vstup', slug), vystup, datum: '2026-12-04', domena: 'prometeum.app', register, cssTemy, vzhlad, vykresliStranku, vykresli404, assetsPriecinok: join(koren, 'ziadne') });
+    // Predvolené hodnoty: skutočný renderer, vytvorCssTemy, vzhladTemy, ASSETS. / The real defaults.
+    const result = await spustiOvladac({ vstup, vystup, datum: '2026-12-04', domena: 'prometeum.app', register });
     assert.ok(result.ok, JSON.stringify(result));
     for (const key of await subory(vystup)) await env.ZVEREJNENE.put(key, new Uint8Array(await readFile(join(vystup, key))));
     manifesty[slug] = JSON.parse(await readFile(join(vystup, slug, 'manifest.json'), 'utf8'));
@@ -75,54 +79,79 @@ function assertSecurityHeaders(result: Result, label: string): void {
 }
 
 describe('printed portals in workerd (Miniflare R2 filled by the print driver)', () => {
-  it('serves pages, variants, theme CSS and images with the right headers', async () => {
-    const home = await get('https://kniznica.prometeum.app/');
-    assert.equal(home.status, 200);
-    assert.match(home.body, /^<!doctype html><html lang="sk">/);
-    assert.match(home.body, /\[Článok c5\]/);
-    assert.equal(home.headers.get('Content-Language'), 'sk');
-    assert.equal(home.headers.get('Cache-Control'), 'public, max-age=60');
-    assert.equal(home.headers.get('ETag'), `"${manifesty['kniznica']?.subory['/']?.hash}"`);
-    assert.equal(home.headers.get('Vary'), null);
-    assertSecurityHeaders(home, '/');
-    const variant = await get('https://kniznica.prometeum.app/en/novinky/rubrika-sutaze/strana-2/');
-    assert.equal(variant.status, 200);
-    assert.equal(variant.headers.get('Content-Language'), 'en');
-    const css = Object.keys(manifesty['kniznica']?.subory ?? {}).find((cesta) => cesta.endsWith('.css'));
-    const theme = await get(`https://kniznica.prometeum.app${css}`);
+  const hash = (slug: string, cesta: string): string => manifesty[slug]?.subory[cesta]?.hash ?? '';
+  const cestaTypu = (slug: string, typ: string): string => Object.keys(manifesty[slug]?.subory ?? {}).find((cesta) => cesta.endsWith(`.${typ}`)) ?? '';
+
+  it('serves the library sample in sk, cs and en with ETag, language, cache and security headers', async () => {
+    for (const [cesta, jazyk] of [['/', 'sk'], ['/cs/', 'cs'], ['/en/', 'en'], ['/novinky/', 'sk'], ['/cs/maturanti/', 'cs'], ['/en/lopejik/', 'en']] as const) {
+      const page = await get(`https://kniznica.prometeum.app${cesta}`);
+      assert.equal(page.status, 200, cesta);
+      assert.match(page.body, new RegExp(`^<!doctype html>\\s*<html lang="${jazyk}"`), cesta);
+      assert.ok(page.body.includes(`<link rel="stylesheet" href="${ASSETS.css[0]}">`), cesta);
+      assert.equal(page.headers.get('Content-Type'), 'text/html; charset=utf-8');
+      assert.equal(page.headers.get('Content-Language'), jazyk);
+      assert.equal(page.headers.get('Cache-Control'), 'public, max-age=60');
+      assert.equal(page.headers.get('ETag'), `"${hash('kniznica', cesta)}"`);
+      assert.equal(page.headers.get('Vary'), null);
+      assertSecurityHeaders(page, cesta);
+    }
+  });
+
+  it('serves the theme CSS and images as immutable objects, and the shared CSS statically', async () => {
+    const theme = await get(`https://kniznica.prometeum.app${cestaTypu('kniznica', 'css')}`);
+    assert.equal(theme.status, 200);
     assert.equal(theme.headers.get('Content-Type'), 'text/css; charset=utf-8');
     assert.equal(theme.headers.get('Cache-Control'), 'public, max-age=31536000, immutable');
-    const png = Object.keys(manifesty['kniznica']?.subory ?? {}).find((cesta) => cesta.endsWith('.png'));
-    assert.equal((await get(`https://kniznica.prometeum.app${png}`)).headers.get('Content-Type'), 'image/png');
+    assert.match(theme.body, /@layer tema/);
+    for (const typ of ['webp', 'jpg', 'png']) {
+      const image = await get(`https://kniznica.prometeum.app${cestaTypu('kniznica', typ)}`);
+      assert.equal(image.status, 200, typ);
+      assert.equal(image.headers.get('Content-Type'), typ === 'jpg' ? 'image/jpeg' : `image/${typ}`);
+    }
+    const shared = await get(`https://kniznica.prometeum.app${ASSETS.css[0]}`);
+    assert.equal(shared.status, 200);
+    assert.equal(shared.headers.get('Cache-Control'), 'public, max-age=31536000, immutable');
   });
 
   it('redirects to canonical paths, answers 304 from the manifest and serves the portal 404', async () => {
     const redirect = await get('https://kniznica.prometeum.app/SK/Novinky?fbclid=1');
     assert.equal(redirect.status, 301);
     assert.equal(redirect.headers.get('Location'), '/novinky/');
-    const etag = `"${manifesty['kniznica']?.subory['/novinky/']?.hash}"`;
-    const cached = await get('https://kniznica.prometeum.app/novinky/', { headers: { 'If-None-Match': etag } });
+    const cached = await get('https://kniznica.prometeum.app/novinky/', { headers: { 'If-None-Match': `"${hash('kniznica', '/novinky/')}"` } });
     assert.equal(cached.status, 304);
     assertSecurityHeaders(cached, '304');
-    const missing = await get('https://kniznica.prometeum.app/cs/nic/');
-    assert.equal(missing.status, 404);
-    assert.match(missing.body, /<html lang="cs">[\s\S]*noindex[\s\S]*<h1>404<\/h1>/);
-    assertSecurityHeaders(missing, '404');
+    for (const [cesta, jazyk] of [['/nic/', 'sk'], ['/cs/nic/', 'cs'], ['/en/nic/', 'en']] as const) {
+      const missing = await get(`https://kniznica.prometeum.app${cesta}`);
+      assert.equal(missing.status, 404, cesta);
+      assert.match(missing.body, new RegExp(`<html lang="${jazyk}">[\\s\\S]*<meta name="robots" content="noindex">`), cesta);
+      assert.equal(missing.headers.get('Content-Language'), jazyk);
+      assertSecurityHeaders(missing, cesta);
+    }
+  });
+
+  it('never serves unpublished sample content', async () => {
+    for (const cesta of Object.keys(manifesty['kniznica']?.subory ?? {}).filter((c) => c.endsWith('/'))) {
+      assert.doesNotMatch((await get(`https://kniznica.prometeum.app${cesta}`)).body, /NEZVEREJNEN/, cesta);
+    }
   });
 
   it('T21: two hosts with the same paths never get each other’s body (Cache API keyed by host)', async () => {
+    // Telo musí byť presne objekt z tlače toho istého portálu. / The body must be exactly the host's own printed object.
+    const expected = async (slug: string, path: string): Promise<string> => {
+      const polozka = manifesty[slug]?.subory[path] ?? manifesty[slug]?.nenajdene?.[path.startsWith('/en/') ? 'en' : 'sk'];
+      assert.ok(polozka, `${slug} ${path}`);
+      return readFile(join(koren, `vystup-${slug}`, slug, 'o', `${polozka.hash}.${polozka.typ}`), 'utf8');
+    };
     for (let round = 0; round < 2; round += 1) {
-      for (const path of ['/', '/en/', '/novinky/', '/nic/']) {
+      for (const path of ['/', '/en/', '/novinky/', '/en/novinky/', '/nic/', '/en/nic/']) {
         const a = await get(`https://kniznica.prometeum.app${path}`);
         const b = await get(`https://galeria.prometeum.app${path}`);
-        assert.match(a.body, /Knižnica|Library|Knihovna/, path);
-        assert.match(b.body, /Galéria|Gallery/, path);
-        assert.doesNotMatch(a.body, /Galéria|Gallery/, path);
-        assert.doesNotMatch(b.body, /Knižnica|Library|Knihovna/, path);
+        assert.equal(a.body, await expected('kniznica', path), `kniznica ${path}`);
+        assert.equal(b.body, await expected('galeria', path), `galeria ${path}`);
+        assert.notEqual(a.body, b.body, path);
       }
     }
-    const css = Object.keys(manifesty['kniznica']?.subory ?? {}).find((cesta) => cesta.endsWith('.css'));
-    assert.equal((await get(`https://galeria.prometeum.app${css}`)).status, 404);
+    assert.equal((await get(`https://galeria.prometeum.app${cestaTypu('kniznica', 'css')}`)).status, 404);
   });
 
   it('keeps preparing portals on the coming-soon page and fails closed without a manifest', async () => {
@@ -132,6 +161,7 @@ describe('printed portals in workerd (Miniflare R2 filled by the print driver)',
     assert.equal(empty.status, 503);
     assert.equal(empty.headers.get('Retry-After'), '120');
     assert.equal(empty.headers.get('Cache-Control'), 'no-store');
+    assert.match(empty.body, /Stránka je dočasne nedostupná/);
     assertSecurityHeaders(empty, '503');
   });
 
