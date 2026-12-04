@@ -21,6 +21,8 @@ export class FalosneR2 implements CitacR2 {
   readonly objekty = new Map<string, Uint8Array>();
   readonly pocty = new Map<string, number>();
   oneskorenie = 0;
+  /** R2 nikdy neodpovie (uviaznuté I/O). / R2 never answers. */
+  visi = false;
   vypadok = false;
   /** obsah, ktorý R2 vráti namiesto uloženého (poškodenie) / content returned instead of the stored one */
   readonly podvrhy = new Map<string, Uint8Array>();
@@ -33,6 +35,7 @@ export class FalosneR2 implements CitacR2 {
 
   async get(kluc: string): Promise<ObjektR2 | null> {
     this.pocty.set(kluc, (this.pocty.get(kluc) ?? 0) + 1);
+    if (this.visi) return new Promise<never>(() => undefined);
     if (this.oneskorenie > 0) await new Promise((resolve) => setTimeout(resolve, this.oneskorenie));
     if (this.vypadok) throw new Error('R2 unavailable: internal detail');
     const bajty = this.podvrhy.get(kluc) ?? this.objekty.get(kluc);

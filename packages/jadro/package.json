@@ -5,6 +5,7 @@
   "description": "Prometeum core: languages, messages, content blocks and the HTML renderer. Runtime-agnostic, no dependencies.",
   "license": "AGPL-3.0-only",
   "type": "module",
+  "sideEffects": false,
   "exports": {
     ".": "./src/index.ts"
   },

@@ -1,6 +1,6 @@
 # ADR-0013: Register portálov a smerovanie verejnej časti
 *English: The apex stays a free, static-only Worker; a second Worker serves *.prometeum.app by host – www redirect, registered portals, one generic 404 – from a printed, schema-checked registry file, with no storage binding and security headers set in code on every response.*
-- Stav: navrhnuté · Dátum: 2026-12-02 · Schválil: vlastník (zlúčením PR)
+- Stav: prijaté, čiastočne nahradené [ADR-0016](0016-tlac-do-r2-a-verejne-citanie.md) a [ADR-0017](0017-zona-dns-a-vydavky.md) · Dátum: 2026-12-02 · Schválil: vlastník (zlúčením PR)
 
 ## Kontext
 V M0 podáva Worker `prometeum-pripravujeme` len statické súbory zo `site/` na `prometeum.app`. Režim A (ADR-0007) potrebuje portály na `<meno>.prometeum.app` – prvý je knižnica. Verejná časť nesmie vedieť nič zapísať (README, zásada 1), názvy a adresy sú dáta, nie kód (ADR-0007). Súbor `_headers` platí len pre statické súbory, nie pre odpovede kódu Workera. Trieda rizika R3 (nasadenie, smerovanie, hlavičky).

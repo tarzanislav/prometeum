@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import {
   ROBOTS_TXT, checkAssetName, checkCsp, checkHeadersFile, checkSecurityTxt, checkStaticCss, checkStaticHtml, forbiddenCspSource,
-  hasHreflang, parseHeadersFile, structureSignature,
+  hasHreflang, parseDocument, parseHeadersFile, renderPage, structureSignature,
 } from '../src/index.ts';
 
 const site = fileURLToPath(new URL('../../../site/', import.meta.url));
@@ -203,6 +203,22 @@ describe('site/assets/ – hashed names and static CSS (ADR-0016, bod 9)', () =>
     }
     for (const file of ['index.html', '404.html', 'nedostupne.html']) assert.deepEqual(checkStaticHtml(file, await readFile(join(site, file), 'utf8'), assets), [], file);
     assert.ok(checkStaticHtml('x.html', '<html lang="sk"><title>x</title><link rel="stylesheet" href="/assets/pripravujeme.css">', assets).some((e) => /neexistujúci súbor/.test(e)));
+  });
+
+  it('the Worker pages (renderPage: coming soon, generic 404) link only existing hashed assets (audit V3)', async () => {
+    const dir = join(site, 'assets');
+    const names = await readdir(dir);
+    const assets = new Set(names.map((name) => `/assets/${name}`));
+    const parsed = parseDocument({ schema: 1, language: 'sk', blocks: [{ id: 'a', type: 'paragraph', content: [{ type: 'text', text: 'x' }] }] });
+    assert.ok(parsed.ok);
+    const html = renderPage({ content: parsed.document, title: 'x', heading: 'x', domain: 'prometeum.app', noindex: true });
+    assert.deepEqual(checkStaticHtml('renderPage', html, assets), []);
+    const links = [...html.matchAll(/href="(\/assets\/[^"]+)"/g)].map((match) => match[1] ?? '');
+    assert.ok(links.length > 0);
+    for (const link of links) {
+      const name = link.slice('/assets/'.length);
+      assert.equal(checkAssetName(name, createHash('sha256').update(await readFile(join(dir, name))).digest('hex')), null, link);
+    }
   });
 });
 

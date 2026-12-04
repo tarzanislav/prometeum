@@ -31,6 +31,7 @@ export const OUTPUT_ISSUE_CODES = Object.freeze([
   'output.objectMissing',
   'output.objectUnused',
   'output.sizeMismatch',
+  'output.internal',
   'html.syntax',
   'html.entity',
   'html.character',
@@ -146,7 +147,8 @@ export function checkOutput(vystup: VystupTlace, kontext: KontextBrany = {}): Ou
   try {
     checkAll(vystup, kontext, report);
   } catch {
-    report('', 'html.syntax');
+    // Vnútorná chyba brány nie je chyba HTML – vlastný kód, aby sa nehľadala vo výstupe (audit N6). / Not an HTML issue.
+    report('', 'output.internal');
   }
   return issues.length === 0 ? record({ ok: true }) : record({ ok: false, issues: Object.freeze(issues) });
 }

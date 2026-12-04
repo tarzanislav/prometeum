@@ -1,0 +1,112 @@
+# Zóna `prometeum.app` – želaný stav
+*English: The desired state of the Cloudflare zone (ADR-0017, point 9): DNS, routes and Workers, WAF and rate limiting, AI crawlers and bots, plan and limits, alerts, monitoring and a change log. No secrets, account IDs, verification values or personal data.*
+
+Tento súbor je zdroj pravdy pre nastavenia zóny, ktoré nie sú v kóde ([ADR-0017](../adr/0017-zona-dns-a-vydavky.md)). Trieda R3. Nastavuje len vlastník vo vlákne INŠTALÁCIA – agenti do Cloudflare nemajú prístup ani tokeny.
+
+**Zmena:** PR so zmenou tohto súboru → zlúčenie vlastníkom → nastavenie v dashboarde → riadok v denníku (kap. 10). Dashboard sa nemení bez PR, okrem zásahu počas útoku (pravidlá 3 – 5, Under Attack Mode) – ten sa zapíše dodatočne.
+
+**Nikdy sem:** tajomstvá, tokeny, ID účtu a zóny, hodnoty overovacích záznamov TXT, e-mailové adresy a iné osobné údaje. Test `test/zona.test.mjs` porovná tento súbor s registrom portálov, `wrangler.jsonc` a `robots.txt` a odmietne tvary ID a adries.
+
+## 1. DNS
+
+| Meno | Typ | Obsah | Proxy | Účel |
+|---|---|---|---|---|
+| `prometeum.app` | Custom Domain | Worker `prometeum-pripravujeme` (záznam spravuje Cloudflare) | áno | brána – len statické súbory zo `site/` |
+| `www` | AAAA | `100::` | áno | 301 na `https://prometeum.app` (Worker `prometeum-verejna`) |
+| `kniznica` | AAAA | `100::` | áno | portál Knižnica (register `portaly/register.json`) |
+| `*` | – | zrušený | – | neznáme meno = NXDOMAIN, Worker nebeží a nič nestojí |
+| MX, TXT | bez zmeny | – | – | pošta a overenia; hodnoty sa sem nepíšu |
+
+Záznamy AAAA majú v Cloudflare komentár „ADR-0017“. Presný záznam má prednosť pred `*`.
+
+- **Nový portál:** PR (register so stavom `preparing` + riadok v tabuľke vyššie) → zlúčenie a nasadenie → vlastník pridá `AAAA <slug> 100::` (proxované) → kontrola adresy → denník. Krátko po pridaní môže meno skrývať negatívna cache resolverov.
+- **Zrušenie portálu:** opačne – najprv záznam DNS, potom PR s registrom.
+
+## 2. Route, Workery a R2
+
+| Worker | Pripojenie | Konfigurácia |
+|---|---|---|
+| `prometeum-pripravujeme` | Custom Domain `prometeum.app` | `wrangler.jsonc` – len statické súbory, bez kódu |
+| `prometeum-verejna` | route `*.prometeum.app/*`, zóna `prometeum.app` | `packages/verejna/wrangler.jsonc` – `limits.cpu_ms` 50, väzba R2 `ZVEREJNENE` |
+
+- Oba bez `workers.dev` a náhľadových adries, nasadenie len z `main`.
+- Route nezahŕňa samotné `prometeum.app` a platí len pre mená so záznamom DNS – nový portál nepotrebuje nasadenie.
+- Modul s vlastným Workerom (M1-6, napr. `sprava.`) dostane konkrétnejšiu route, nikdy Custom Domain.
+- **R2:** bucket `prometeum-tlac`, jurisdikcia EU, súkromný (bez verejného prístupu a bez `r2.dev`). Vytvára ho vlastník vopred. Verejný Worker z neho len číta (`get`), zapisuje len tlač ([ADR-0016](../adr/0016-tlac-do-r2-a-verejne-citanie.md)).
+
+## 3. Vlastné pravidlá WAF
+
+Plán Free, akcia **Block**, v tomto poradí:
+
+| # | Názov | Výraz |
+|---|---|---|
+| 1 | Len čítanie | `(not http.request.method in {"GET" "HEAD"} and not starts_with(http.request.uri.path, "/cdn-cgi/"))` |
+| 2 | Dlhá adresa | `(len(http.request.uri.path) > 256 or len(http.request.uri.query) > 512)` |
+| 3 – 5 | voľné na incident (IP, ASN, User-Agent), potom zmazať | – |
+
+Pravidlo 1 platí pre celú zónu; modul so zápisom dostane výnimku hostiteľa vo svojom ADR. Ak dashboard `len()` odmietne, pravidlo 2 sa vynechá (Worker dlhú cestu odmietne sám) a zapíše sa do denníka. Dotaz sa nikdy neblokuje celý (odkazy s `fbclid`).
+
+## 4. Rate limiting
+
+| Výraz | Počíta sa podľa | Obdobie | Akcia | Prah |
+|---|---|---|---|---|
+| `(http.request.uri.path contains "/")` | IP | 10 s | Block na 10 s | **600** počas Workers Free, **1 500** hneď po Workers Paid |
+
+## 5. AI prehľadávače a boty
+
+- **Politiky Search, Agent aj Training:** neblokovať. Nie Block (blokuje aj Googlebot) ani Disallow s Bot Preference Sync (vkladá text Cloudflaru pred náš `robots.txt`).
+- **AI Crawl Control → Crawlers → Block:** GPTBot, ClaudeBot, CCBot, Bytespider, Meta-ExternalAgent, FacebookBot, Amazonbot, Google-CloudVertexBot.
+- **Povolené ostávajú:** vyhľadávače, AI vyhľadávanie (OAI-SearchBot, Claude-SearchBot, PerplexityBot, Applebot), asistenti (ChatGPT-User, Claude-User…) a náhľady odkazov.
+- **Vypnuté:** spravovaný `robots.txt`, staré „Block AI bots“, AI Labyrinth.
+- **`robots.txt`** je konštanta jadra `ROBOTS_TXT` (`packages/jadro/src/tlac/robots.ts`), rovnaká na bráne (`site/robots.txt`) aj na portáloch. Cloudflare doň nič nevkladá.
+
+## 6. Vypnuté funkcie
+
+| Funkcia | Stav | Prečo |
+|---|---|---|
+| Bot Fight Mode | vypnutý | vkladá skript, ktorý sa nedá vypnúť ani obísť pravidlom |
+| Rocket Loader, Email Obfuscation, automatické Web Analytics | vypnuté | vkladajú do HTML skripty Cloudflaru (ADR-0003) |
+| Turnstile | nepoužíva sa | skript tretej strany |
+| Under Attack Mode | vypnutý | len ručne počas útoku, potom vypnúť a zapísať do denníka |
+
+## 7. Plán, limity a upozornenia
+
+- **Workers Paid** (5 $/mes.) – zapnúť **pred** zlúčením PR, ktorý pridáva `limits.cpu_ms` (limity CPU platia len v Paid).
+- **Spend Management:** Manage Account → Billing → Spend limits → Workers – limit **20 $**, upozornenia **10 $** a **16 $** na e-mail vlastníka. Po limite portály stoja (brána a `/assets/` bežia), obnova = zvýšiť limit. Meranie mešká do 10 min.
+- **R2** limit výdavkov nemá – chráni ho kód (ADR-0016) a upozornenie na využitie R2.
+
+## 8. Monitoring a Search Console
+
+Služba mimo Cloudflare, každých 5 minút, upozornenie vlastníkovi:
+
+| Adresa | Očakáva sa |
+|---|---|
+| `https://prometeum.app/` | 200 a text stránky |
+| `https://kniznica.prometeum.app/` | 200 a názov portálu |
+| `https://www.prometeum.app/` | 301 |
+
+Google Search Console: doménová vlastnosť overená záznamom TXT (hodnota sa sem nepíše). Kontrola URL knižnice overí, že Googlebot prechádza.
+
+**Kontrola zvonku (T33)** – so súhlasom vlastníka, ≤ 1 požiadavka/s, ≤ 200 požiadaviek; po nasadení kroku 3 a potom štvrťročne: NXDOMAIN náhodného mena, podvrhnutý `Host` na adresu Cloudflaru zóny nespustí Worker, POST a dlhá adresa → 403 z WAF, `?fbclid=` → 200, hlavičky, `robots.txt`, žiadny vložený skript Cloudflaru. Výsledok do denníka.
+
+## 9. Postup vlastníka
+
+Poradie podľa ADR-0017, bod 11. Každý krok končí riadkom v denníku.
+
+1. **Hneď:** AI prehľadávače a boty (kap. 5) a vypnuté funkcie (kap. 6), ≈ 10 min; Search Console, ≈ 5 min.
+2. **Pred krokom 3 – DNS bez výpadku** (≈ 15 min):
+   1. export záznamov DNS mimo repozitára;
+   2. pridať `kniznica`, overiť, že `www` je proxovaný;
+   3. skontrolovať obe adresy;
+   4. zmazať `*`;
+   5. overiť NXDOMAIN náhodného mena a znova obe adresy.
+3. **Pred krokom 3 – WAF:** pravidlá 1 a 2 (kap. 3), ≈ 10 min.
+4. **Pred zlúčením kroku 3:** bucket R2 (kap. 2); Workers Paid, limit výdavkov a upozornenia (kap. 7); prah rate limitingu 1 500 (kap. 4).
+5. **Monitoring** (kap. 8), ≈ 10 min.
+6. **Po nasadení kroku 3:** so súhlasom T33 (kap. 8).
+
+## 10. Denník zmien
+
+| Dátum | Čo | Prečo | PR |
+|---|---|---|---|
+| 2026-12-04 | Súbor založený – želaný stav podľa ADR-0017; v dashboarde sa ním nič nemení | ADR-0017, bod 9 | – |

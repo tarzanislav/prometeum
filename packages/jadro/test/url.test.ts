@@ -1,6 +1,7 @@
 // Odkazy a adresy obrázkov: povolené tvary, normalizácia a každá známa obchádzka (ADR-0011).
 // URL allowlist: accepted forms, normalisation and every known bypass attempt.
 import assert from 'node:assert/strict';
+import { LINEARNE, pomerRastu } from './support/cas.ts';
 import { describe, it } from 'node:test';
 import { LIMITS } from '../src/blocks/model.ts';
 import { parseHref, parseImageSource } from '../src/blocks/url.ts';
@@ -231,12 +232,12 @@ describe('parseHref – rejected bypass attempts', () => {
     assert.equal(rejected(base + 'š'.repeat(400)), 'link.tooLong'); // 400 × "%C5%A1" = 2400 characters
   });
 
-  it('stays fast on hostile input', () => {
-    const started = performance.now();
-    for (const href of [`https://${'a-'.repeat(1000)}`, `/${'%'.repeat(2000)}`, `${'a'.repeat(2000)}:`, `mailto:${'a.'.repeat(1000)}@x`]) {
-      parseHref(href);
+  it('stays linear on hostile input (growth ratio, no absolute limit – audit S9)', () => {
+    const vzory = [(n: number) => `https://${'a-'.repeat(n)}`, (n: number) => `/${'%'.repeat(n)}`, (n: number) => `${'a'.repeat(n)}:`, (n: number) => `mailto:${'a.'.repeat(n)}@x`];
+    for (const [index, vzor] of vzory.entries()) {
+      const pomer = pomerRastu(vzor, parseHref, 500);
+      assert.ok(pomer < LINEARNE, `vzor ${index}: pomer ${pomer.toFixed(2)}`);
     }
-    assert.ok(performance.now() - started < 50, 'URL validation must stay fast');
   });
 });
 

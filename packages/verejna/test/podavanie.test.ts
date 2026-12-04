@@ -12,6 +12,7 @@ import { DOMAIN, FalosnaKes, FalosneR2, Hodiny, registerPublikovanych, vytlac } 
 import type { Vytlacene } from './support/tlac.ts';
 
 const NEDOSTUPNE_HTML = '<!doctype html><title>Dočasne nedostupné</title>';
+const T17_POCET = 1000;
 const KNIZNICA = 'https://kniznica.prometeum.app';
 const GALERIA = 'https://galeria.prometeum.app';
 
@@ -251,13 +252,17 @@ describe('304, HEAD and Range (T14)', () => {
     const ranges = `bytes=${Array.from({ length: 10_000 }, (_, i) => `${i}-${i}`).join(',')}`;
     const many = Array.from({ length: 10_000 }, (_, i) => `"${i}"`).concat(etag).join(', ');
     const tooMany = Array.from({ length: 32 }, (_, i) => `"${i}"`).concat(etag).join(',');
-    const start = performance.now();
     for (const headers of [{ Range: ranges }, { 'If-None-Match': many }, { 'If-None-Match': tooMany }]) {
       const response = await p.get(`${KNIZNICA}/novinky/`, { headers });
       assert.equal(response.status, 200);
       assert.equal(await response.text(), p.kniznica.tela.get('/novinky/'));
     }
-    assert.ok((performance.now() - start) / 3 < 20, 'každá požiadavka rýchlo / fast');
+    // Ohraničená práca bez časového limitu (audit S9): dlhá hlavička sa odmietne podľa dĺžky, pred delením.
+    // Bounded work without a time limit: an oversized header is refused by its length before it is split.
+    const split = mock.method(String.prototype, 'split');
+    assert.equal(zhodaEtag(many, hashOf(p.kniznica, '/novinky/')), false);
+    assert.equal(split.mock.callCount(), 0);
+    split.mock.restore();
     assert.equal(zhodaEtag(null, 'x'), false);
     assert.equal(zhodaEtag('"y"', 'x'), false);
   });
@@ -362,17 +367,17 @@ describe('T20 and T15 – R2 outage, delay and bad content', () => {
     assert.equal(headHtml.body, null);
   });
 
-  it('gives up on a slow R2 after the limit and does not hammer it right after a failure', async () => {
+  it('gives up on a hanging R2 after the limit and does not hammer it right after a failure', async () => {
     await p.get(`${KNIZNICA}/`);
-    p.r2.oneskorenie = 200;
-    const start = performance.now();
+    // R2 nikdy neodpovie: odpoveď 503 dokazuje, že zastavil limit, nie hodiny testu (audit S9). / R2 never answers.
+    p.r2.visi = true;
     const slow = await p.get(`${KNIZNICA}/novinky/`);
     assert.equal(slow.status, 503);
-    assert.ok(performance.now() - start < 190, 'limit R2 zastavil čakanie / the time limit stopped waiting');
     const reads = p.r2.celkom;
-    p.r2.oneskorenie = 0;
+    p.r2.visi = false;
     assert.equal((await p.get(`${KNIZNICA}/novinky/`)).status, 503, 'počas odkladu bez R2 / no R2 during back-off');
     assert.equal(p.r2.celkom, reads);
+    // Po odklade nové čítanie – uviaznuté staré už nik nečaká. / After the back-off a fresh read replaces the stuck one.
     p.hodiny.posun(10_001);
     assert.equal((await p.get(`${KNIZNICA}/novinky/`)).status, 200);
   });
@@ -439,7 +444,8 @@ describe('T20 and T15 – R2 outage, delay and bad content', () => {
 });
 
 describe('T17 – every kind of response carries the full set of security headers', () => {
-  it('100 000 responses: 200, 301, 304, 404, 405, 421, 503 and robots', async () => {
+  // Rýchla sada: 1 000 odpovedí; 100 000 a viac beží v Laboratóriu (audit S9). / 1 000 here, 100 000 in the Lab.
+  it('1 000 responses: 200, 301, 304, 404, 405, 421, 503 and robots', async () => {
     const etag = `"${hashOf(p.kniznica, '/novinky/')}"`;
     const requests: [string, RequestInit][] = [
       [`${KNIZNICA}/novinky/`, {}],
@@ -454,13 +460,13 @@ describe('T17 – every kind of response carries the full set of security header
     ];
     const statuses = new Set<number>();
     const start = performance.now();
-    for (let i = 0; i < 100_000; i += 1) {
+    for (let i = 0; i < T17_POCET; i += 1) {
       const [url, init] = requests[i % requests.length]!;
       const response = await p.get(url, init);
       statuses.add(response.status);
       for (const [name, value] of SECURITY_HEADERS) if (response.headers.get(name) !== value) assert.fail(`${url} ${name}`);
     }
-    const ms = (performance.now() - start) / 100_000;
+    const ms = (performance.now() - start) / T17_POCET;
     const unavailable = await p.get(`${KNIZNICA}/en/novinky/`, {}, { tlac: { ...p.context().tlac!, zverejnene: { get: () => Promise.reject(new Error('x')) }, pamat: new PamatIzolatu() } });
     statuses.add(unavailable.status);
     assertSecurityHeaders(unavailable);
@@ -488,7 +494,7 @@ describe('T35 – cost model from measurements and prices (ADR-0017)', () => {
   it('one IP at the 1 500 / 10 s rate limit for 24 h costs ≤ 4 $ a day and no R2 operation', async () => {
     await p.get(`${KNIZNICA}/novinky/`);
     const reads = p.r2.celkom;
-    const n = 20_000;
+    const n = 2_000;
     const start = process.cpuUsage();
     for (let i = 0; i < n; i += 1) await p.get(`${KNIZNICA}/novinky/?r=${i}`);
     const cpu = process.cpuUsage(start);

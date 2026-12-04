@@ -86,14 +86,17 @@ describe('verejný Worker z R2 len číta / read-only R2 (T34)', () => {
         await mkdir(dirname(join(tmp, f)), { recursive: true });
         await copyFile(join(root, f), join(tmp, f));
       }
+      await writeFile(join(tmp, VEREJNA_VSTUP), replace(INDEX, 'env.ZVEREJNENE.get(kluc)', 'env.ZVEREJNENE.put(kluc, "podvrh")'));
       git('init', '-q');
       git('add', '-A');
-      const ok = run();
-      assert.equal(ok.status, 0, ok.stderr);
-      await writeFile(join(tmp, VEREJNA_VSTUP), replace(INDEX, 'env.ZVEREJNENE.get(kluc)', 'env.ZVEREJNENE.put(kluc, "podvrh")'));
+      // Jeden beh (audit S9): všetky chyby patria podvrhnutému súboru, teda zvyšok kópie prejde a zlyhanie spôsobil podvrh.
+      // One run: every error names the planted file, so the rest of the copy passes and only the write failed.
       const bad = run();
       assert.equal(bad.status, 1, bad.stdout);
-      assert.match(bad.stderr, /packages\/verejna\/src\/index\.ts: väzba ZVEREJNENE len ako env\.ZVEREJNENE\.get/);
+      const chyby = bad.stderr.split('\n').filter((riadok) => riadok.startsWith('- '));
+      assert.ok(chyby.length > 0, bad.stderr);
+      assert.ok(chyby.every((riadok) => riadok.startsWith(`- ${VEREJNA_VSTUP}: `)), bad.stderr);
+      assert.ok(chyby.some((riadok) => riadok.includes('väzba ZVEREJNENE len ako env.ZVEREJNENE.get')), bad.stderr);
     } finally {
       await rm(tmp, { recursive: true, force: true });
     }

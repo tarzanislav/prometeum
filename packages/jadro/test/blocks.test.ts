@@ -1,6 +1,7 @@
 // Overenie dokumentu (parse, don't trust): platné dokumenty, normalizácia, každý kód chyby a limity.
 // Document validation: valid documents, normalisation, every issue code and the abuse limits.
 import assert from 'node:assert/strict';
+import { LINEARNE, pomerRastu } from './support/cas.ts';
 import { describe, it } from 'node:test';
 import { parseDocument } from '../src/blocks/document.ts';
 import { ISSUE_CODES } from '../src/blocks/issues.ts';
@@ -226,23 +227,24 @@ describe('parseDocument – valid documents', () => {
   it('stays linear on the worst combining-mark input', () => {
     const marks = '\u0334\u0316\u0301'; // rôzne triedy kombinovania – NFC ich musí preusporiadať / different classes
     const longest = `x${marks.repeat(10)}`; // najdlhší povolený rad (30) / the longest allowed run
-    const allowed = Array.from({ length: 50 }, (_, index) => para(`p${index}`, [text(longest.repeat(Math.floor(LIMITS.textLength / longest.length)))]));
-    let started = performance.now();
-    parsed(doc(allowed));
-    assert.ok(performance.now() - started < 500, 'worst allowed input must parse quickly');
-    const rejected = Array.from({ length: 50 }, (_, index) => para(`p${index}`, [text(`x${marks.repeat(LIMITS.textLength / 4)}`)]));
-    started = performance.now();
-    const issues = issuesOf(doc(rejected));
-    assert.ok(performance.now() - started < 200, 'worst rejected input must be rejected quickly');
+    const allowed = (n: number): unknown => doc(Array.from({ length: n }, (_, index) => para(`p${index}`, [text(longest.repeat(Math.floor(LIMITS.textLength / longest.length)))])));
+    parsed(allowed(50));
+    // Bez absolútnych limitov (audit S9): čas rastie s počtom odsekov lineárne. / Growth ratio, no absolute limit.
+    let pomer = pomerRastu(allowed, (vstup) => parsed(vstup), 1);
+    assert.ok(pomer < LINEARNE, `worst allowed input: ${pomer.toFixed(2)}`);
+    const rejected = (n: number): unknown => doc(Array.from({ length: n }, (_, index) => para(`p${index}`, [text(`x${marks.repeat(LIMITS.textLength / 4)}`)])));
+    pomer = pomerRastu(rejected, (vstup) => issuesOf(vstup), 1);
+    assert.ok(pomer < LINEARNE, `worst rejected input: ${pomer.toFixed(2)}`);
+    const issues = issuesOf(rejected(50));
     assert.equal(issues.length, 50);
     assert.ok(issues.every((issue) => issue.code === 'text.combiningRunTooLong'));
   });
 
-  it('parses a large document quickly', () => {
-    const blocks = Array.from({ length: 50 }, (_, index) => para(`p${index}`, [text('Text a v '.repeat(1000))]));
-    const started = performance.now();
-    parsed(doc(blocks));
-    assert.ok(performance.now() - started < 1000, 'parsing 450 000 characters must stay fast');
+  it('parses a large document in linear time', () => {
+    const large = (n: number): unknown => doc(Array.from({ length: n }, (_, index) => para(`p${index}`, [text('Text a v '.repeat(1000))])));
+    parsed(large(50));
+    const pomer = pomerRastu(large, (vstup) => parsed(vstup), 2);
+    assert.ok(pomer < LINEARNE, `pomer ${pomer.toFixed(2)}`);
   });
 });
 

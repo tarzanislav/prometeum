@@ -17,6 +17,10 @@
 /wrangler.jsonc         @tarzanislav
 /packages/verejna/wrangler.jsonc @tarzanislav
 /site/_headers          @tarzanislav
+/packages/verejna/src/headers.ts @tarzanislav
+/packages/jadro/src/html.ts @tarzanislav
+/packages/jadro/src/tlac/brana.ts @tarzanislav
+/portaly/               @tarzanislav
 /site/.well-known/      @tarzanislav
 /SECURITY.md            @tarzanislav
 /LICENSE                @tarzanislav
