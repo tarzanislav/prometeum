@@ -102,11 +102,11 @@ export function object<T extends object>(allowed: readonly string[], read: (f: F
 }
 
 /** Hodnota z vymenovaného zoznamu (len vlastné reťazce zoznamu). / A value from an allowlist. */
-export function oneOf<const T extends string>(allowed: readonly T[], code: PageIssueCode = 'option.invalid'): Slot<T> {
+export function oneOf<const T extends string>(allowed: readonly T[]): Slot<T> {
   const list = Object.freeze([...allowed]);
   return (c, value, path) => {
     if (typeof value !== 'string') return c.report(path, 'type.notString');
-    return (list as readonly string[]).includes(value) ? (value as T) : c.report(path, code);
+    return (list as readonly string[]).includes(value) ? (value as T) : c.report(path, 'option.invalid');
   };
 }
 
