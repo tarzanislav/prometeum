@@ -18,6 +18,13 @@ export function vytvorWorker(data: unknown): ExportedHandler<Env> {
   const registry = loadRegistry(data);
   const pamat = new PamatIzolatu();
   let kes: Promise<KesTlace> | undefined;
+  // Zlyhané otvorenie sa nezapamätá – inak by izolát do konca života bežal bez cache a zálohy (Strážca N2).
+  // A failed open is not remembered, otherwise the isolate would run without cache and backup for good.
+  const otvorKes = (): Promise<KesTlace> =>
+    (kes ??= caches.open(NAZOV_KESE).catch((chyba: unknown) => {
+      kes = undefined;
+      throw chyba;
+    }));
   return {
     fetch(request, env, ctx) {
       const zverejnene: CitacR2 = Object.freeze({ get: (kluc: string) => env.ZVEREJNENE.get(kluc) });
@@ -25,7 +32,7 @@ export function vytvorWorker(data: unknown): ExportedHandler<Env> {
         assets: env.ASSETS,
         domain: env.PLATFORM_DOMAIN,
         registry,
-        tlac: { zverejnene, kes: () => (kes ??= caches.open(NAZOV_KESE)), pamat, waitUntil: (praca) => ctx.waitUntil(praca) },
+        tlac: { zverejnene, kes: otvorKes, pamat, waitUntil: (praca) => ctx.waitUntil(praca) },
       });
     },
   };
