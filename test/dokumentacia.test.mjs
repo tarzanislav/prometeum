@@ -42,5 +42,11 @@ describe('dokumentácia / documentation (S11)', () => {
     assert.ok(r2.length > 0);
     assert.doesNotMatch(description, /no storage/i);
     assert.match(description, /R2/);
+    // Väzba R2 vie zapisovať – README sľubuje „nemení“ (kód), nie „nemôže“ (konštrukcia) (Strážca I2).
+    const [en, sk] = await Promise.all([citaj('README.md'), citaj('README.sk.md')]);
+    assert.match(en, /public site does not change content/);
+    assert.doesNotMatch(en, /cannot change content/);
+    assert.match(sk, /Verejná časť nemení obsah/);
+    assert.doesNotMatch(sk, /nemôže meniť obsah/);
   });
 });

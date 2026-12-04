@@ -53,6 +53,11 @@ describe('docs/prevadzka/zona.md (ADR-0017, bod 9)', () => {
     assert.equal(vyrazy(ZONA).length, 3);
     assert.deepEqual(vyrazy(ZONA), vyrazy(ADR));
     assert.ok(kapitola(4).includes('**600**') && kapitola(4).includes('**1 500**'));
+    // Strážca I4: IPv6 v rate limitingu na overenie; upozornenie pri 4 $ a postup pri 20 $. / Finding I4.
+    assert.match(kapitola(4), /Overiť po nasadení.*IPv6/s);
+    assert.match(kapitola(7), /\*\*4 \$\*\* \(20 % limitu/);
+    assert.match(kapitola(7), /Pri dosiahnutí 20 \$/);
+    assert.match(kapitola(7), /Notifications/);
   });
 
   it('blokovaní AI roboti sú aj v robots.txt jadra', () => {

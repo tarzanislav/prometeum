@@ -53,6 +53,8 @@ Pravidlo 1 platí pre celú zónu; modul so zápisom dostane výnimku hostiteľa
 |---|---|---|---|---|
 | `(http.request.uri.path contains "/")` | IP | 10 s | Block na 10 s | **600** počas Workers Free, **1 500** hneď po Workers Paid |
 
+**Overiť po nasadení (Strážca I4):** ako rate limiting počíta adresy IPv6 – každú zvlášť, alebo podľa prefixu (/64)? Roj z jedného prefixu IPv6 by pri počítaní jednotlivých adres limit na IP obišiel. Výsledok do denníka.
+
 ## 5. AI prehľadávače a boty
 
 - **Politiky Search, Agent aj Training:** neblokovať. Nie Block (blokuje aj Googlebot) ani Disallow s Bot Preference Sync (vkladá text Cloudflaru pred náš `robots.txt`).
@@ -73,8 +75,9 @@ Pravidlo 1 platí pre celú zónu; modul so zápisom dostane výnimku hostiteľa
 ## 7. Plán, limity a upozornenia
 
 - **Workers Paid** (5 $/mes.) – zapnúť **pred** zlúčením PR, ktorý pridáva `limits.cpu_ms` (limity CPU platia len v Paid).
-- **Spend Management:** Manage Account → Billing → Spend limits → Workers – limit **20 $**, upozornenia **10 $** a **16 $** na e-mail vlastníka. Po limite portály stoja (brána a `/assets/` bežia), obnova = zvýšiť limit. Meranie mešká do 10 min.
-- **R2** limit výdavkov nemá – chráni ho kód (ADR-0016) a upozornenie na využitie R2.
+- **Spend Management:** Manage Account → Billing → Spend limits → Workers – limit **20 $**, upozornenia **10 $** a **16 $** na e-mail vlastníka; ak rozhranie dovolí, aj **4 $** (20 % limitu ≈ jeden deň útoku z jednej IP – Laboratórium, T35). Meranie mešká do 10 min.
+- **Pri dosiahnutí 20 $** portály stoja (brána a `/assets/` bežia). Postup: (1) v štatistikách zóny nájsť zdroj požiadaviek; (2) ak ide o útok, zablokovať IP či ASN voľným pravidlom WAF 3 – 5 (kap. 3); (3) rozhodnúť: zvýšiť limit (portály hneď bežia) alebo ich nechať stáť do konca útoku; (4) zápis do denníka, po útoku pravidlo zmazať.
+- **R2** limit výdavkov nemá – chráni ho kód (ADR-0016). Upozornenie cez Notifications (účtovanie podľa využitia) na operácie R2 triedy B; prah určí vlastník a zapíše sem.
 
 ## 8. Monitoring a Search Console
 

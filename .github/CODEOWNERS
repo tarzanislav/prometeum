@@ -20,6 +20,11 @@
 /packages/verejna/src/headers.ts @tarzanislav
 /packages/jadro/src/html.ts @tarzanislav
 /packages/jadro/src/tlac/brana.ts @tarzanislav
+/packages/jadro/src/tlac/tokenizer.ts @tarzanislav
+/packages/jadro/src/tlac/cesta.ts @tarzanislav
+/packages/jadro/src/tlac/manifest.ts @tarzanislav
+/packages/verejna/src/podavanie.ts @tarzanislav
+/packages/verejna/src/index.ts @tarzanislav
 /portaly/               @tarzanislav
 /site/.well-known/      @tarzanislav
 /SECURITY.md            @tarzanislav

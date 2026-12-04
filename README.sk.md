@@ -19,7 +19,7 @@ Prometeum je otvorený, viacjazyčný vzdelávací a kultúrny portál s vlastn�
 
 ## Zásady
 
-1. **Bezpečnosť konštrukciou.** Verejná časť nemôže meniť obsah. Správa beží na oddelenej adrese za Cloudflare Access a passkey. Každý portál má vlastnú databázu. Čitatelia sa prihlasujú bez hesiel a ukladá sa čo najmenej osobných údajov.
+1. **Bezpečnosť konštrukciou.** Verejná časť nemení obsah – jej kód zverejnené stránky len číta (ADR-0016). Správa beží na oddelenej adrese za Cloudflare Access a passkey. Každý portál má vlastnú databázu. Čitatelia sa prihlasujú bez hesiel a ukladá sa čo najmenej osobných údajov.
 2. **Obsah ako štruktúrované bloky, nie HTML.** Vlastný renderer všetko escapuje, takže podvrhnutý kód sa na stránku nedostane ([ADR-0001](docs/adr/0001-obsah-ako-bloky.md), [ADR-0002](docs/adr/0002-vlastny-renderer.md)).
 3. **Originálny kód v troch kruhoch.** Na prvom mieste je vlastný kód. Druhý kruh tvoria webové štandardy a platforma. Tretí je malý, písomne zdôvodnený a zamknutý rozpočet overených knižníc ([ADR-0003](docs/adr/0003-tri-kruhy-a-zavislosti.md)).
 4. **Rýchly, prístupný, najprv pre mobil.** Cieľom je WCAG 2.2 AA. Funguje na mobile, tablete, PC aj na projektore v triede.

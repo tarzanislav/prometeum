@@ -24,7 +24,12 @@ const regex = (vzor) => {
 
 describe('CODEOWNERS (N9)', () => {
   it('uvádza citlivé súbory R3 / lists the sensitive R3 files', () => {
-    for (const vzor of ['/portaly/', '/packages/verejna/src/headers.ts', '/packages/jadro/src/html.ts', '/packages/jadro/src/tlac/brana.ts']) {
+    for (const vzor of [
+      '/portaly/', '/packages/verejna/src/headers.ts', '/packages/jadro/src/html.ts', '/packages/jadro/src/tlac/brana.ts',
+      // Strážca I8: tokenizér, cesta, manifest, podávanie a vstupný bod Workera. / Finding I8.
+      '/packages/jadro/src/tlac/tokenizer.ts', '/packages/jadro/src/tlac/cesta.ts', '/packages/jadro/src/tlac/manifest.ts',
+      '/packages/verejna/src/podavanie.ts', '/packages/verejna/src/index.ts',
+    ]) {
       assert.ok(vzory.includes(vzor), vzor);
     }
   });

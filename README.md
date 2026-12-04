@@ -19,7 +19,7 @@ Prometeum is an open, multilingual educational and cultural portal with its own 
 
 ## Principles
 
-1. **Security by design.** The public site cannot change content. Administration runs on a separate origin behind Cloudflare Access and passkeys. Each portal has its own database. There are no passwords for readers and as little personal data as possible.
+1. **Security by design.** The public site does not change content – its code only reads the published pages (ADR-0016). Administration runs on a separate origin behind Cloudflare Access and passkeys. Each portal has its own database. There are no passwords for readers and as little personal data as possible.
 2. **Content as structured blocks, not HTML.** An own renderer escapes everything, so injected markup has no way in ([ADR-0001](docs/adr/0001-obsah-ako-bloky.md), [ADR-0002](docs/adr/0002-vlastny-renderer.md)).
 3. **Original code in three circles.** Our own code comes first. Second are web standards and the platform. Third is a small, written, locked budget of vetted dependencies ([ADR-0003](docs/adr/0003-tri-kruhy-a-zavislosti.md)).
 4. **Fast, accessible, mobile-first.** The target is WCAG 2.2 AA. It has to work on phones, tablets, PCs and classroom projectors.
