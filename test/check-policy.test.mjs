@@ -146,7 +146,9 @@ describe('čítač JSONC / JSONC reader', () => {
   it('prečíta dnešné súbory wrangler.jsonc', async () => {
     const verejna = parseJsonc(await read('packages/verejna/wrangler.jsonc'));
     assert.equal(verejna.name, 'prometeum-verejna');
-    assert.equal(verejna.assets.run_worker_first, true);
+    assert.deepEqual(verejna.assets.run_worker_first, ['/*', '!/assets/*', '!/favicon.svg']);
+    assert.deepEqual(verejna.r2_buckets, [{ binding: 'ZVEREJNENE', bucket_name: 'prometeum-tlac', jurisdiction: 'eu' }]);
+    assert.deepEqual(verejna.limits, { cpu_ms: 50 });
     assert.equal(parseJsonc(await read('wrangler.jsonc')).workers_dev, false);
   });
 

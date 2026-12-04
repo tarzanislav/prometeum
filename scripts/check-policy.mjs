@@ -5,6 +5,7 @@ import { lstat, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WRANGLER_FILES, checkGitattributes, checkModes, checkPaths, checkWorkflow, checkWrangler, parseStage } from './retazec.mjs';
+import { VEREJNA_SRC, checkLenCitanie } from './len-citanie.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const errors = [];
@@ -138,6 +139,13 @@ for (const f of workflows) {
 if (files.includes('.gitattributes')) {
   for (const [label, bytes] of await versions('.gitattributes')) for (const msg of checkGitattributes(bytes, label)) fail(msg);
 }
+
+// 7) Verejný Worker z R2 len číta (ADR-0016, bod 8; T34): väzba ZVEREJNENE len ako env.ZVEREJNENE.get(…) v index.ts.
+const verejna = [];
+for (const f of files.filter((x) => x.startsWith(VEREJNA_SRC) && /\.[cm]?[jt]sx?$/.test(x))) {
+  verejna.push({ path: f, text: await readFile(join(root, f), 'utf8') });
+}
+for (const msg of checkLenCitanie(verejna, JSON.parse(await readFile(join(root, 'packages/verejna/package.json'), 'utf8')))) fail(msg);
 
 if (errors.length) {
   console.error(`Politika repozitára – ${errors.length} chýb / policy errors:\n- ${errors.join('\n- ')}`);

@@ -1,8 +1,9 @@
-// Verejný Worker „prometeum-verejna“ (M1-4, ADR-0013): subdomény *.prometeum.app – presmerovanie www, portály
-// z registra (portaly/register.json, pribalený k Workeru), vyhradené a neznáme mená → všeobecná 404.
-// Bránu prometeum.app podáva statický Worker z koreňového wrangler.jsonc (zadarmo, bez denného limitu).
-// Žiadne väzby na D1, KV ani R2 – verejná časť nemá cestu na zápis. Zmena tohto súboru je trieda R3.
-// Public Worker for *.prometeum.app; the apex stays static. No storage bindings. Risk class R3.
+// Verejný Worker „prometeum-verejna“ (M1-4, ADR-0013; krok 3 ADR-0016): subdomény *.prometeum.app – presmerovanie
+// www, portály z registra (portaly/register.json, pribalený k Workeru) – „preparing“ ako zástupná stránka,
+// „published“ z tlače v R2 – a všeobecná 404. Bránu prometeum.app podáva statický Worker z koreňového wrangler.jsonc.
+// Jediná väzba na úložisko je ZVEREJNENE (R2 prometeum-tlac, EU) a kód z nej len číta (get v src/index.ts, ADR-0016
+// bod 8). Bez Workers Cache (kľúč nepozná hostiteľa). Zmena tohto súboru je trieda R3.
+// Public Worker for *.prometeum.app; the apex stays static. One read-only R2 binding, no Workers Cache. Risk class R3.
 // Po zmene väzieb či premenných znova vygeneruj typy (pozri CLAUDE.md, kap. 6).
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
@@ -16,11 +17,17 @@
     "directory": "../../site",
     // Len na čítanie statických súborov. / Read-only access to the static files.
     "binding": "ASSETS",
-    // Každá požiadavka ide najprv do kódu: rozhoduje hostiteľ a hlavičky nastavuje kód (ADR-0013).
-    "run_worker_first": true,
+    // Najprv kód: rozhoduje hostiteľ a hlavičky nastavuje kód (ADR-0013). Spoločné súbory (/assets/, ikona) idú bez
+    // Workera – zadarmo a s hlavičkami zo site/_headers (ADR-0016, bod 9). / Shared files skip the Worker.
+    "run_worker_first": ["/*", "!/assets/*", "!/favicon.svg"],
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "404-page"
   },
+  // Vytlačené portály (ADR-0016): súkromný bucket v EÚ; kód z neho len číta. Vlastník ho vytvorí vopred (Wrangler by
+  // chýbajúci bucket pri nasadení vytvoril sám). / Printed portals: a private EU bucket, read-only in code.
+  "r2_buckets": [{ "binding": "ZVEREJNENE", "bucket_name": "prometeum-tlac", "jurisdiction": "eu" }],
+  // Strop CPU na požiadavku (P0-11); platí len vo Workers Paid – vlastník ho kúpi pred zlúčením (ADR-0017).
+  "limits": { "cpu_ms": 50 },
   "vars": {
     // Doména platformy; adresy sú nastavenia, nie kód (ADR-0007). Musí sedieť s routes nižšie.
     "PLATFORM_DOMAIN": "prometeum.app"
@@ -29,8 +36,8 @@
   "workers_dev": false,
   "preview_urls": false,
   "routes": [
-    // Potrebuje proxovaný záznam DNS „*“ v zóne prometeum.app. Wildcard má prednosť pred inými službami
-    // na tom istom hostiteľovi – budúce sprava., subory. potrebujú vlastné (vylučovacie) routes (ADR-0013).
+    // Platí len pre mená s proxovaným záznamom DNS (ADR-0017). Wildcard má prednosť pred inými službami na tom istom
+    // hostiteľovi – budúce sprava., subory. potrebujú vlastné, konkrétnejšie routes (ADR-0013, ADR-0017).
     { "pattern": "*.prometeum.app/*", "zone_name": "prometeum.app" }
   ]
 }
