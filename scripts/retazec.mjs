@@ -1,4 +1,5 @@
-// Dodávateľský reťazec v2 (ADR-0018) – čisté funkcie pre scripts/check-policy.mjs: zakázané cesty, wrangler.jsonc, workflowy.
+// Dodávateľský reťazec v2 (ADR-0018) – čisté funkcie pre scripts/check-policy.mjs: zakázané cesty a režimy súborov,
+// wrangler.jsonc, workflowy a .gitattributes.
 // Supply chain v2: pure checks (no I/O, no dependencies) for tool configs, Wrangler configs and GitHub workflows.
 // Každá funkcia vracia zoznam chýb (prázdny = v poriadku); čo kontrola nepozná, odmietne. Zmena tohto súboru je trieda R3.
 
@@ -16,14 +17,26 @@ const same = (a, b) => {
 };
 
 // Znaky, ktoré by naša kontrola a nástroj (Wrangler, GitHub) mohli čítať inak alebo ktoré skryjú text pred revíziou:
-// riadiace okrem \t a \n (aj \r a U+0085, ktoré YAML berie ako koniec riadka), formátovacie (bidi, nulová šírka, BOM)
-// a oddeľovače riadkov U+2028/U+2029.
-const BAD_CHARACTER = /(?![\t\n])[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+// riadiace okrem \t a \n (aj \r a U+0085, ktoré YAML berie ako koniec riadka), formátovacie (bidi, nulová šírka, BOM
+// kdekoľvek), oddeľovače riadkov U+2028/U+2029 a medzery okrem bežnej (NBSP a i. – YAML a JSONC ich chápu rôzne).
+const BAD_CHARACTER = /(?![\t\n ])[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Zs}]/u;
 export function badCharacter(text) {
   const m = BAD_CHARACTER.exec(text);
   if (!m) return null;
   const code = m[0].codePointAt(0).toString(16).toUpperCase().padStart(4, '0');
-  return `riadok ${text.slice(0, m.index).split('\n').length}: zakázaný znak U+${code} (riadiaci, formátovací alebo oddeľovač riadkov)`;
+  return `riadok ${text.slice(0, m.index).split('\n').length}: zakázaný znak U+${code} (riadiaci, formátovací, oddeľovač riadkov či nezvyčajná medzera)`;
+}
+
+// Bajty (blob z indexu gitu, ako ho číta GitHub) sa dekódujú prísne ako UTF-8. BOM sa neodstráni – badCharacter ho
+// potom odmietne kdekoľvek. Reťazec sa vráti bez zmeny; neplatné UTF-8 = null.
+const UTF8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+function asText(input) {
+  if (typeof input === 'string') return input;
+  try {
+    return UTF8.decode(input);
+  } catch {
+    return null;
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -48,6 +61,19 @@ const TOOL_FILES = new Map([
   ['claude.local.md', 'osobné pokyny Claude Code'],
   ['agents.md', 'pokyny pre iné AI nástroje (pokyny sú len v koreňovom CLAUDE.md)'],
   ['gemini.md', 'pokyny pre Gemini (pokyny sú len v koreňovom CLAUDE.md)'],
+  ['agent.md', 'pokyny pre iné AI nástroje (pokyny sú len v koreňovom CLAUDE.md)'],
+  ['agents.override.md', 'pokyny pre Codex (pokyny sú len v koreňovom CLAUDE.md)'],
+  ['qwen.md', 'pokyny pre Qwen Code (pokyny sú len v koreňovom CLAUDE.md)'],
+  ['warp.md', 'pokyny pre Warp (pokyny sú len v koreňovom CLAUDE.md)'],
+  ['opencode.json', 'nastavenia opencode (príkazy a servery MCP)'],
+  ['opencode.jsonc', 'nastavenia opencode (príkazy a servery MCP)'],
+  ['crush.json', 'nastavenia Crush (príkazy a servery MCP)'],
+  ['mise.toml', 'mise (úlohy a hooky pri vstupe do priečinka)'],
+  ['mise.local.toml', 'mise (úlohy a hooky pri vstupe do priečinka)'],
+  ['.mise.toml', 'mise (úlohy a hooky pri vstupe do priečinka)'],
+  // Lokálna akcia GitHubu: jej kroky kontrola workflowov nečíta, preto sú zakázané aj uses: ./… nižšie.
+  ['action.yml', 'lokálna akcia GitHubu (jej kroky kontrola nečíta)'],
+  ['action.yaml', 'lokálna akcia GitHubu (jej kroky kontrola nečíta)'],
 ]);
 // Cesty s bodkou sú zakázané, ak nie sú tu: nové nástroje pribúdajú rýchlejšie, než by rástol menovitý zoznam.
 const DOT_ALLOWED = new Set(['.editorconfig', '.gitattributes', '.gitignore', '.github/', 'site/.well-known/']);
@@ -55,7 +81,12 @@ const GITHUB_ALLOWED = /^\.github\/(?:CODEOWNERS|dependabot\.yml|workflows\/[A-Z
 export const WRANGLER_FILES = Object.freeze(['wrangler.jsonc', 'packages/verejna/wrangler.jsonc']);
 
 // Windows a macOS nerozlišujú veľkosť písmen a Windows navyše zahodí bodky a medzery na konci mena.
-const fold = (name) => name.toLowerCase().replace(/[. ]+$/, '');
+// Ručné skracovanie namiesto /[. ]+$/: regulárny výraz by na dlhom mene trval kvadraticky dlho.
+const fold = (name) => {
+  let end = name.length;
+  while (end > 0 && (name[end - 1] === '.' || name[end - 1] === ' ')) end--;
+  return name.slice(0, end).toLowerCase();
+};
 
 function forbiddenPath(path) {
   const parts = path.split('/');
@@ -71,10 +102,10 @@ function forbiddenPath(path) {
   // Wrangler by súbor wrangler.json(c) či wrangler.toml našiel skôr alebo inde a kontrola nižšie by čítala iný súbor.
   if (/^wrangler\.(?:jsonc?|toml)$/.test(last) && !WRANGLER_FILES.includes(path)) return 'konfigurácia Wranglera mimo dvoch kontrolovaných súborov';
   if (parts[0] === '.github' && !GITHUB_ALLOWED.test(path)) return 'v .github/ smú byť len CODEOWNERS, dependabot.yml a workflows/*.yml';
+  let prefix = '';
   for (const [i, part] of parts.entries()) {
-    if (part.startsWith('.') && !DOT_ALLOWED.has(parts.slice(0, i + 1).join('/') + (i < parts.length - 1 ? '/' : ''))) {
-      return 'cesta s bodkou mimo bieleho zoznamu (nastavenia nástrojov patria mimo repozitára)';
-    }
+    prefix += part + (i < parts.length - 1 ? '/' : '');
+    if (part.startsWith('.') && !DOT_ALLOWED.has(prefix)) return 'cesta s bodkou mimo bieleho zoznamu (nastavenia nástrojov patria mimo repozitára)';
   }
   return null;
 }
@@ -86,6 +117,27 @@ export function checkPaths(files) {
     if (reason) errors.push(`${f}: zakázaná cesta – ${reason} (ADR-0018)`);
   }
   return errors;
+}
+
+// Len bežné súbory (100644, 100755). Symbolický odkaz by Wrangler pri statike nasledoval a zverejnil cieľ (napr.
+// /proc/self/environ – prostredie buildu); podmodul je cudzí kód mimo revízie. Režimy dáva index gitu (git ls-files -s)
+// a pre súbory na disku lstat (check-policy.mjs).
+const MODES = new Map([['120000', 'symbolický odkaz'], ['160000', 'podmodul']]);
+export function checkModes(entries) {
+  const errors = [];
+  for (const { path, mode } of entries) {
+    if (mode === '100644' || mode === '100755') continue;
+    errors.push(`${path}: ${MODES.get(mode) ?? `nie je bežný súbor (režim ${mode})`} – povolené sú len bežné súbory (ADR-0018)`);
+  }
+  return errors;
+}
+
+// Výstup `git ls-files -s -z`: „režim objekt stupeň<TAB>cesta“. Nerozpoznaný záznam sa nezahodí, ale nahlási.
+export function parseStage(output) {
+  return output.split('\0').filter(Boolean).map((entry) => {
+    const m = /^(\d{6}) [0-9a-f]{40,64} [0-3]\t([\s\S]+)$/.exec(entry);
+    return m ? { path: m[2], mode: m[1] } : { path: entry, mode: 'nečitateľný' };
+  });
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -175,15 +227,32 @@ export function parseJsonc(text) {
 // ---------------------------------------------------------------------------------------------------------------------
 // 3) wrangler.jsonc (P0-6): biely zoznam kľúčov podľa dnešných súborov, väzby len zo zoznamu, bez Workers Cache.
 const COMMON_KEYS = ['$schema', 'name', 'compatibility_date', 'send_metrics', 'assets', 'workers_dev', 'preview_urls', 'routes'];
+const ASSETS_KEYS = ['directory', 'binding', 'html_handling', 'not_found_handling'];
+const ROUTE_KEYS = ['pattern', 'zone_name', 'custom_domain'];
+// Hodnoty zo zoznamov (routes, run_worker_first, limits) sa porovnávajú celé; undefined = kľúč smie chýbať.
 export const WRANGLER_PROFILES = Object.freeze({
-  // Statická brána prometeum.app (ADR-0013): bez kódu (main), premenných a úložísk; run_worker_first nikdy.
-  'wrangler.jsonc': { keys: COMMON_KEYS, vars: [], runWorkerFirst: [], r2: [] },
-  // Verejný Worker: dnes run_worker_first: true; krok 3 podá statiku bez Workera (P0-5) a číta tlač z R2 (ADR-0016).
+  // Statická brána prometeum.app (ADR-0013): bez kódu (main), premenných, úložísk a limitov; run_worker_first nikdy.
+  'wrangler.jsonc': {
+    name: 'prometeum-pripravujeme',
+    keys: COMMON_KEYS,
+    assets: ASSETS_KEYS,
+    routes: [undefined, [{ pattern: 'prometeum.app', custom_domain: true }]],
+    runWorkerFirst: [undefined],
+    vars: [],
+    r2: [],
+    limits: [undefined],
+  },
+  // Verejný Worker: dnes run_worker_first: true; krok 3 podá statiku bez Workera (P0-5), číta tlač z R2 (ADR-0016)
+  // a dostane limit CPU (P0-11).
   'packages/verejna/wrangler.jsonc': {
-    keys: [...COMMON_KEYS, 'main', 'vars', 'r2_buckets'],
-    vars: ['PLATFORM_DOMAIN'],
+    name: 'prometeum-verejna',
+    keys: [...COMMON_KEYS, 'main', 'vars', 'r2_buckets', 'limits'],
+    assets: [...ASSETS_KEYS, 'run_worker_first'],
+    routes: [[{ pattern: '*.prometeum.app/*', zone_name: 'prometeum.app' }]],
     runWorkerFirst: [true, ['/*', '!/assets/*', '!/favicon.svg']],
+    vars: ['PLATFORM_DOMAIN'],
     r2: [{ binding: 'ZVEREJNENE', bucket_name: 'prometeum-tlac', jurisdiction: 'eu' }],
+    limits: [undefined, { cpu_ms: 50 }],
   },
 });
 
@@ -196,33 +265,49 @@ function cachePaths(value, prefix = '') {
   });
 }
 
-export function checkWrangler(text, file) {
+// file vyberá pravidlá, label je meno v chybách (napr. „… (pracovná kópia)“); input je text alebo bajty.
+export function checkWrangler(input, file, label = file) {
   const profile = own(WRANGLER_PROFILES, file);
-  if (!profile) return [`${file}: neznámy konfiguračný súbor Wranglera`];
+  if (!profile) return [`${label}: neznámy konfiguračný súbor Wranglera`];
+  const text = asText(input);
+  if (text === null) return [`${label}: súbor nie je platné UTF-8`];
   let cfg;
   try {
     cfg = parseJsonc(text);
   } catch (e) {
-    return [`${file}: nedá sa prečítať – ${e.message}`];
+    return [`${label}: nedá sa prečítať – ${e.message}`];
   }
-  if (!isObject(cfg)) return [`${file}: koreň musí byť objekt`];
+  if (!isObject(cfg)) return [`${label}: koreň musí byť objekt`];
   const errors = [];
-  const fail = (msg) => errors.push(`${file}: ${msg}`);
+  const fail = (msg) => errors.push(`${label}: ${msg}`);
+  const unknown = (obj, allowed, prefix) => {
+    for (const key of Object.keys(obj)) {
+      if (key !== 'cache' && !allowed.includes(key)) fail(`neznámy kľúč „${prefix}${key}“ (biely zoznam v scripts/retazec.mjs)`);
+    }
+  };
   // Workers Cache: kľúč je cesta bez hostiteľa – portály by si vymieňali stránky (analýza v3, Z1).
   for (const path of cachePaths(cfg)) fail(`kľúč „${path}“ je zakázaný – Workers Cache nerozlišuje hostiteľa (ADR-0018)`);
-  for (const key of Object.keys(cfg)) {
-    if (key !== 'cache' && !profile.keys.includes(key)) fail(`neznámy kľúč „${key}“ (biely zoznam v scripts/retazec.mjs)`);
-  }
+  unknown(cfg, profile.keys, '');
+  if (own(cfg, 'name') !== profile.name) fail(`name musí byť „${profile.name}“`);
   for (const key of ['workers_dev', 'preview_urls', 'send_metrics']) {
     if (own(cfg, key) !== false) fail(`${key} musí byť výslovne false`);
   }
   const assets = own(cfg, 'assets', {});
   if (!isObject(assets)) fail('assets musí byť objekt');
   else {
+    unknown(assets, profile.assets, 'assets.');
     if (Object.hasOwn(assets, 'binding') && assets.binding !== 'ASSETS') fail('väzba statických súborov smie byť len ASSETS');
-    if (Object.hasOwn(assets, 'run_worker_first') && !profile.runWorkerFirst.some((v) => same(v, assets.run_worker_first))) {
-      fail(`run_worker_first ${JSON.stringify(assets.run_worker_first)} nie je v zozname povolených vzorov`);
+    // Vynechaný run_worker_first je tiež hodnota (Wrangler použije predvolenú) – platia len výslovne povolené.
+    const rwf = own(assets, 'run_worker_first');
+    if (!profile.runWorkerFirst.some((v) => same(v, rwf))) {
+      fail(rwf === undefined ? 'run_worker_first chýba – povolené sú len výslovne uvedené vzory' : `run_worker_first ${JSON.stringify(rwf)} nie je v zozname povolených vzorov`);
     }
+  }
+  const routes = own(cfg, 'routes');
+  if (Array.isArray(routes)) routes.forEach((r, i) => isObject(r) && unknown(r, ROUTE_KEYS, `routes[${i}].`));
+  if (!profile.routes.some((v) => same(v, routes))) fail('routes nie sú v zozname povolených hodnôt (ADR-0013)');
+  if (profile.keys.includes('limits') && !profile.limits.some((v) => same(v, own(cfg, 'limits')))) {
+    fail('limits smie byť len { "cpu_ms": 50 } (P0-11)');
   }
   const vars = profile.keys.includes('vars') ? own(cfg, 'vars', {}) : {};
   if (!isObject(vars)) fail('vars musí byť objekt');
@@ -248,8 +333,8 @@ export function checkWrangler(text, file) {
 //    podmnožinu (mapy odsadené medzerami, položky „- “, jednoduché hodnoty, [a, b], run: |); všetko ostatné je chyba.
 const TRIGGERS = ['pull_request', 'push', 'schedule', 'workflow_dispatch'];
 const EXPRESSIONS = new Set(['github.ref', 'github.sha', 'github.workflow', 'github.event_name']);
+// Bez vnorených kvantifikátorov – čas je lineárny aj pri nepriateľskom vstupe.
 const PINNED = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.\/-]+)?@[0-9a-f]{40}$/;
-const LOCAL = /^\.\/(?:[A-Za-z0-9_-][A-Za-z0-9_.-]*\/?)+$/;
 const RUNNER = /^(?:ubuntu|windows|macos)-[0-9a-z.-]+$/;
 // Tvar workflowu: pre každý kontext povolené kľúče („*“ = ľubovoľné meno, „-“ = položka zoznamu) a druh hodnoty:
 // map = vnorené kľúče, list = položky, empty = nič, seq = [a, b] alebo položky, scalar = hodnota, run = hodnota alebo |.
@@ -304,21 +389,28 @@ function parseValue(raw) {
   return value === null ? null : { type: 'scalar', value };
 }
 
-export function checkWorkflow(text, file) {
+// input je text alebo bajty (blob z indexu gitu); file je meno v chybách.
+export function checkWorkflow(input, file) {
+  const text = asText(input);
+  if (text === null) return [`${file}: súbor nie je platné UTF-8`];
   const bad = badCharacter(text);
   if (bad) return [`${file}: ${bad}`];
   const errors = [];
   const fail = (no, msg) => errors.push(`${file}:${no}: ${msg}`);
+  // Výrazy hľadáme ručne (indexOf), nie regulárnym výrazom – riadok s mnohými „${{“ bez „}}“ by trval kvadraticky.
   const expressions = (line, no, inRun) => {
-    if (!line.includes('${{')) return;
+    let at = line.indexOf('${{');
+    if (at < 0) return;
     if (inRun) return fail(no, 'výraz ${{ … }} v run: je zakázaný – hodnotu odovzdaj cez env: (ADR-0018)');
-    const rest = line.replace(/\$\{\{(.*?)\}\}/g, (_, expr) => {
-      if (!EXPRESSIONS.has(expr.trim())) {
-        fail(no, `výraz \${{ ${expr.trim()} }} nie je povolený (len ${[...EXPRESSIONS].join(', ')}; nikdy github.event.*, github.head_ref, inputs)`);
+    while (at >= 0) {
+      const end = line.indexOf('}}', at + 3);
+      if (end < 0) return fail(no, 'neukončený výraz ${{');
+      const expr = line.slice(at + 3, end).trim();
+      if (!EXPRESSIONS.has(expr)) {
+        fail(no, `výraz \${{ ${expr} }} nie je povolený (len ${[...EXPRESSIONS].join(', ')}; nikdy github.event.*, github.head_ref, inputs)`);
       }
-      return '';
-    });
-    if (rest.includes('${{')) fail(no, 'neukončený výraz ${{');
+      at = line.indexOf('${{', end + 2);
+    }
   };
   const root = { indent: -1, norm: '', kind: 'map', seen: new Set() };
   const stack = [root];
@@ -418,7 +510,8 @@ export function checkWorkflow(text, file) {
     }
     if (frame.norm === 'jobs.*.steps.-.uses') {
       if (/^actions\/cache(?:[/@]|$)/i.test(v)) fail(no, 'actions/cache je zakázané – vyrovnávacia pamäť CI sa dá otráviť (ADR-0018)');
-      else if (!PINNED.test(v) && !LOCAL.test(v)) fail(no, `uses: „${v}“ musí byť pripnuté na 40-znakové SHA alebo lokálne ./`);
+      else if (v.startsWith('./')) fail(no, 'lokálne akcie (uses: ./…) sú zakázané – ich kroky kontrola nečíta (ADR-0018)');
+      else if (!PINNED.test(v)) fail(no, `uses: „${v}“ musí byť pripnuté na 40-znakové SHA`);
     }
   }
   if (!root.seen.has('on')) errors.push(`${file}: chýba on:`);
@@ -426,5 +519,30 @@ export function checkWorkflow(text, file) {
   if (!root.seen.has('permissions')) errors.push(`${file}: chýba permissions: contents: read na úrovni workflowu`);
   for (const { no, frame } of permissions) if (!frame.ok) fail(no, 'permissions musí obsahovať contents: read');
   if (push && !same(branches, ['main'])) errors.push(`${file}: push smie byť len na vetvu main (branches: [main])`);
+  return errors;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// 5) .gitattributes: len konce riadkov a binárne súbory. working-tree-encoding, filter, ident, diff, merge či makrá
+//    by pracovnú kópiu (čo číta Wrangler) alebo jej zobrazenie v revízii odlíšili od blobu, ktorý číta kontrola a GitHub.
+const ATTRIBUTES = new Set(['text', '-text', 'text=auto', 'binary', 'eol=lf', 'eol=crlf']);
+export function checkGitattributes(input, file = '.gitattributes') {
+  const text = asText(input);
+  if (text === null) return [`${file}: súbor nie je platné UTF-8`];
+  const bad = badCharacter(text);
+  if (bad) return [`${file}: ${bad}`];
+  const errors = [];
+  for (const [n, line] of text.split('\n').entries()) {
+    const [pattern, ...attrs] = line.split(/[ \t]+/).filter(Boolean);
+    if (pattern === undefined || pattern.startsWith('#')) continue;
+    // Úvodzovky, zápor (!) a makrá [attr] nepoznáme; riadok bez atribútu nemá zmysel.
+    if (/^["!]|^\[attr\]/.test(pattern) || attrs.length === 0) {
+      errors.push(`${file}:${n + 1}: nerozpoznaný riadok`);
+      continue;
+    }
+    for (const a of attrs) {
+      if (!ATTRIBUTES.has(a)) errors.push(`${file}:${n + 1}: atribút „${a}“ nie je povolený (len ${[...ATTRIBUTES].join(', ')})`);
+    }
+  }
   return errors;
 }
