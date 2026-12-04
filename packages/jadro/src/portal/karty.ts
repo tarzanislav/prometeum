@@ -96,12 +96,15 @@ export function cardText(s: Stav, tag: Tag, text: CardText, className: string, p
   s.out.close(tag);
 }
 
-/** Nadpis karty; s odkazom je to „roztiahnutý“ odkaz celej karty. / The card title, a stretched link if linked. */
-export function cardTitle(s: Stav, card: Card, tag: Tag, className: string): void {
+/**
+ * Nadpis karty; s odkazom je to „roztiahnutý“ odkaz celej karty (`stretch`), inak obyčajný odkaz nadpisu.
+ * The card title: a link stretched over the whole card, or a plain title link.
+ */
+export function cardTitle(s: Stav, card: Card, tag: Tag, className: string, stretch = true): void {
   const { out } = s;
   out.open(tag, [cls(className), ...s.langAttr(card.nazov.lang)]);
   if (card.odkaz !== undefined) {
-    out.open('a', [cls('karta-odkaz'), ...s.linkAttrs(card.odkaz), ...s.currentAttr(card.odkaz)]);
+    out.open('a', [cls(stretch ? 'karta-odkaz' : 'odkaz-nazvu'), ...s.linkAttrs(card.odkaz), ...s.currentAttr(card.odkaz)]);
     s.plain(card.nazov.value, undefined);
     out.close('a');
   } else {

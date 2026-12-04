@@ -5,7 +5,7 @@ import { nemenne } from './zaznam.ts';
 
 export const ASSETS = nemenne({
   /** štýly v poradí / stylesheets in order */
-  css: ["/assets/portal.0ef88ec4ad8deaea.css"],
+  css: ["/assets/portal.573a066f10413fb2.css"],
   /** písma na prednačítanie / fonts to preload */
   pisma: ["/assets/atkinson-next.fd157bd431cd6b57.woff2", "/assets/literata.38e3510da8ccb1db.woff2"],
 } as const);

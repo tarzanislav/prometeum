@@ -293,7 +293,8 @@ function zvyraznene(s: Stav, section: FeatureSection, path: string): void {
   out.open('div', [cls('zvyraznene-telo')]);
   const level: Heading = large ? header() : section.nadpis === undefined ? 'h2' : 'h3';
   if (large && card.stitok !== undefined) s.textIn('p', card.stitok.value, card.stitok.lang, [cls('stitok')]);
-  cardTitle(s, card, level, 'zvyraznene-nazov');
+  // Bez roztiahnutia – zvýraznená položka má vlastné tlačidlo. / Not stretched: the feature has its own button.
+  cardTitle(s, card, level, 'zvyraznene-nazov', false);
   if (card.podpis !== undefined && !large) s.textIn('p', card.podpis.value, card.podpis.lang, [cls('podpis')]);
   if (card.popis !== undefined) cardText(s, 'p', card.popis, large && section.iniciala === true ? 'zvyraznene-popis iniciala' : 'zvyraznene-popis', `${card.path}/popis`);
   if (card.podpis !== undefined && large) s.textIn('p', card.podpis.value, card.podpis.lang, [cls('podpis')]);

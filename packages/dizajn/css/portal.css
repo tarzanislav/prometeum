@@ -516,6 +516,15 @@
     border-radius: inherit;
   }
 
+  .odkaz-nazvu {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: var(--tema-ciel, 2.75rem);
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .odkaz-nazvu:hover,
   .ma-odkaz:hover .karta-odkaz {
     text-decoration: underline;
     text-decoration-thickness: 0.07em;
@@ -1694,6 +1703,7 @@
     display: inline-flex;
     align-items: center;
     min-block-size: var(--tema-ciel, 2.75rem);
+    min-inline-size: var(--tema-ciel, 2.75rem);
     color: var(--farba-odkaz);
   }
 

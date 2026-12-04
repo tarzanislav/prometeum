@@ -266,7 +266,7 @@ describe('sekcie / sections', () => {
     assert.ok(large.html.includes('<figure class="zvyraznene-figura"><img class="zvyraznene-obraz"'));
     assert.ok(large.html.includes('<figcaption>Popis</figcaption>'));
     assert.ok(large.html.includes('<p class="zvyraznene-popis iniciala">Romány</p>'));
-    assert.ok(large.html.includes('<h2 class="zvyraznene-nazov"><a class="karta-odkaz" href="#s-x">Klasika</a></h2>'), 'item is the heading when the section has none');
+    assert.ok(large.html.includes('<h2 class="zvyraznene-nazov"><a class="odkaz-nazvu" href="#s-x">Klasika</a></h2>'), 'item is the heading when the section has none');
     const panel = render([{ typ: 'zvyraznene', variant: 'panel', povrch: 'tlmeny', nadpis: sk('Kniha mesiaca'), dotaz: { zdroj: 'kniha-mesiaca' }, tlacidlo: { odkaz: { stranka: 'katalog' }, text: sk('Katalóg') } }]);
     assert.ok(panel.includes('<div class="obalka obalka-panel" data-povrch="kat-0" aria-hidden="true"><p class="obalka-stitok">Rubrika</p><p class="obalka-nazov">[Položka 0]</p></div>'));
     assert.ok(panel.includes('<h3 class="zvyraznene-nazov">'));
