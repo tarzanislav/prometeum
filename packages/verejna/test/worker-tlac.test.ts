@@ -83,7 +83,7 @@ describe('printed portals in workerd (Miniflare R2 filled by the print driver)',
   const cestaTypu = (slug: string, typ: string): string => Object.keys(manifesty[slug]?.subory ?? {}).find((cesta) => cesta.endsWith(`.${typ}`)) ?? '';
 
   it('serves the library sample in sk, cs and en with ETag, language, cache and security headers', async () => {
-    for (const [cesta, jazyk] of [['/', 'sk'], ['/cs/', 'cs'], ['/en/', 'en'], ['/novinky/', 'sk'], ['/cs/maturanti/', 'cs'], ['/en/lopejik/', 'en']] as const) {
+    for (const [cesta, jazyk] of [['/', 'sk'], ['/cs/', 'cs'], ['/en/', 'en'], ['/novinky/', 'sk'], ['/cs/maturanti/', 'cs'], ['/en/casopis/', 'en']] as const) {
       const page = await get(`https://kniznica.prometeum.app${cesta}`);
       assert.equal(page.status, 200, cesta);
       assert.match(page.body, new RegExp(`^<!doctype html>\\s*<html lang="${jazyk}"`), cesta);

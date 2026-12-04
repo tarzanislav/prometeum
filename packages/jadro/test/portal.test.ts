@@ -82,10 +82,10 @@ describe('stránky knižnice / library pages', () => {
   });
 
   it('renders text sections with b- anchors and the page language document', () => {
-    const en = renderPortalPage(pages.lopejik, kontext('lopejik', 'en'));
+    const en = renderPortalPage(pages.casopis, kontext('casopis', 'en'));
     assert.ok(en.includes('<h3 id="b-obsah">[Názov]</h3>'));
     assert.ok(en.includes('Dear readers,'));
-    const cs = renderPortalPage(pages.lopejik, kontext('lopejik', 'cs'));
+    const cs = renderPortalPage(pages.casopis, kontext('casopis', 'cs'));
     assert.ok(cs.includes('<div class="dokument" lang="sk">'), 'missing translation falls back with lang');
   });
 });

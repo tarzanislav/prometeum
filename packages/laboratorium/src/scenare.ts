@@ -485,7 +485,7 @@ export const t15: Scenar = async (prostredie) => {
       const text = brana.telo.toString('utf8');
       if (brana.status !== 500 || !hlavickyOk(brana) || brana.hlavicky['cache-control'] !== 'no-store' || /error|stack|laboratorium|at \w/i.test(text) || !/Nastala chyba/.test(text)) zle.push(`brána ${brana.status}`);
       await prostredie.nastav({ vypadokAssets: true, vypadokR2: true });
-      const nedostupna = await posli(prostredie.ciel, get(p, '/en/lopejik/'));
+      const nedostupna = await posli(prostredie.ciel, get(p, '/en/casopis/'));
       if (nedostupna.status !== 503 || !String(nedostupna.hlavicky['content-type']).startsWith('text/plain') || nedostupna.hlavicky['retry-after'] !== '120' || !hlavickyOk(nedostupna)) zle.push(`503 bez statickej stránky ${nedostupna.status}`);
     } finally {
       await prostredie.nastav({});

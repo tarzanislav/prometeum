@@ -25,9 +25,9 @@ export function pageOf(input: unknown, categories = 6): Page {
   return result.page;
 }
 
-export function strankyOf(): Record<'domov' | 'novinky' | 'maturanti' | 'lopejik', Page> {
+export function strankyOf(): Record<'domov' | 'novinky' | 'maturanti' | 'casopis', Page> {
   const raw = strankyKniznice();
-  return { domov: pageOf(raw.domov), novinky: pageOf(raw.novinky), maturanti: pageOf(raw.maturanti), lopejik: pageOf(raw.lopejik) };
+  return { domov: pageOf(raw.domov), novinky: pageOf(raw.novinky), maturanti: pageOf(raw.maturanti), casopis: pageOf(raw.casopis) };
 }
 
 export const home = (jazyk: Language): string => (jazyk === 'sk' ? '/' : `/${jazyk}/`);
