@@ -20,6 +20,7 @@ Each significant decision has one short record, written in Slovak with an Englis
 | [0013](0013-register-portalov-a-smerovanie.md) | Register portálov a smerovanie verejnej časti (statická brána + Worker pre subdomény; portál, www, 404; hlavičky v kóde) | navrhnuté |
 | [0014](0014-tema-sablony.md) | Téma šablóny ako dáta (enumy a čísla v rozsahoch, povrchy, kategórie, kontrola kontrastu vo všetkých témach; vzor Lýceum) | navrhnuté |
 | [0015](0015-stranka-zo-sekcii.md) | Stránka zo sekcií a údaje webu (register rozložení v1, sloty, lokalizované texty, odkazy a kotvy, hlavička a päta) | navrhnuté |
+| [0018](0018-dodavatelsky-retazec-v2.md) | Dodávateľský reťazec v2 (zakázané konfigurácie AI nástrojov a IDE, kontrola `wrangler.jsonc` a workflowov v CI) | navrhnuté |
 
 ## Šablóna
 ```
