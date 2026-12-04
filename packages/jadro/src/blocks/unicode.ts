@@ -11,10 +11,14 @@
  */
 export const MAX_COMBINING_RUN = 30;
 
-// Riadiace znaky, znaky obrátenia smeru textu (Trojan Source), nečíselné kódy, oddeľovače riadkov U+2028/U+2029,
-// neviditeľné matematické operátory U+2061–U+2064 a znaky tag U+E0000–U+E007F (neviditeľný text, napr. skryté
-// pokyny pre AI). / Control, bidi, noncharacters, separators, invisible math operators and tag characters.
-const FORBIDDEN_CHARACTERS = '\\p{Cc}\\p{Bidi_Control}\\p{Noncharacter_Code_Point}\\u2028\\u2029\\u2061-\\u2064\\u{E0000}-\\u{E007F}';
+// Riadiace znaky, znaky obrátenia smeru textu (Trojan Source), nečíselné kódy, oddeľovače riadkov U+2028/U+2029
+// a neviditeľné znaky, ktoré by uniesli skrytý text (napr. pokyny pre AI): neviditeľné operátory a zastarané
+// formátovacie znaky U+2061–U+206F, nepriradené U+FFF0–U+FFF8, formátovacie znaky notového zápisu U+1D173–U+1D17A
+// a tesnopisu U+1BCA0–U+1BCA3 a celý rozsah U+E0000–U+E0FFF (znaky tag, VS17–256 a nepriradené „predvolene
+// ignorované“ znaky – 12 bitov na znak). Jedna trieda znakov – lineárny čas.
+// Control, bidi, noncharacters, separators and invisible characters able to carry hidden text.
+const FORBIDDEN_CHARACTERS =
+  '\\p{Cc}\\p{Bidi_Control}\\p{Noncharacter_Code_Point}\\u2028\\u2029\\u2061-\\u206F\\uFFF0-\\uFFF8\\u{1D173}-\\u{1D17A}\\u{1BCA0}-\\u{1BCA3}\\u{E0000}-\\u{E0FFF}';
 
 // Výber variantu je povolený len ako jeden U+FE0E/U+FE0F hneď po piktograme (srdce U+2764 U+FE0F, © U+00A9 U+FE0F)
 // alebo U+FE0F v klávesovej čiapočke (číslica, # či * + U+FE0F + U+20E3). Ostatné (U+FE00–U+FE0D, VS17–256

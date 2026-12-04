@@ -436,10 +436,30 @@ describe('parseDocument – issues', () => {
     assert.deepEqual(issuesOf(one(image({ alt: 'Opis\u2063' }))), [at('/blocks/0/alt', 'text.forbiddenChar')]);
   });
 
+  // Nález N1 (Strážca, M1-5): nepriradené „predvolene ignorované“ znaky unesú 12 bitov na znak. / Finding N1.
+  it('rejects every invisible range able to carry hidden text, with exact boundaries', () => {
+    const forbidden = [
+      0x2061, 0x2064, 0x2065, 0x206a, 0x206f, 0xfff0, 0xfff8, 0x1d173, 0x1d17a, 0x1bca0, 0x1bca3,
+      0xe0000, 0xe007f, 0xe0080, 0xe00ff, 0xe0100, 0xe01ef, 0xe01f0, 0xe0fff,
+    ];
+    for (const codePoint of forbidden) {
+      const value = `Ahoj${String.fromCodePoint(codePoint)}svet`;
+      assert.deepEqual(issuesOf(one(para('a', [text(value)]))), [at('/blocks/0/content/0/text', 'text.forbiddenChar')], codePoint.toString(16));
+    }
+    // Susedia rozsahov ostávajú povolení. / Neighbours of the ranges stay allowed.
+    for (const codePoint of [0x2060, 0x2070, 0xffef, 0xfff9, 0x1d172, 0x1d17b, 0x1bc9f, 0xe1000]) {
+      assert.equal(parsed(one(para('a', [text(`Ahoj${String.fromCodePoint(codePoint)}svet`)]))).blocks.length, 1, codePoint.toString(16));
+    }
+    // 22 znakov stačí na skrytú vetu (12 bitov na znak). / 22 characters hide a whole sentence.
+    const payload = Array.from({ length: 22 }, (_, index) => String.fromCodePoint(0xe01f0 + index * 97)).join('');
+    assert.deepEqual(issuesOf(one(para('a', [text(`Oznam${payload}`)]))), [at('/blocks/0/content/0/text', 'text.forbiddenChar')]);
+  });
+
   it('keeps emoji with presentation selectors, keycaps and ZWJ sequences', () => {
     const allowed = [
       '\u2764\uFE0F', '\u00A9\uFE0F', '\u2194\uFE0E', '1\uFE0F\u20E3', '#\uFE0F\u20E3',
       '\u{1F469}\u200D\u{1F467}', '\u{1F3F3}\uFE0F\u200D\u{1F308}', '\u{1F9D1}\u{1F3FD}\u200D\u{1F680}',
+      '\u{1F1F8}\u{1F1F0}', '\u{1F1E8}\u{1F1FF} \u{1F1EC}\u{1F1E7}',
     ];
     for (const value of allowed) assert.equal(parsed(one(para('a', [text(`Ahoj ${value}`)]))).blocks.length, 1, JSON.stringify(value));
   });

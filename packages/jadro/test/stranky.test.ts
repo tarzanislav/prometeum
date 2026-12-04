@@ -503,6 +503,11 @@ const PAGE_CASES: readonly Case[] = [
     () => pageOf(call({ nadpis: sk(`Knižnica\u200B${'\uFE00\uFE01\uFE0F'.repeat(5)}`), nadtitulok: sk('Novinky\u{E0100}\u{E0101}'), perex: sk([text('Ahoj\u2062\u2064')]) })),
     [at(`${s1}/nadpis/sk`, 'text.forbiddenChar'), at(`${s1}/nadtitulok/sk`, 'text.forbiddenChar'), at(`${s1}/perex/sk/0/text`, 'text.forbiddenChar')],
   ],
+  [
+    'unassigned ignorable characters in long and short texts',
+    () => pageOf(call({ perex: sk([text('Ahoj\u{E0080}\u{E0FFF}')]), text: sk([text('x\u{1D173}')]), nadpis: sk('Novinky\u{1BCA0}') })),
+    [at(`${s1}/nadpis/sk`, 'text.forbiddenChar'), at(`${s1}/perex/sk/0/text`, 'text.forbiddenChar'), at(`${s1}/text/sk/0/text`, 'text.forbiddenChar')],
+  ],
   ['hidden character in alt text', () => pageOf(grid({ polozky: [{ nazov: sk('a'), obrazok: image({ alt: sk('Opis\u200B') }) }] })), [at(`${s1}/polozky/0/obrazok/alt/sk`, 'text.forbiddenChar')]],
   ['heading is a number', () => pageOf(call({ nadpis: sk(5) })), [at(`${s1}/nadpis/sk`, 'type.notString')]],
   ['blank inline text', () => pageOf(call({ text: sk([text(' ')]) })), [at(`${s1}/text/sk`, 'content.empty')]],
@@ -674,6 +679,7 @@ const WEB_CASES: readonly Case[] = [
   ['e-mail with parameters', () => web({ kontakt: { email: 'mailto:a@b.sk?subject=x' } }), [at('/kontakt/email', 'link.invalid')]],
   ['e-mail is a number', () => web({ kontakt: { email: 5, telefon: 5 } }), [at('/kontakt/telefon', 'type.notString'), at('/kontakt/email', 'type.notString')]],
   ['hidden characters in the address', () => web({ kontakt: { adresa: 'Hlavná\u200B 1' } }), [at('/kontakt/adresa', 'text.forbiddenChar')]],
+  ['unassigned ignorable characters in site data', () => web({ popis: sk('Knihy\u{E01F0}\u{E0100}\uFFF0') }), [at('/popis/sk', 'text.forbiddenChar')]],
   ['unknown contact field', () => web({ kontakt: { meno: '[Meno knihovníčky]' } }), [at('/kontakt/meno', 'field.unknown')]],
   [
     'name in a language outside the portal',
