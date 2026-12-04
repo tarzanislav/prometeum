@@ -3,7 +3,7 @@
 - Stav: navrhnuté · Dátum: 2026-12-04 · Schválil: vlastník (zlúčením PR)
 
 ## Kontext
-Šablóna webu = **téma** (farby, písma, zaoblenia, varianty hlavičky a päty – ADR-0014, `@prometeum/dizajn`) + **rozloženia sekcií** (tento ADR). Vlastník schválil web knižnice: téma Lýceum, stránky Domov, Novinky, Maturanti a Lopejík (katalóg C3). Stránky budú skladať správcovia v editore, preto je stránka nedôveryhodný vstup rovnako ako bloky (ADR-0011, R3). Tento ADR určuje len model a overenie v `@prometeum/jadro` (`src/stranky/`); vykresľovanie a tlač do R2 rozhodne krok 3.
+Šablóna webu = **téma** (farby, písma, zaoblenia, varianty hlavičky a päty – ADR-0014, `@prometeum/dizajn`) + **rozloženia sekcií** (tento ADR). Vlastník schválil web knižnice: téma Lýceum, stránky Domov, Novinky, Maturanti a Časopis (katalóg C3). Stránky budú skladať správcovia v editore, preto je stránka nedôveryhodný vstup rovnako ako bloky (ADR-0011, R3). Tento ADR určuje len model a overenie v `@prometeum/jadro` (`src/stranky/`); vykresľovanie a tlač do R2 rozhodne krok 3.
 
 ## Rozhodnutie
 **API.** `parsePage(vstup, kontext)` vráti `{ ok: true, page }` alebo `{ ok: false, issues }`, `parseWeb(vstup, kontext)` `{ ok: true, web }` alebo chyby. Kontext = jazyky portálu, predvolený jazyk a pri stránke počet kategórií témy (0 – 8) – stačí `Portal` z registra a téma. Kontext sa overí tiež (obrana do hĺbky, len vlastné polia a prvky); chybný = jediná chyba `context.invalid`. Stránka `{ schema: 1, sekcie }`, web `{ schema: 1, … }`; iná verzia `schema` sa podľa v1 neoverí.

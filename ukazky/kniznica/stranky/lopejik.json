@@ -9,7 +9,7 @@
         "en": "School magazine · [School name]"
       },
       "nadpis": {
-        "sk": "Lopejík"
+        "sk": "[Názov]"
       },
       "emblem": "casopis",
       "vydanie": {
@@ -260,11 +260,11 @@
                   },
                   {
                     "type": "link",
-                    "href": "mailto:lopejik@skola.example",
+                    "href": "mailto:casopis@skola.example",
                     "content": [
                       {
                         "type": "text",
-                        "text": "lopejik@skola.example"
+                        "text": "casopis@skola.example"
                       }
                     ]
                   }
@@ -320,11 +320,11 @@
                   },
                   {
                     "type": "link",
-                    "href": "mailto:lopejik@skola.example",
+                    "href": "mailto:casopis@skola.example",
                     "content": [
                       {
                         "type": "text",
-                        "text": "lopejik@skola.example"
+                        "text": "casopis@skola.example"
                       }
                     ]
                   }
@@ -454,8 +454,8 @@
       "povrch": "tmavy",
       "motiv": "pero-papier",
       "nadpis": {
-        "sk": "Píšte do Lopejíka",
-        "en": "Write for Lopejík"
+        "sk": "Píšte do časopisu [Názov]",
+        "en": "Write for [Názov]"
       },
       "text": {
         "sk": [
@@ -473,7 +473,7 @@
       },
       "tlacidla": [
         {
-          "odkaz": "mailto:lopejik@skola.example",
+          "odkaz": "mailto:casopis@skola.example",
           "text": {
             "sk": "Napíšte redakcii",
             "en": "Write to the editors"

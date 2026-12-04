@@ -54,9 +54,9 @@
         "stranka": "lopejik"
       },
       "text": {
-        "sk": "Časopis Lopejík",
-        "cs": "Časopis Lopejík",
-        "en": "Lopejík magazine"
+        "sk": "Časopis [Názov]",
+        "cs": "Časopis [Názov]",
+        "en": "[Názov] magazine"
       }
     }
   ],
@@ -115,8 +115,8 @@
             "stranka": "lopejik"
           },
           "text": {
-            "sk": "Časopis Lopejík",
-            "en": "Lopejík magazine"
+            "sk": "Časopis [Názov]",
+            "en": "[Názov] magazine"
           }
         },
         {

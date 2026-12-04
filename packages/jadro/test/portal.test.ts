@@ -83,7 +83,7 @@ describe('stránky knižnice / library pages', () => {
 
   it('renders text sections with b- anchors and the page language document', () => {
     const en = renderPortalPage(pages.lopejik, kontext('lopejik', 'en'));
-    assert.ok(en.includes('<h3 id="b-obsah">Lopejík</h3>'));
+    assert.ok(en.includes('<h3 id="b-obsah">[Názov]</h3>'));
     assert.ok(en.includes('Dear readers,'));
     const cs = renderPortalPage(pages.lopejik, kontext('lopejik', 'cs'));
     assert.ok(cs.includes('<div class="dokument" lang="sk">'), 'missing translation falls back with lang');
@@ -182,13 +182,13 @@ describe('sekcie / sections', () => {
     const periodical = pageOf({
       schema: 1,
       sekcie: [{
-        typ: 'uvod', variant: 'periodikum', nadpis: sk('Lopejík'), emblem: 'casopis', vydanie: sk('Číslo 4'), odkazHlavicky: { odkaz: '#s-a', text: sk('Archív') },
+        typ: 'uvod', variant: 'periodikum', nadpis: sk('[Názov]'), emblem: 'casopis', vydanie: sk('Číslo 4'), odkazHlavicky: { odkaz: '#s-a', text: sk('Archív') },
         podponuka: [{ odkaz: { stranka: 'x' }, text: sk('Titulka') }, { odkaz: '#s-a', text: sk('Archív') }], tlacidla: [{ odkaz: '#s-a', text: sk('Čítať') }],
       }, { typ: 'text', id: 'a', dokument: { sk: { schema: 1, language: 'sk', blocks: [{ id: 'p', type: 'paragraph', content: [text('Text')] }] } } }],
     });
     const masthead = renderPortalPage(periodical, kontext('x'));
     checkAnchors(checkDocument(masthead));
-    assert.ok(masthead.includes('<h1><span class="ikona i-casopis periodikum-emblem" aria-hidden="true"></span>Lopejík</h1>'));
+    assert.ok(masthead.includes('<h1><span class="ikona i-casopis periodikum-emblem" aria-hidden="true"></span>[Názov]</h1>'));
     assert.ok(masthead.includes('<p class="vydanie">Číslo 4</p>'));
     assert.ok(masthead.includes('<nav class="podponuka" aria-label="Ponuka sekcie"><ul><li><a href="/x/" aria-current="page">Titulka</a></li>'));
     assert.ok(masthead.includes('<a class="tlacidlo hlavne" href="#s-a">Čítať</a>'));
