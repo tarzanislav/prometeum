@@ -163,7 +163,40 @@ describe('checkHtml() – one page', () => {
     for (const tag of ['<SCRIPT></SCRIPT>', '<script >', '<script\n>', '<scr<script>ipt>', '<!-- x -->', '<![CDATA[x]]>', '<?php ?>']) {
       assert.ok(html(insert(tag)).length > 0, tag);
     }
-    assert.deepEqual(html(insert('<div></div>')), ['html.tagNotAllowed']);
+    assert.deepEqual(html(insert('<marquee></marquee>')), ['html.tagNotAllowed']);
+    assert.ok(html(insert('<input>')).includes('html.forbiddenTag'));
+  });
+
+  it('accepts the portal page structure of HTML_ALLOWLIST with checkable attribute values', () => {
+    const ok = [
+      '<header data-povrch="stranka"><nav aria-labelledby="s-uvod" aria-label="Ponuka"><a href="/cs/" hreflang="cs" lang="cs" aria-current="page">CS</a></nav></header>',
+      '<section id="s-x" data-povrch="kat-7"><div class="karta mala" data-povrch="akcent-plocha"><span aria-hidden="true"></span></div></section>',
+      '<details><summary>Ponuka</summary><aside></aside></details><article></article>',
+      '<div class="tabulka-obal" role="region" aria-labelledby="t-1" tabindex="0"><table><caption id="t-1">Materiály</caption><thead><tr><th scope="col">Názov</th></tr></thead><tbody><tr><td class="">x</td></tr></tbody></table></div>',
+      '<dl><dt>Po</dt><dd><time datetime="2026-12-04">4. 12.</time><time datetime="2026-12-04T10:00Z">10.00</time></dd></dl>',
+      '<a href="/novinky/" rel="prev">x</a><a href="/novinky/" rel="next">y</a>',
+    ];
+    for (const fragment of ok) assert.deepEqual(html(insert(fragment)), [], fragment);
+    const head = (link: string): string[] => html(stranka('sk').replace('</head>', `${link}</head>`));
+    assert.deepEqual(head('<link rel="preload" href="/assets/zaklad.0123abcd.css" as="font" type="font/woff2" crossorigin="anonymous"><link rel="alternate" hreflang="x-default" href="/">'), []);
+    assert.deepEqual(head('<meta name="description" content="x"><meta name="color-scheme" content="light dark">'), []);
+  });
+
+  it('rejects attribute values it can check: surfaces, roles, tabindex, aria-*, scope, dates, languages, tokens', () => {
+    const bad = [
+      '<div data-povrch="neznamy"></div>', '<div data-povrch="kat-8"></div>', '<div role="button"></div>', '<div role="alert"></div>',
+      '<div tabindex="5"></div>', '<span aria-hidden="yes"></span>', '<a href="/" aria-current="x">x</a>', '<div aria-labelledby="nic"></div>',
+      '<div aria-labelledby="s-uvod nic"></div>', '<div aria-label=" "></div>', '<td scope="col"></td>', '<time datetime="zajtra"></time>',
+      '<span datetime="2026-12-04"></span>', '<a href="/cs/" hreflang="de">x</a>', '<p lang="de">x</p>', '<a href="/" rel="nofollow">x</a>',
+      '<p class="Karta">x</p>', '<p class="a  b">x</p>', '<p id="-x">x</p>', '<a href="/" as="font">x</a>',
+    ];
+    for (const fragment of bad) assert.deepEqual(html(insert(fragment)), ['html.attributeValue'], fragment);
+    const head = (link: string): string[] => html(stranka('sk').replace('</head>', `${link}</head>`));
+    assert.deepEqual(head('<link rel="preload" href="/assets/zaklad.0123abcd.css" as="script">'), ['html.attributeValue']);
+    assert.deepEqual(head('<link rel="preload" href="/assets/zaklad.0123abcd.css" crossorigin="use-credentials">'), ['html.attributeValue']);
+    assert.deepEqual(head('<link rel="icon" href="/favicon.svg" type="text/javascript">'), ['html.attributeValue']);
+    assert.deepEqual(head('<meta name="referrer" content="unsafe-url">'), ['html.attributeValue']);
+    assert.deepEqual(head('<meta charset="iso-8859-2">'), ['html.attributeValue']);
   });
 
   it('rejects event handlers, inline styles and other forbidden attributes', () => {
@@ -244,6 +277,7 @@ describe('checkCss()', () => {
   it('accepts plain theme CSS with @layer, @media and @supports', () => {
     assert.deepEqual(checkCss(CSS), []);
     assert.deepEqual(checkCss('@supports (display: grid) { a { b: c } }'), []);
+    assert.deepEqual(checkCss('html { scroll-behavior: smooth }'), []);
   });
 
   it('rejects loading, escapes, comments that do not end and other at-rules', () => {
@@ -256,6 +290,7 @@ describe('checkCss()', () => {
       ['a { b: u\\72l(x) }', 'css.forbidden'],
       ['a { b: "</style>" }', 'css.forbidden'],
       ['a { -moz-binding: x }', 'css.forbidden'],
+      ['a { behavior: x }', 'css.forbidden'],
       ['@font-face { font-family: x }', 'css.atRule'],
       ['@im/**/port "x";', 'css.atRule'],
       ['@container (min-width: 1px) { a { b: c } }', 'css.atRule'],

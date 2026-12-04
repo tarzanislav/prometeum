@@ -110,7 +110,8 @@ describe('parsePolozky()', () => {
     assert.deepEqual(p({ material: { velkost: 1, format: 'PDF' } }), ['/0/material input.fieldNotAllowed']);
     assert.deepEqual(p({ material: { velkost: 1, format: 'pdf' } }, 'materialy'), ['/0/material/format input.formatInvalid']);
     assert.deepEqual(p({ datum: '2026-02-30' }), ['/0/datum input.dateInvalid']);
-    assert.deepEqual(p({ odkaz: '#s-x' }), ['/0/odkaz link.anchorMissing']);
+    // Kotvu „#…“ overí až brána na stránke, kde sa položka zobrazí. / The gate checks the anchor on the page.
+    assert.equal(hodnota(parsePolozky([polozka({ odkaz: '#s-cislo' })], 'clanky', KONTEXT))[0]?.odkaz, '#s-cislo');
     assert.deepEqual(p({ odkaz: 'javascript:alert(1)' }), ['/0/odkaz link.schemeNotAllowed']);
     assert.deepEqual(p({ obrazok: { subor: 'x', decorative: true, alt: { sk: 'a' } } }), ['/0/obrazok/alt image.altWithDecorative']);
     assert.deepEqual(p({ obrazok: { subor: 'x' } }), ['/0/obrazok/alt field.missing']);

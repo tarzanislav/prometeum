@@ -5,8 +5,10 @@
 // The print gate: the last check of the whole output before it is written; one issue means no output at all.
 import { record } from '../blocks/model.ts';
 import { parseHref } from '../blocks/url.ts';
-import { ATTRIBUTE_NAMES, CONTAINER_TAGS, PAGE_ATTRIBUTE_NAMES, PAGE_CONTAINER_TAGS, PAGE_VOID_TAGS, VOID_TAGS } from '../html.ts';
+import { HTML_ALLOWLIST } from '../html.ts';
+import { LANGUAGES } from '../languages.ts';
 import type { Language } from '../languages.ts';
+import { SURFACES } from '../stranky/model.ts';
 import { resolvePath } from './cesta.ts';
 import { TYPY_OBRAZKOV, cestaObjektu } from './manifest.ts';
 import type { Manifest, PolozkaManifestu, TypObrazka } from './manifest.ts';
@@ -39,6 +41,7 @@ export const OUTPUT_ISSUE_CODES = Object.freeze([
   'html.attributeNotAllowed',
   'html.forbiddenAttribute',
   'html.attributeDuplicate',
+  'html.attributeValue',
   'html.urlNotAllowed',
   'html.imageSize',
   'html.language',
@@ -60,9 +63,46 @@ export interface OutputIssue {
 
 export type OutputResult = { readonly ok: true } | { readonly ok: false; readonly issues: readonly OutputIssue[] };
 
-const ALLOWED_TAGS: ReadonlySet<string> = new Set([...CONTAINER_TAGS, ...PAGE_CONTAINER_TAGS, ...VOID_TAGS, ...PAGE_VOID_TAGS]);
-const VOIDS: ReadonlySet<string> = new Set([...VOID_TAGS, ...PAGE_VOID_TAGS]);
-const ALLOWED_ATTRIBUTES: ReadonlySet<string> = new Set([...ATTRIBUTE_NAMES, ...PAGE_ATTRIBUTE_NAMES]);
+// Zoznamy celej stránky z HtmlWriter – jediný zdroj pravdy (html.ts). / The page allowlists of HtmlWriter.
+const ALLOWED_TAGS: ReadonlySet<string> = new Set([...HTML_ALLOWLIST.page.containers, ...HTML_ALLOWLIST.page.voids]);
+const VOIDS: ReadonlySet<string> = new Set(HTML_ALLOWLIST.page.voids);
+const ALLOWED_ATTRIBUTES: ReadonlySet<string> = new Set(HTML_ALLOWLIST.page.attributes);
+
+// Hodnoty atribútov, ktoré brána vie overiť: vymenované hodnoty, tokeny a tvar (ADR-0016 bod 7, integrácia C3).
+// Attribute values the gate can check: enumerations, tokens and shapes.
+const ENUMS: ReadonlyMap<string, ReadonlySet<string>> = new Map<string, ReadonlySet<string>>([
+  ['data-povrch', new Set(SURFACES)],
+  ['role', new Set(['region', 'group', 'list', 'listitem', 'img', 'note', 'presentation', 'none'])],
+  ['tabindex', new Set(['0', '-1'])],
+  ['aria-hidden', new Set(['true', 'false'])],
+  ['aria-current', new Set(['page', 'step', 'location', 'date', 'time', 'true', 'false'])],
+  ['scope', new Set(['row', 'col', 'rowgroup', 'colgroup'])],
+  ['lang', new Set(LANGUAGES)],
+  ['loading', new Set(['lazy', 'eager'])],
+  ['decoding', new Set(['async', 'auto', 'sync'])],
+  ['fetchpriority', new Set(['high', 'low', 'auto'])],
+  ['charset', new Set(['utf-8'])],
+  ['as', new Set(['font'])],
+  ['crossorigin', new Set(['anonymous', ''])],
+  ['type', new Set(['image/svg+xml', 'font/woff2', 'text/css'])],
+  ['name', new Set(['viewport', 'color-scheme', 'description', 'robots'])],
+]);
+const TOKENS: ReadonlyMap<string, RegExp | ReadonlySet<string>> = new Map<string, RegExp | ReadonlySet<string>>([
+  ['rel', new Set(['external', 'noopener', 'noreferrer', 'alternate', 'canonical', 'stylesheet', 'icon', 'preload', 'prev', 'next'])],
+  ['class', /^[a-z0-9-]{1,64}$/],
+]);
+const DATETIME = /^\d{4}(?:-\d{2}(?:-\d{2}(?:T\d{2}:\d{2}(?::\d{2})?Z?)?)?)?$/;
+const ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
+// Atribúty len na určitom prvku. / Attributes bound to one element.
+const ONLY_ON: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  ['as', new Set(['link'])],
+  ['crossorigin', new Set(['link'])],
+  ['charset', new Set(['meta'])],
+  ['name', new Set(['meta'])],
+  ['content', new Set(['meta'])],
+  ['datetime', new Set(['time'])],
+  ['scope', new Set(['th'])],
+]);
 // Výslovné zákazy platia, aj keby ich niekto pridal do zoznamov HtmlWriter. / Explicit bans beat the allowlists.
 const FORBIDDEN_TAGS: ReadonlySet<string> = new Set([
   'script', 'style', 'iframe', 'frame', 'frameset', 'object', 'embed', 'applet', 'svg', 'math', 'template', 'base',
@@ -76,7 +116,9 @@ const DIMENSION = /^[1-9][0-9]{0,4}$/;
 // Riadiace znaky okrem nového riadka (C0, DEL, C1). / Control characters except the newline.
 const CONTROL = /[\u0000-\u0009\u000B-\u001F\u007F-\u009F]/;
 const CSS_CONTROL = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F]/;
-const CSS_FORBIDDEN = ['url(', '@import', 'expression', 'javascript:', 'image(', 'image-set(', 'src(', 'element(', 'cross-fade(', '-moz-binding', 'behavior'];
+const CSS_FORBIDDEN = ['url(', '@import', 'expression', 'javascript:', 'image(', 'image-set(', 'src(', 'element(', 'cross-fade(', '-moz-binding'];
+// Vlastnosť IE „behavior“ (scroll-behavior je v poriadku). / The IE behavior property; scroll-behavior is fine.
+const CSS_BEHAVIOR = /(?:^|[^a-z0-9-])behavior\s*:/;
 const CSS_AT_RULES: ReadonlySet<string> = new Set(['layer', 'media', 'supports']);
 
 /** Dĺžka textu v bajtoch UTF-8 (bez TextEncoder – jadro je len ECMAScript). / UTF-8 byte length. */
@@ -172,6 +214,7 @@ export function checkHtml(html: string, context: HtmlContext): OutputIssueCode[]
   const stack: string[] = [];
   const ids = new Set<string>();
   const fragments: string[] = [];
+  const labelledBy: string[] = [];
   let lang: string | undefined;
   let root = false;
   let title = false;
@@ -203,6 +246,8 @@ export function checkHtml(html: string, context: HtmlContext): OutputIssueCode[]
       attributes.set(name, value);
       if (name.startsWith('on') || FORBIDDEN_ATTRIBUTES.has(name)) codes.add('html.forbiddenAttribute');
       else if (!ALLOWED_ATTRIBUTES.has(name)) codes.add('html.attributeNotAllowed');
+      else if (!validValue(meno, name, value, context.manifest)) codes.add('html.attributeValue');
+      if (name === 'aria-labelledby') labelledBy.push(...value.split(' '));
       if (URL_ATTRIBUTES.has(name) && /javascript:|vbscript:|data:/.test(value.replace(/[\s\u0000-\u001F]/g, '').toLowerCase())) {
         codes.add('html.forbiddenAttribute');
       }
@@ -219,7 +264,40 @@ export function checkHtml(html: string, context: HtmlContext): OutputIssueCode[]
   if (!title) codes.add('html.title');
   if (context.nenajdene && !noindex) codes.add('html.noindex');
   for (const id of fragments) if (!ids.has(id)) codes.add('html.urlNotAllowed');
+  for (const id of labelledBy) if (!ids.has(id)) codes.add('html.attributeValue');
   return [...codes];
+}
+
+/**
+ * Hodnota povoleného atribútu: vymenované hodnoty (povrch témy, rola, tabindex, aria-*…), tokeny (rel, class),
+ * tvar (dátum, id, jazyk odkazu z jazykov portálu) a prvok, na ktorom smie byť. / Checks a value of an allowed attribute.
+ */
+function validValue(meno: string, name: string, value: string, manifest: Manifest): boolean {
+  const only = ONLY_ON.get(name);
+  if (only && !only.has(meno)) return false;
+  const allowed = ENUMS.get(name);
+  if (allowed) return allowed.has(value);
+  const tokens = TOKENS.get(name);
+  if (tokens) {
+    // Prázdna trieda je neškodná (renderer ju niekedy zapíše). / An empty class is harmless.
+    if (name === 'class' && value === '') return true;
+    const list = value.split(' ');
+    return list.every((token) => (tokens instanceof RegExp ? tokens.test(token) : tokens.has(token)));
+  }
+  switch (name) {
+    case 'hreflang':
+      return value === 'x-default' || (manifest.jazyky as readonly string[]).includes(value);
+    case 'datetime':
+      return DATETIME.test(value);
+    case 'id':
+      return ID.test(value);
+    case 'aria-labelledby':
+      return value.split(' ').every((id) => ID.test(id));
+    case 'aria-label':
+      return value.trim() !== '' && value.length <= 300;
+    default:
+      return true;
+  }
 }
 
 /** Adresy a rozmery podľa prvku. / URLs and dimensions by element. */
@@ -286,6 +364,7 @@ export function checkCss(css: string): OutputIssueCode[] {
   }
   text = (text + css.slice(at)).toLowerCase();
   for (const word of CSS_FORBIDDEN) if (text.includes(word)) codes.add('css.forbidden');
+  if (CSS_BEHAVIOR.test(text)) codes.add('css.forbidden');
   for (const match of text.matchAll(/@([a-z-]*)/g)) if (!CSS_AT_RULES.has(match[1] ?? '')) codes.add('css.atRule');
   return [...codes];
 }

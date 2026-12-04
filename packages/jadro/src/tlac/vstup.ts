@@ -255,7 +255,8 @@ const description = localized(plainText(LIMITY_VSTUPU.popis));
 
 /**
  * `polozky/<zdroj>.json`: položky dotazov podľa ukazky/README.md; `material` len v zdroji `materialy`. Odkaz „#…“
- * nemá na stránke položky cieľ (link.anchorMissing). / Query items of one source.
+ * mieri na kotvu stránky, kde sa položka zobrazí – overí ho brána tlače na každej stránke. / Query items of one source;
+ * a fragment link targets the page that shows the item and is checked by the print gate.
  */
 export function parsePolozky(vstup: unknown, zdroj: QuerySource, context: PageContext): VstupResult<readonly PolozkaVstupu[]> {
   const r = start(context);
@@ -298,7 +299,6 @@ export function parsePolozky(vstup: unknown, zdroj: QuerySource, context: PageCo
   return r.run(() => {
     const items = list(item, 0, LIMITY_VSTUPU.polozky)(r.c, vstup, '');
     unique(r, items);
-    r.c.resolveFragments();
     return items;
   });
 }
