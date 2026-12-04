@@ -70,5 +70,5 @@ Každý povrch v každej zo 4 tém musí byť v gamute sRGB a splniť všetky dv
 - Video, ostrovčeky, formuláre, hľadanie – samostatný ADR.
 - Súbory a licencie písiem, `size-adjust`; zmena `PISMA` – krok 3.
 - Tlač denných údajov (`lista.den`) – krok 3.
-- Neznámy variant po zmene šablóny: odmietnuť, alebo predvolená hodnota?
+- ~~Neznámy variant po zmene šablóny~~ – rozhodnuté v ADR-0015: chyba, nikdy náhrada predvoleným (editor stránku pri zmene témy znova overí).
 - Priradenie rubrík k indexom kategórií – údaj portálu.
