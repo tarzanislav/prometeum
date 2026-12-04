@@ -1,0 +1,4 @@
+// Vzorka pre test prehliadky RegExp (T09): jeden zámerne katastrofický výraz a jeden lineárny. Nikde sa nepoužíva; prípona .vzorka – nie je to zdrojový kód.
+// A sample for the regex sweep test: one deliberately catastrophic expression and one linear one. Never used; .vzorka suffix – not source code.
+export const KATASTROFICKY = /^(a+)+$/;
+export const LINEARNY = /^[a-z0-9-]{1,64}$/;

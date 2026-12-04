@@ -17,10 +17,13 @@ Each significant decision has one short record, written in Slovak with an Englis
 | [0010](0010-nastroje-m1.md) | Nástroje a štruktúra kódu pre M1 (TypeScript 7, `node:test`, jadro bez závislostí) | navrhnuté |
 | [0011](0011-blokovy-model-v1.md) | Blokový model obsahu v1 a renderer (schéma, overenie vstupu, escapovanie, typografia) | navrhnuté |
 | [0012](0012-dizajnove-tokeny-v1.md) | Dizajnové tokeny v1 – OKLCH, témy a kontrola kontrastu | navrhnuté |
-| [0013](0013-register-portalov-a-smerovanie.md) | Register portálov a smerovanie verejnej časti (statická brána + Worker pre subdomény; portál, www, 404; hlavičky v kóde) | navrhnuté |
+| [0013](0013-register-portalov-a-smerovanie.md) | Register portálov a smerovanie verejnej časti (statická brána + Worker pre subdomény; portál, www, 404; hlavičky v kóde) | prijaté, čiastočne nahradené 0016, 0017 |
 | [0014](0014-tema-sablony.md) | Téma šablóny ako dáta (enumy a čísla v rozsahoch, povrchy, kategórie, kontrola kontrastu vo všetkých témach; vzor Lýceum) | navrhnuté |
 | [0015](0015-stranka-zo-sekcii.md) | Stránka zo sekcií a údaje webu (register rozložení v1, sloty, lokalizované texty, odkazy a kotvy, hlavička a päta) | navrhnuté |
+| [0016](0016-tlac-do-r2-a-verejne-citanie.md) | Tlač do R2 a verejné čítanie (objekty podľa hashu a manifest portálu, brána tlače, cesta → položka v jadre, R2 len `get`, Cache API podľa hostiteľa, záloha a 503, jazyk v ceste) | navrhnuté |
+| [0017](0017-zona-dns-a-vydavky.md) | Zóna, DNS a výdavky (presné DNS záznamy, pravidlá WAF a rate limiting, AI prehľadávače a `robots.txt`, Workers Paid s limitom výdavkov, nastavenia ako dokumentácia) | navrhnuté |
 | [0018](0018-dodavatelsky-retazec-v2.md) | Dodávateľský reťazec v2 (zakázané konfigurácie AI nástrojov a IDE, kontrola `wrangler.jsonc` a workflowov v CI) | navrhnuté |
+| [0020](0020-laboratorium-prometea.md) | Laboratórium Prometea (testy záťaže a útokov len na vlastné portály, zatiaľ lokálne vo workerd; poistka rozsahu, vlastný generátor, rýchla sada v CI, skript `lab`, základ +10 %, model nákladov T35) | navrhnuté |
 
 ## Šablóna
 ```

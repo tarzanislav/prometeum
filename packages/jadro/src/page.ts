@@ -10,7 +10,7 @@ import { message } from './messages.ts';
 import { normalizeHost } from './portals/host.ts';
 
 /** Štýl a ikona stránky „pripravujeme“ (site/). / Stylesheet and icon of the coming-soon page. */
-const STYLESHEET = '/assets/pripravujeme.css';
+const STYLESHEET = '/assets/pripravujeme.17618b48be397c0c.css';
 const ICON = '/favicon.svg';
 
 export interface PageOptions {

@@ -1,0 +1,16 @@
+{
+  "name": "@prometeum/laboratorium",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Prometeum Laboratory (ADR-0020): load and attack tests against our own portals only – locally against the public Worker in workerd/Miniflare. One scope-guarded send function, own load generator, no external dependencies.",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "dependencies": {
+    "@prometeum/jadro": "workspace:*",
+    "@prometeum/tlac": "workspace:*"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "lab": "node scripts/lab.ts"
+  }
+}

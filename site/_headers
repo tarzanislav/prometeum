@@ -4,7 +4,7 @@
 # Worker (ADR-0013) nastavuje tú istú sadu v kóde pre každú odpoveď – packages/verejna/src/headers.ts;
 # zhodu kontroluje scripts/check-site.mjs. The Worker sets the same set in code; check-site.mjs enforces equality.
 /*
-  Content-Security-Policy: default-src 'none'; img-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types 'none'; upgrade-insecure-requests
+  Content-Security-Policy: default-src 'none'; img-src 'self'; style-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types 'none'; upgrade-insecure-requests
   Strict-Transport-Security: max-age=63072000; includeSubDomains
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
@@ -19,3 +19,8 @@
 /.well-known/security.txt
   ! Content-Type
   Content-Type: text/plain; charset=utf-8
+
+# Spoločné súbory s hashom obsahu v mene (ADR-0016 bod 9) sa nemenia – prehliadač ich nemusí overovať.
+# Shared assets carry a content hash in their name, so they are immutable.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable

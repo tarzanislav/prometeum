@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "portals": [
+    { "slug": "kniznica", "status": "published", "languages": ["sk", "cs", "en"], "defaultLanguage": "sk", "name": { "sk": "Knižnica", "cs": "Knihovna", "en": "Library" } },
+    { "slug": "galeria", "status": "published", "languages": ["sk", "en"], "defaultLanguage": "sk", "name": { "sk": "Galéria", "en": "Gallery" } },
+    { "slug": "ucebne", "status": "preparing", "languages": ["sk"], "defaultLanguage": "sk", "name": { "sk": "Učebne" } },
+    { "slug": "zlucenie", "status": "published", "languages": ["sk", "cs", "en"], "defaultLanguage": "sk", "name": { "sk": "Zlúčenie", "cs": "Sloučení", "en": "Coalescing" } },
+    { "slug": "vypadok", "status": "published", "languages": ["sk", "cs", "en"], "defaultLanguage": "sk", "name": { "sk": "Výpadok", "cs": "Výpadek", "en": "Outage" } },
+    { "slug": "zaloha", "status": "published", "languages": ["sk", "cs", "en"], "defaultLanguage": "sk", "name": { "sk": "Záloha", "cs": "Záloha", "en": "Backup" } },
+    { "slug": "zlyjson", "status": "published", "languages": ["sk", "cs", "en"], "defaultLanguage": "sk", "name": { "sk": "Zlý JSON", "cs": "Špatný JSON", "en": "Bad JSON" } },
+    { "slug": "cudzi", "status": "published", "languages": ["sk", "cs", "en"], "defaultLanguage": "sk", "name": { "sk": "Cudzí", "cs": "Cizí", "en": "Foreign" } },
+    { "slug": "poskodeny", "status": "published", "languages": ["sk", "cs", "en"], "defaultLanguage": "sk", "name": { "sk": "Poškodený", "cs": "Poškozený", "en": "Damaged" } },
+    { "slug": "prazdny", "status": "published", "languages": ["sk", "cs", "en"], "defaultLanguage": "sk", "name": { "sk": "Prázdny", "cs": "Prázdný", "en": "Empty" } },
+    { "slug": "velky", "status": "published", "languages": ["sk", "cs", "en"], "defaultLanguage": "sk", "name": { "sk": "Veľký", "cs": "Velký", "en": "Large" } },
+    { "slug": "zlacesta", "status": "published", "languages": ["sk", "cs", "en"], "defaultLanguage": "sk", "name": { "sk": "Zlá cesta", "cs": "Špatná cesta", "en": "Bad path" } }
+  ]
+}

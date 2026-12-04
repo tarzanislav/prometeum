@@ -38,14 +38,17 @@ jobs:
         with:
           node-version: 24
 
-      # Politika ide pred inštaláciou: skripty v package.json a pnpmfile sa odmietnu skôr, než by ich pnpm mohol spustiť.
+      # Politika ide pred inštaláciou a pnpm spustí až po statických kontrolách (súbory pnpmfile, pnpm-workspace.yaml
+      # s bielym zoznamom kľúčov, zakázané cesty vrátane node_modules, skripty v package.json) – pri chybe skončí
+      # skôr, než by pnpm čokoľvek načítal. Aj potom ho volá s ignore-pnpmfile (V1).
       - name: Politika repozitára / Repository policy (pred inštaláciou)
         run: node scripts/check-policy.mjs
 
       # Workers Builds inštaluje s ignoreScripts: true. V CI ho vypíname, aby strictDepBuilds zlyhal na každom
       # novom balíku so skriptom mimo allowBuilds (alarm); skripty workspace už odmietla politika vyššie.
+      # ignore-pnpmfile: ani pnpmfile, ktorý by statickú kontrolu obišiel, sa pri inštalácii nespustí (V1).
       - name: Inštalácia podľa lockfile / Install from lockfile
-        run: pnpm install --frozen-lockfile --config.ignore-scripts=false
+        run: pnpm install --frozen-lockfile --config.ignore-scripts=false --config.ignore-pnpmfile=true
 
       # Typy prostredia Workers sú vygenerované (wrangler types) a uložené v repozitári (ADR-0013). Súbor sa najprv
       # zmaže a vygeneruje znova z packages/verejna/wrangler.jsonc, potom sa celý porovná s commitom – odhalí

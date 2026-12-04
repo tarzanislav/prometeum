@@ -1,0 +1,43 @@
+// Balík verejného Workera (audit S1): s `"sideEffects": false` v jadre esbuild vynechá nepoužité moduly – stránky
+// zo sekcií, vykreslenie portálu, tlač a brána tlače do Workera nepatria. Zostaví sa ako v CI (`wrangler deploy
+// --dry-run`, bez siete a bez nasadenia) do dočasného priečinka, ktorý sa potom zmaže.
+// The public Worker bundle leaves out the page model, portal rendering and the print gate (jadro is side-effect free).
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { it } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const root = fileURLToPath(new URL('../../../', import.meta.url));
+
+it('the Worker bundle contains serving code only, not the page model, rendering or the print gate', { timeout: 60_000 }, async () => {
+  const out = await mkdtemp(join(tmpdir(), 'prometeum-bundle-'));
+  try {
+    const env = { ...process.env, WRANGLER_SEND_METRICS: 'false', CLOUDFLARE_CF_FETCH_ENABLED: 'false' };
+    const args = [join(root, 'node_modules/wrangler/bin/wrangler.js'), 'deploy', '--dry-run', '--outdir', out, '-c', 'packages/verejna/wrangler.jsonc'];
+    const run = spawnSync(process.execPath, args, { cwd: root, env, encoding: 'utf8' });
+    assert.equal(run.status, 0, run.stderr);
+    const bundle = await readFile(join(out, 'index.js'), 'utf8');
+    for (const used of ['routeRequest', 'parseRegistry', 'parseManifest', 'resolvePath', 'renderPage', 'ROBOTS_TXT']) assert.match(bundle, new RegExp(`\\b${used}\\b`), used);
+    for (const unused of ['SECTIONS', 'parsePage', 'renderPortalPage', 'checkOutput', 'tokenizeHtml', 'parsePolozky', 'checkStaticHtml', 'PAGE_ISSUE_CODES']) {
+      assert.doesNotMatch(bundle, new RegExp(`\\b${unused}\\b`), unused);
+    }
+    // Pred „sideEffects: false“ 118,5 KiB, po ňom 91,2 KiB – strážime, aby sa nepoužitý kód nevrátil. / Size guard.
+    assert.ok(Buffer.byteLength(bundle) < 100 * 1024, `${Math.round(Buffer.byteLength(bundle) / 1024)} KiB`);
+    // Druhá vrstva za T34 (Strážca S2): hotový balík, nie zdrojový text. R2 len cez env.ZVEREJNENE.get(…); put a
+    // delete len na známych objektoch (Cache API, mapy v izoláte) – nový príjemca = revízia R3.
+    // The finished bundle: R2 only through env.ZVEREJNENE.get(…), put/delete only on the known receivers.
+    for (const zakazane of ['.list(', 'createMultipartUpload', 'resumeMultipartUpload', 'cloudflare:workers', 'cloudflare:']) {
+      assert.ok(!bundle.includes(zakazane), zakazane);
+    }
+    const prijemcovia = (metoda: string): string[] => [...bundle.matchAll(new RegExp(`([\\w$.]+)\\s*\\.${metoda}\\(`, 'g'))].map((m) => m[1] ?? '').sort();
+    assert.deepEqual([...new Set(prijemcovia('put'))], ['kes']);
+    assert.deepEqual([...new Set(prijemcovia('delete'))], ['manifesty', 'mapa', 'zdroje.pamat.bezManifestu', 'zdroje.pamat.neuspechy']);
+    const vazba = [...bundle.matchAll(/ZVEREJNENE/g)].map((m) => bundle.slice(m.index - 4, m.index + 15));
+    assert.ok(vazba.length > 0 && vazba.every((v) => v === 'env.ZVEREJNENE.get('), JSON.stringify(vazba));
+  } finally {
+    await rm(out, { recursive: true, force: true });
+  }
+});

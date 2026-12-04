@@ -10,8 +10,11 @@ import { isReservedName } from './reserved.ts';
 
 export const REGISTRY_SCHEMA_VERSION = 1;
 
-/** Stavy portálu; „preparing“ = verejne len zástupná stránka „pripravujeme“. / Portal states. */
-export const PORTAL_STATUSES = Object.freeze(['preparing'] as const);
+/**
+ * Stavy portálu: „preparing“ = verejne len zástupná stránka „pripravujeme“, „published“ = vytlačený portál z R2
+ * (ADR-0016, bod 11). / Portal states: a coming-soon page, or the printed portal served from R2.
+ */
+export const PORTAL_STATUSES = Object.freeze(['preparing', 'published'] as const);
 export type PortalStatus = (typeof PORTAL_STATUSES)[number];
 
 export const REGISTRY_LIMITS = Object.freeze({

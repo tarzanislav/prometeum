@@ -43,13 +43,14 @@ export const MEDZERY = nemenne([0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6] as const);
 const GENERICKE = new Set(['serif', 'sans-serif', 'monospace', 'system-ui', 'ui-monospace', 'ui-serif', 'ui-sans-serif']);
 
 /**
- * Zásobníky písiem. Na začiatok `kniha` pribudne knižný serif po výbere vlastníkom (s `@font-face`
- * a metricky prispôsobeným záložným písmom cez `size-adjust`). Font stacks; the book serif is chosen later.
+ * Zásobníky písiem: vlastné písmo (site/assets, ADR-0014: kniha = Literata, rozhranie = Atkinson Hyperlegible Next,
+ * kod = Atkinson Hyperlegible Mono), hneď za ním metricky prispôsobené záložné písmo (`size-adjust`, pisma.ts),
+ * potom systémové písma. / Font stacks: own font, its metric-adjusted fallback, then system fonts.
  */
 export const PISMA = nemenne({
-  rozhranie: ['Atkinson Hyperlegible Next', 'Atkinson Hyperlegible', 'system-ui', 'Segoe UI', 'Roboto', 'Noto Sans', 'Helvetica Neue', 'Arial', 'sans-serif'],
-  kniha: ['Iowan Old Style', 'Palatino Linotype', 'Palatino', 'Book Antiqua', 'URW Palladio L', 'P052', 'Georgia', 'serif'],
-  kod: ['ui-monospace', 'Cascadia Mono', 'Segoe UI Mono', 'Liberation Mono', 'Menlo', 'Consolas', 'monospace'],
+  rozhranie: ['Atkinson Hyperlegible Next', 'Atkinson zaloha', 'system-ui', 'Segoe UI', 'Roboto', 'Noto Sans', 'Helvetica Neue', 'Arial', 'sans-serif'],
+  kniha: ['Literata', 'Literata zaloha', 'Iowan Old Style', 'Palatino Linotype', 'Palatino', 'Book Antiqua', 'URW Palladio L', 'P052', 'Georgia', 'serif'],
+  kod: ['Atkinson Hyperlegible Mono', 'Atkinson Mono zaloha', 'ui-monospace', 'Cascadia Mono', 'Segoe UI Mono', 'Liberation Mono', 'Menlo', 'Consolas', 'monospace'],
 } as const);
 
 export function zasobnikPisma(rodiny: readonly string[]): string {

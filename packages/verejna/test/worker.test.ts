@@ -10,7 +10,11 @@ import { readFile } from 'node:fs/promises';
 import { after, before, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createTestHarness } from 'wrangler';
+import { ASSETS } from '../../dizajn/src/assets.ts';
 import { SECURITY_HEADERS } from '../src/headers.ts';
+
+// Spoločné CSS s hashom v mene (ADR-0016, bod 9) – bez neho by sa test viazal na starý súbor. / The hashed shared CSS.
+const CSS = ASSETS.css[0] ?? '';
 
 // Bez sťahovania objektu Request.cf z internetu (súkromie, rýchlosť, CI bez siete). / No network fetch of Request.cf.
 process.env['CLOUDFLARE_CF_FETCH_ENABLED'] = 'false';
@@ -73,27 +77,47 @@ describe('public Worker (workerd)', () => {
     assert.equal(security.headers.get('Location'), 'https://prometeum.app/.well-known/security.txt');
   });
 
-  it('serves the kniznica portal in Slovak, Czech or English by Accept-Language', async () => {
+  it('serves the kniznica coming-soon page in the language of the path, without Vary', async () => {
     const cases = [
-      ['sk', 'sk', 'Knižnica – pripravujeme'],
-      ['cs-CZ,cs;q=0.9', 'cs', 'Knihovna – připravujeme'],
-      ['en-US,en;q=0.9', 'en', 'Library – coming soon'],
-      ['de', 'sk', 'Knižnica – pripravujeme'],
+      ['/', 'sk', 'Knižnica – pripravujeme'],
+      ['/cs/', 'cs', 'Knihovna – připravujeme'],
+      ['/en/', 'en', 'Library – coming soon'],
     ] as const;
-    for (const [acceptLanguage, language, title] of cases) {
-      const result = await get('https://kniznica.prometeum.app/', { headers: { 'Accept-Language': acceptLanguage } });
-      assert.equal(result.status, 200, acceptLanguage);
+    for (const [path, language, title] of cases) {
+      const result = await get(`https://kniznica.prometeum.app${path}`, { headers: { 'Accept-Language': 'de' } });
+      assert.equal(result.status, 200, path);
       assert.equal(result.headers.get('Content-Type'), 'text/html; charset=utf-8');
       assert.equal(result.headers.get('Content-Language'), language);
-      assert.equal(result.headers.get('Vary'), 'Accept-Language');
+      assert.equal(result.headers.get('Vary'), null);
       assert.match(result.body, new RegExp(`<html lang="${language}">`));
       assert.ok(result.body.includes(`<title>${title}</title>`), title);
       assert.doesNotMatch(result.body, /<script|\sstyle=|<style/i);
     }
+    const prefix = await get('https://kniznica.prometeum.app/sk/');
+    assert.equal(prefix.status, 301);
+    assert.equal(prefix.headers.get('Location'), '/');
+  });
+
+  it('serves robots.txt from the core on portal hosts and the same text statically on the gateway', async () => {
+    const portal = await get('https://kniznica.prometeum.app/robots.txt');
+    assert.equal(portal.status, 200);
+    assert.equal(portal.body, await readFile(new URL('../../../site/robots.txt', import.meta.url), 'utf8'));
+    assert.equal((await get('https://prometeum.app/robots.txt')).body, portal.body);
+  });
+
+  it('T18: /assets/* and /favicon.svg are served without the Worker (run_worker_first exclusions)', async () => {
+    // Pre cudzieho hostiteľa by Worker vrátil 421 – statické súbory idú mimo neho. / The Worker would answer 421.
+    assert.equal((await get('https://example.org/')).status, 421);
+    const css = await get(`https://example.org${CSS}`);
+    assert.equal(css.status, 200);
+    assert.match(css.headers.get('Content-Type') ?? '', /^text\/css/);
+    assertSecurityHeaders(css, 'static css (site/_headers)');
+    assert.equal((await get('https://example.org/favicon.svg')).status, 200);
   });
 
   it('serves the shared stylesheet and icon on the portal host', async () => {
-    const css = await get('https://kniznica.prometeum.app/assets/pripravujeme.css');
+    const css = await get(`https://kniznica.prometeum.app${CSS}`);
+    assert.equal(css.headers.get('Cache-Control'), 'public, max-age=31536000, immutable');
     assert.equal(css.status, 200);
     assert.match(css.headers.get('Content-Type') ?? '', /^text\/css/);
     const icon = await get('https://kniznica.prometeum.app/favicon.svg');
@@ -102,8 +126,10 @@ describe('public Worker (workerd)', () => {
   });
 
   it('gives reserved names, unknown names and missing pages one identical 404', async () => {
+    // Chýbajúci súbor z /assets/ lokálne (Miniflare) prejde do Workera a dostane všeobecnú 404 – v produkcii overí T33.
+    // A missing /assets/ file reaches the Worker locally and gets the generic 404; production is checked by T33.
     const bodies = new Set<string>();
-    for (const url of ['https://sprava.prometeum.app/', 'https://api.prometeum.app/', 'https://neznamy.prometeum.app/', 'https://kniznica.prometeum.app/nic', 'https://kniznica.prometeum.app/assets/nic.css', 'https://kniznica.prometeum.app/index.html']) {
+    for (const url of ['https://sprava.prometeum.app/', 'https://api.prometeum.app/', 'https://neznamy.prometeum.app/', 'https://kniznica.prometeum.app/nic', 'https://kniznica.prometeum.app/assets/nic.css', 'https://kniznica.prometeum.app/nic.html']) {
       const result = await get(url, { headers: { 'Accept-Language': 'sk' } });
       assert.equal(result.status, 404, url);
       bodies.add(result.body);
@@ -126,7 +152,7 @@ describe('public Worker (workerd)', () => {
   it('sets the same security headers on every kind of response', async () => {
     const urls = [
       'https://prometeum.app/', // brána / gateway (HTML)
-      'https://prometeum.app/assets/pripravujeme.css', // statický súbor / static asset
+      `https://prometeum.app${CSS}`, // statický súbor / static asset
       'https://prometeum.app/.well-known/security.txt',
       'https://prometeum.app/cs', // presmerovanie statických súborov / asset redirect
       'https://prometeum.app/neexistuje', // statická 404 / static 404

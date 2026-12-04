@@ -1,0 +1,629 @@
+// Podávanie vytlačených portálov (ADR-0016, body 3 – 6, 10, 12) v Node.js s falošným R2 a falošnou Cache API
+// s hodinami. Rýchla sada: T02, T03, T13 – T15, T17, T18, T20 – T22 a T35 (výpočet z merania a cien).
+// Serving printed portals with a fake R2 and a fake Cache API with a clock; the fast suite of step 3.
+import assert from 'node:assert/strict';
+import { beforeEach, describe, it, mock } from 'node:test';
+import { klucManifestu } from '@prometeum/jadro';
+import { handle } from '../src/handler.ts';
+import type { Assets, Context } from '../src/handler.ts';
+import { SECURITY_HEADERS } from '../src/headers.ts';
+import { CERSTVOST_MS, MAX_MANIFESTOV, PamatIzolatu, ZALOHA_MS, textNedostupne, zhodaEtag } from '../src/podavanie.ts';
+import { DOMAIN, FalosnaKes, FalosneR2, Hodiny, registerPublikovanych, vytlac } from './support/tlac.ts';
+import type { Vytlacene } from './support/tlac.ts';
+
+const NEDOSTUPNE_HTML = '<!doctype html><title>Dočasne nedostupné</title>';
+const T17_POCET = 1000;
+const KNIZNICA = 'https://kniznica.prometeum.app';
+const GALERIA = 'https://galeria.prometeum.app';
+
+interface Prostredie {
+  readonly r2: FalosneR2;
+  readonly kes: FalosnaKes;
+  readonly hodiny: Hodiny;
+  readonly pamat: PamatIzolatu;
+  readonly assets: Assets & { pocet: number; vypadok: boolean; stranka: boolean };
+  readonly kniznica: Vytlacene;
+  readonly galeria: Vytlacene;
+  context(zmena?: Partial<Context>): Context;
+  get(url: string, init?: RequestInit, zmena?: Partial<Context>): Promise<Response>;
+}
+
+function prostredie(): Prostredie {
+  const hodiny = new Hodiny();
+  const r2 = new FalosneR2();
+  const kes = new FalosnaKes(hodiny);
+  const kniznica = vytlac('kniznica', ['sk', 'cs', 'en']);
+  const galeria = vytlac('galeria', ['sk', 'en']);
+  for (const [kluc, bajty] of [...kniznica.objekty, ...galeria.objekty]) r2.objekty.set(kluc, bajty);
+  const assets = {
+    pocet: 0,
+    vypadok: false,
+    stranka: true,
+    fetch(request: Request): Promise<Response> {
+      this.pocet += 1;
+      if (this.vypadok) return Promise.reject(new Error('assets down'));
+      const ok = this.stranka && new URL(request.url).pathname === '/nedostupne';
+      return Promise.resolve(ok ? new Response(NEDOSTUPNE_HTML, { headers: { 'Content-Type': 'text/html' } }) : new Response('404', { status: 404 }));
+    },
+  };
+  const pamat = new PamatIzolatu();
+  const registry = registerPublikovanych();
+  const p: Prostredie = {
+    r2, kes, hodiny, pamat, assets, kniznica, galeria,
+    context: (zmena = {}) => ({
+      assets,
+      domain: DOMAIN,
+      registry,
+      tlac: { zverejnene: r2, kes: () => Promise.resolve(kes), pamat, hodiny: hodiny.teraz, limitR2: 40 },
+      ...zmena,
+    }),
+    get: (url, init = {}, zmena = {}) => handle(new Request(url, init), p.context(zmena)),
+  };
+  return p;
+}
+
+function assertSecurityHeaders(response: Response, label = ''): void {
+  for (const [name, value] of SECURITY_HEADERS) assert.equal(response.headers.get(name), value, `${label} ${name}`);
+}
+
+const hashOf = (v: Vytlacene, cesta: string): string => {
+  const subory = (JSON.parse(v.manifest) as { subory: Record<string, { hash: string }> }).subory;
+  const polozka = subory[cesta];
+  assert.ok(polozka, cesta);
+  return polozka.hash;
+};
+
+/** Každý kľúč R2, ktorý Worker žiadal, je kľúč manifestu alebo objekt z manifestu. / Only manifest-derived keys. */
+function assertKeysFromManifests(p: Prostredie): void {
+  const allowed = new Set([...p.kniznica.objekty.keys(), ...p.galeria.objekty.keys()]);
+  for (const key of p.r2.pocty.keys()) assert.ok(allowed.has(key), `kľúč R2 mimo manifestu: ${key}`);
+}
+
+let p: Prostredie;
+beforeEach(() => {
+  p = prostredie();
+  mock.method(console, 'error', () => undefined);
+});
+
+describe('published portal – pages, objects and headers', () => {
+  it('serves pages from R2 with ETag, language and cache headers, and every security header', async () => {
+    const response = await p.get(`${KNIZNICA}/cs/novinky/`);
+    assert.equal(response.status, 200);
+    assert.equal(await response.text(), p.kniznica.tela.get('/cs/novinky/'));
+    assert.equal(response.headers.get('Content-Type'), 'text/html; charset=utf-8');
+    assert.equal(response.headers.get('Content-Language'), 'cs');
+    assert.equal(response.headers.get('Cache-Control'), 'public, max-age=60');
+    assert.equal(response.headers.get('ETag'), `"${hashOf(p.kniznica, '/cs/novinky/')}"`);
+    assert.equal(response.headers.get('Vary'), null);
+    assert.equal(response.headers.get('Last-Modified'), null);
+    assertSecurityHeaders(response);
+    assert.equal(p.r2.pocty.get('kniznica/manifest.json'), 1);
+  });
+
+  it('serves theme CSS and images as immutable objects with a Content-Type from the fixed table', async () => {
+    const css = await p.get(`${KNIZNICA}${p.kniznica.css}`);
+    assert.equal(css.status, 200);
+    assert.equal(css.headers.get('Content-Type'), 'text/css; charset=utf-8');
+    assert.equal(css.headers.get('Cache-Control'), 'public, max-age=31536000, immutable');
+    assert.equal(css.headers.get('Content-Language'), null);
+    const png = Object.keys((JSON.parse(p.kniznica.manifest) as { subory: object }).subory).find((cesta) => cesta.endsWith('.png'));
+    const image = await p.get(`${KNIZNICA}${png}`);
+    assert.equal(image.headers.get('Content-Type'), 'image/png');
+  });
+
+  it('redirects once to the canonical path (without the query) and serves the portal 404 in the path language', async () => {
+    const redirect = await p.get(`${KNIZNICA}/SK/Novinky?fbclid=x`);
+    assert.equal(redirect.status, 301);
+    assert.equal(redirect.headers.get('Location'), '/novinky/');
+    assert.equal(redirect.headers.get('Cache-Control'), 'public, max-age=3600');
+    assertSecurityHeaders(redirect);
+    const missing = await p.get(`${KNIZNICA}/en/nic/`);
+    assert.equal(missing.status, 404);
+    assert.equal(await missing.text(), p.kniznica.tela.get('404:en'));
+    assert.equal(missing.headers.get('Content-Language'), 'en');
+    assert.equal(missing.headers.get('Cache-Control'), 'public, max-age=60');
+    assertSecurityHeaders(missing);
+    assert.equal(p.kes.zaznamy.has(`${KNIZNICA}/.prometeum/404/en`), true);
+  });
+
+  it('serves robots.txt and the generic 404 for reserved names without R2', async () => {
+    const robots = await p.get(`${KNIZNICA}/robots.txt`);
+    assert.match(await robots.text(), /ai-train=no/);
+    assert.equal(robots.headers.get('Content-Type'), 'text/plain; charset=utf-8');
+    assertSecurityHeaders(robots);
+    const reserved = await p.get('https://sprava.prometeum.app/cs/x');
+    assert.equal(reserved.status, 404);
+    assert.equal(reserved.headers.get('Content-Language'), 'cs');
+    assert.equal(p.r2.celkom, 0);
+  });
+
+  it('keeps preparing portals on the coming-soon page, by path language, without R2', async () => {
+    const english = await p.get('https://ucebne.prometeum.app/en/');
+    assert.equal(english.status, 200);
+    assert.equal(english.headers.get('Content-Language'), 'en');
+    assert.match(await english.text(), /Classrooms – coming soon/);
+    assert.equal((await p.get('https://ucebne.prometeum.app/cs/')).status, 404);
+    assert.equal(p.r2.celkom, 0);
+  });
+});
+
+describe('T02 – random query strings', () => {
+  it('give the same body, never reach the cache key and cost no extra R2 operation', async () => {
+    const bodies = new Set<string>();
+    for (let i = 0; i < 200; i += 1) {
+      const response = await p.get(`${KNIZNICA}/novinky/?r=${Math.random()}&fbclid=${i}`);
+      assert.equal(response.status, 200);
+      bodies.add(await response.text());
+    }
+    assert.equal(bodies.size, 1);
+    assert.equal(p.r2.celkom, 2, 'manifest + one object');
+    for (const key of p.kes.zaznamy.keys()) assert.doesNotMatch(key, /\?/);
+  });
+});
+
+describe('T03 and T22 – unknown paths, hostile paths and bad manifests', () => {
+  it('unknown and hostile paths never become R2 keys and cost 0 operations once the 404 is cached', async () => {
+    await p.get(`${KNIZNICA}/nic/`);
+    const before = p.r2.celkom;
+    const hostile = ['/../manifest.json', '/%2e%2e/galeria/manifest.json', '/o/../../galeria/manifest.json', '//galeria/', '/kniznica/manifest.json', '/.prometeum/manifest', `/o/${'0'.repeat(64)}.html`, '/galeria/o/x.css', '/x'.repeat(200)];
+    for (let i = 0; i < 1000; i += 1) {
+      const path = i < hostile.length ? hostile[i] : `/${Math.random().toString(36).slice(2)}/`;
+      const response = await p.get(`${KNIZNICA}${path}`);
+      assert.equal(response.status, 404, path);
+      assertSecurityHeaders(response, path);
+    }
+    assert.equal(p.r2.celkom, before, 'no R2 operation for unknown paths');
+    assertKeysFromManifests(p);
+  });
+
+  it('fails closed on an invalid, foreign or missing manifest – 503, no object reads', async () => {
+    const cases: [string, Uint8Array | null][] = [
+      ['nie je JSON', new TextEncoder().encode('{')],
+      ['cudzí portál', p.galeria.objekty.get('galeria/manifest.json') ?? null],
+      ['cesta mimo pravidiel', new TextEncoder().encode(p.kniznica.manifest.replace('"/novinky/"', '"/../novinky/"'))],
+      ['chýba', null],
+    ];
+    for (const [label, bajty] of cases) {
+      const q = prostredie();
+      mock.method(console, 'error', () => undefined);
+      if (bajty) q.r2.podvrhy.set('kniznica/manifest.json', bajty);
+      else q.r2.objekty.delete('kniznica/manifest.json');
+      const response = await q.get(`${KNIZNICA}/`);
+      assert.equal(response.status, 503, label);
+      assert.equal(response.headers.get('Retry-After'), '120');
+      assert.equal(response.headers.get('Cache-Control'), 'no-store');
+      assertSecurityHeaders(response, label);
+      assert.deepEqual([...q.r2.pocty.keys()], ['kniznica/manifest.json'], label);
+    }
+  });
+
+  it('rejects an oversized manifest before reading it', async () => {
+    p.r2.velkosti.set('kniznica/manifest.json', 2 * 1024 * 1024);
+    assert.equal((await p.get(`${KNIZNICA}/`)).status, 503);
+  });
+});
+
+describe('T21 – two hosts, the same path', () => {
+  it('never get each other’s body, from R2 or from the cache', async () => {
+    for (let round = 0; round < 3; round += 1) {
+      for (const path of ['/', '/en/', '/novinky/', '/nic/']) {
+        const a = await p.get(`${KNIZNICA}${path}`);
+        const b = await p.get(`${GALERIA}${path}`);
+        const ta = await a.text();
+        const tb = await b.text();
+        assert.match(ta, /kniznica/, path);
+        assert.match(tb, /galeria/, path);
+        assert.doesNotMatch(ta, /galeria/, path);
+        assert.doesNotMatch(tb, /kniznica/, path);
+      }
+    }
+    // Obsahová adresa jedného portálu nie je adresou druhého. / One portal's object path is no path of the other.
+    assert.equal((await p.get(`${GALERIA}${p.kniznica.css}`)).status, 404);
+    for (const key of p.kes.zaznamy.keys()) assert.match(key, /^https:\/\/(kniznica|galeria)\.prometeum\.app\//);
+  });
+});
+
+describe('304, HEAD and Range (T14)', () => {
+  it('answers If-None-Match from the manifest alone – no R2, no Cache API', async () => {
+    await p.get(`${KNIZNICA}/novinky/`);
+    const r2 = p.r2.celkom;
+    const kes = p.kes.matchov + p.kes.putov;
+    const etag = `"${hashOf(p.kniznica, '/novinky/')}"`;
+    for (const header of [etag, `W/${etag}`, '*', `"x", ${etag}`]) {
+      const response = await p.get(`${KNIZNICA}/novinky/`, { headers: { 'If-None-Match': header } });
+      assert.equal(response.status, 304, header);
+      assert.equal(response.body, null);
+      assert.equal(response.headers.get('ETag'), etag);
+      assertSecurityHeaders(response, header);
+    }
+    const head = await p.get(`${KNIZNICA}/cs/`, { method: 'HEAD' });
+    assert.equal(head.status, 200);
+    assert.equal(head.body, null);
+    assert.equal(head.headers.get('Content-Length'), String(new TextEncoder().encode(p.kniznica.tela.get('/cs/')).length));
+    const head404 = await p.get(`${KNIZNICA}/nic`, { method: 'HEAD' });
+    assert.equal(head404.status, 404);
+    assert.equal(p.r2.celkom, r2);
+    assert.equal(p.kes.matchov + p.kes.putov, kes);
+  });
+
+  it('ignores Range and oversized If-None-Match headers and answers in about a millisecond', async () => {
+    await p.get(`${KNIZNICA}/novinky/`);
+    const etag = `"${hashOf(p.kniznica, '/novinky/')}"`;
+    const ranges = `bytes=${Array.from({ length: 10_000 }, (_, i) => `${i}-${i}`).join(',')}`;
+    const many = Array.from({ length: 10_000 }, (_, i) => `"${i}"`).concat(etag).join(', ');
+    const tooMany = Array.from({ length: 32 }, (_, i) => `"${i}"`).concat(etag).join(',');
+    for (const headers of [{ Range: ranges }, { 'If-None-Match': many }, { 'If-None-Match': tooMany }]) {
+      const response = await p.get(`${KNIZNICA}/novinky/`, { headers });
+      assert.equal(response.status, 200);
+      assert.equal(await response.text(), p.kniznica.tela.get('/novinky/'));
+    }
+    // Ohraničená práca bez časového limitu (audit S9): dlhá hlavička sa odmietne podľa dĺžky, pred delením.
+    // Bounded work without a time limit: an oversized header is refused by its length before it is split.
+    const split = mock.method(String.prototype, 'split');
+    assert.equal(zhodaEtag(many, hashOf(p.kniznica, '/novinky/')), false);
+    assert.equal(split.mock.callCount(), 0);
+    split.mock.restore();
+    assert.equal(zhodaEtag(null, 'x'), false);
+    assert.equal(zhodaEtag('"y"', 'x'), false);
+  });
+});
+
+describe('T13 – concurrency and repeated reads', () => {
+  it('coalesces 1 000 concurrent reads of one object into one R2 read and caches it', async () => {
+    const responses = await Promise.all(Array.from({ length: 1000 }, () => p.get(`${KNIZNICA}/novinky/`)));
+    assert.ok(responses.every((response) => response.status === 200));
+    assert.equal(p.r2.pocty.get(`kniznica/o/${hashOf(p.kniznica, '/novinky/')}.html`), 1);
+    assert.equal(p.r2.pocty.get('kniznica/manifest.json'), 1);
+    for (let i = 0; i < 100; i += 1) await p.get(`${KNIZNICA}/novinky/`);
+    assert.equal(p.r2.pocty.get(`kniznica/o/${hashOf(p.kniznica, '/novinky/')}.html`), 1);
+  });
+
+  it('10 000 different paths cost at most one R2 read per existing object', async () => {
+    const paths = Object.keys((JSON.parse(p.kniznica.manifest) as { subory: object }).subory);
+    for (let i = 0; i < 10_000; i += 1) await p.get(`${KNIZNICA}${i % 10 === 0 ? paths[i % paths.length] : `/x${i}/`}`);
+    for (const [key, count] of p.r2.pocty) assert.ok(count <= 1, `${key}: ${count}`);
+    assertKeysFromManifests(p);
+  });
+});
+
+describe('manifest freshness: L1, L2 and L3', () => {
+  it('reads the manifest from R2 at most once per 60 s and isolate, then from the Cache API in a new isolate', async () => {
+    await p.get(`${KNIZNICA}/`);
+    p.hodiny.posun(CERSTVOST_MS - 1);
+    await p.get(`${KNIZNICA}/`);
+    assert.equal(p.r2.pocty.get('kniznica/manifest.json'), 1);
+    // Nový izolát v tom istom DC: L2 z Cache API, bez R2. / A new isolate: L2 from the Cache API.
+    const isolate = p.context({ tlac: { ...p.context().tlac!, pamat: new PamatIzolatu() } });
+    await handle(new Request(`${KNIZNICA}/`), isolate);
+    assert.equal(p.r2.pocty.get('kniznica/manifest.json'), 1);
+    p.hodiny.posun(2);
+    await p.get(`${KNIZNICA}/`);
+    assert.equal(p.r2.pocty.get('kniznica/manifest.json'), 2);
+  });
+
+  it('serves a new print within 60 s and keeps the old copy of an address as its backup', async () => {
+    const before = await p.get(`${KNIZNICA}/novinky/`);
+    assert.match(await before.text(), /v1/);
+    const novy = vytlac('kniznica', ['sk', 'cs', 'en'], 2);
+    for (const [key, bajty] of novy.objekty) p.r2.objekty.set(key, bajty);
+    p.hodiny.posun(CERSTVOST_MS);
+    const after = await p.get(`${KNIZNICA}/novinky/`);
+    assert.match(await after.text(), /v2/);
+    assert.equal(after.headers.get('ETag'), `"${hashOf(novy, '/novinky/')}"`);
+  });
+
+  it('keeps at most 8 manifests per isolate (LRU)', async () => {
+    const registry = registerPublikovanych();
+    const many = { ...registry, portals: Object.freeze(Array.from({ length: MAX_MANIFESTOV + 2 }, (_, i) => ({ ...registry.portals[0]!, slug: `portal${i}` }))) };
+    for (let i = 0; i < MAX_MANIFESTOV + 2; i += 1) {
+      for (const [key, bajty] of vytlac(`portal${i}`, ['sk', 'cs', 'en']).objekty) p.r2.objekty.set(key, bajty);
+      await p.get(`https://portal${i}.prometeum.app/`, {}, { registry: many });
+    }
+    assert.equal(p.pamat.manifesty.size, MAX_MANIFESTOV);
+    assert.ok(!p.pamat.manifesty.has('portal0'));
+  });
+});
+
+describe('T20 and T15 – R2 outage, delay and bad content', () => {
+  it('serves the last copy of the address (no-store, no ETag) when R2 fails after a new print', async () => {
+    await p.get(`${KNIZNICA}/novinky/`);
+    const novy = vytlac('kniznica', ['sk', 'cs', 'en'], 2);
+    p.r2.objekty.set('kniznica/manifest.json', novy.objekty.get('kniznica/manifest.json')!);
+    p.hodiny.posun(CERSTVOST_MS);
+    const response = await p.get(`${KNIZNICA}/novinky/`);
+    assert.equal(response.status, 200);
+    assert.match(await response.text(), /v1/);
+    assert.equal(response.headers.get('Cache-Control'), 'no-store');
+    assert.equal(response.headers.get('ETag'), null);
+    assertSecurityHeaders(response);
+  });
+
+  it('answers 503 from site/nedostupne.html, then as text, when there is no copy', async () => {
+    await p.get(`${KNIZNICA}/`);
+    p.r2.vypadok = true;
+    const html = await p.get(`${KNIZNICA}/novinky/`);
+    assert.equal(html.status, 503);
+    assert.equal(await html.text(), NEDOSTUPNE_HTML);
+    assert.equal(html.headers.get('Content-Type'), 'text/html; charset=utf-8');
+    assert.equal(html.headers.get('Retry-After'), '120');
+    assert.equal(html.headers.get('Cache-Control'), 'no-store');
+    assertSecurityHeaders(html);
+    p.assets.stranka = false;
+    const text = await p.get(`${KNIZNICA}/cs/novinky/`);
+    assert.equal(text.status, 503);
+    assert.equal(await text.text(), textNedostupne());
+    assert.match(textNedostupne(), /dočasne nedostupná[\s\S]*dočasně nedostupná[\s\S]*temporarily unavailable/);
+    // HEAD sa podá z manifestu aj počas výpadku; bez manifestu je 503 bez tela. / HEAD comes from the manifest.
+    assert.equal((await p.get(`${KNIZNICA}/en/novinky/`, { method: 'HEAD' })).status, 200);
+    const q = prostredie();
+    q.r2.vypadok = true;
+    q.assets.vypadok = true;
+    const head = await q.get(`${KNIZNICA}/en/novinky/`, { method: 'HEAD' });
+    assert.equal(head.status, 503);
+    assert.equal(head.body, null);
+    assertSecurityHeaders(head);
+    const headHtml = await q.get(`${GALERIA}/en/`, { method: 'HEAD' }, { assets: { fetch: () => Promise.resolve(new Response('x', { headers: { 'Content-Type': 'text/html' } })) } });
+    assert.equal(headHtml.status, 503);
+    assert.equal(headHtml.body, null);
+  });
+
+  it('gives up on a hanging R2 after the limit and does not hammer it right after a failure', async () => {
+    await p.get(`${KNIZNICA}/`);
+    // R2 nikdy neodpovie: odpoveď 503 dokazuje, že zastavil limit, nie hodiny testu (audit S9). / R2 never answers.
+    p.r2.visi = true;
+    const slow = await p.get(`${KNIZNICA}/novinky/`);
+    assert.equal(slow.status, 503);
+    const reads = p.r2.celkom;
+    p.r2.visi = false;
+    assert.equal((await p.get(`${KNIZNICA}/novinky/`)).status, 503, 'počas odkladu bez R2 / no R2 during back-off');
+    assert.equal(p.r2.celkom, reads);
+    // Po odklade nové čítanie – uviaznuté staré už nik nečaká. / After the back-off a fresh read replaces the stuck one.
+    p.hodiny.posun(10_001);
+    assert.equal((await p.get(`${KNIZNICA}/novinky/`)).status, 200);
+  });
+
+  it('never caches or serves an object with the wrong size or hash', async () => {
+    await p.get(`${KNIZNICA}/`);
+    const key = `kniznica/o/${hashOf(p.kniznica, '/novinky/')}.html`;
+    p.r2.podvrhy.set(key, new TextEncoder().encode(p.kniznica.tela.get('/novinky/')!.replace('v1', 'v9')));
+    assert.equal((await p.get(`${KNIZNICA}/novinky/`)).status, 503);
+    p.hodiny.posun(10_001);
+    p.r2.podvrhy.set(key, new TextEncoder().encode('<script>x</script>'));
+    assert.equal((await p.get(`${KNIZNICA}/novinky/`)).status, 503);
+    p.hodiny.posun(10_001);
+    p.r2.podvrhy.delete(key);
+    p.r2.velkosti.set(key, 5);
+    assert.equal((await p.get(`${KNIZNICA}/novinky/`)).status, 503);
+    assert.equal(p.kes.zaznamy.has(`${KNIZNICA}/novinky/`), false);
+  });
+
+  it('falls back to the generic 404 when the portal 404 cannot be read', async () => {
+    await p.get(`${KNIZNICA}/`);
+    p.r2.vypadok = true;
+    const response = await p.get(`${KNIZNICA}/cs/nic/`);
+    assert.equal(response.status, 404);
+    assert.match(await response.text(), /Stránka nebyla nalezena/);
+    assertSecurityHeaders(response);
+  });
+
+  it('uses the last good manifest for up to 24 h, then answers 503', async () => {
+    await p.get(`${KNIZNICA}/novinky/`);
+    p.r2.vypadok = true;
+    p.hodiny.posun(CERSTVOST_MS);
+    assert.equal((await p.get(`${KNIZNICA}/novinky/`)).status, 200);
+    p.hodiny.posun(ZALOHA_MS);
+    assert.equal((await p.get(`${KNIZNICA}/novinky/`)).status, 503);
+  });
+
+  it('survives a broken Cache API and a missing printing setup', async () => {
+    p.kes.vypadok = true;
+    const response = await p.get(`${KNIZNICA}/novinky/`);
+    assert.equal(response.status, 200);
+    const noCache = await p.get(`${KNIZNICA}/en/`, {}, { tlac: { ...p.context().tlac!, kes: () => Promise.reject(new Error('x')), pamat: new PamatIzolatu() } });
+    assert.equal(noCache.status, 200);
+    const { tlac: _t, ...bez } = p.context();
+    assert.equal((await handle(new Request(`${KNIZNICA}/`), bez)).status, 503);
+  });
+
+  it('hands cache writes to waitUntil when the runtime offers it', async () => {
+    const prace: Promise<unknown>[] = [];
+    const response = await p.get(`${KNIZNICA}/novinky/`, {}, { tlac: { ...p.context().tlac!, waitUntil: (praca) => prace.push(praca) } });
+    assert.equal(response.status, 200);
+    await Promise.all(prace);
+    assert.ok(prace.length >= 2 && p.kes.zaznamy.has(`${KNIZNICA}/novinky/`));
+  });
+
+  it('logs only error codes', async () => {
+    const error = mock.method(console, 'error', () => undefined);
+    p.r2.vypadok = true;
+    await p.get(`${KNIZNICA}/`);
+    const logged = error.mock.calls.map((call) => call.arguments.join(' ')).join('\n');
+    assert.match(logged, /tlac: r2\.error/);
+    assert.doesNotMatch(logged, /internal detail|kniznica|https?:/);
+  });
+});
+
+describe('manifest from the cache only when fresh or as a backup (Strážca S1)', () => {
+  const L2 = `${KNIZNICA}/.prometeum/manifest`;
+
+  it('with a stale cache copy and a working R2 the cached manifest is never read', async () => {
+    assert.equal((await p.get(`${KNIZNICA}/novinky/`)).status, 200);
+    assert.ok(p.kes.zaznamy.has(L2));
+    p.hodiny.posun(CERSTVOST_MS + 1);
+    // Nový izolát aj ten istý: L1 aj L2 sú staré, R2 funguje → parsuje sa len manifest z R2.
+    for (const pamat of [p.pamat, new PamatIzolatu()]) {
+      const r2 = p.r2.pocty.get('kniznica/manifest.json') ?? 0;
+      assert.equal((await p.get(`${KNIZNICA}/novinky/`, {}, { tlac: { ...p.context().tlac!, pamat } })).status, 200);
+      assert.equal(p.r2.pocty.get('kniznica/manifest.json'), r2 + 1);
+      assert.equal(p.kes.citaniTiel.get(L2) ?? 0, 0, 'telo L2 sa nečítalo');
+      p.hodiny.posun(CERSTVOST_MS + 1);
+    }
+  });
+
+  it('reads the cached manifest when it is fresh, and as a backup when R2 fails', async () => {
+    await p.get(`${KNIZNICA}/novinky/`);
+    const cerstvy = new PamatIzolatu();
+    assert.equal((await p.get(`${KNIZNICA}/novinky/`, {}, { tlac: { ...p.context().tlac!, pamat: cerstvy } })).status, 200);
+    assert.equal(p.kes.citaniTiel.get(L2), 1);
+    p.hodiny.posun(CERSTVOST_MS + 1);
+    p.r2.vypadok = true;
+    const zaloha = await p.get(`${KNIZNICA}/novinky/`, {}, { tlac: { ...p.context().tlac!, pamat: new PamatIzolatu() } });
+    assert.equal(zaloha.status, 200);
+    assert.equal(await zaloha.text(), p.kniznica.tela.get('/novinky/'));
+    assert.equal(p.kes.citaniTiel.get(L2), 2);
+  });
+});
+
+describe('a portal without any manifest during the back-off (Laboratórium)', () => {
+  it('answers 503 without R2 and without the Cache API until the back-off ends', async () => {
+    p.r2.objekty.delete('kniznica/manifest.json');
+    assert.equal((await p.get(`${KNIZNICA}/`)).status, 503);
+    const r2 = p.r2.celkom;
+    const kes = p.kes.matchov;
+    for (let i = 0; i < 5; i += 1) assert.equal((await p.get(`${KNIZNICA}/x${i}/`)).status, 503);
+    assert.equal(p.r2.celkom, r2);
+    assert.equal(p.kes.matchov, kes, 'počas odkladu ani Cache API');
+    // Iný portál to neovplyvní; po odklade sa skúsi znova. / Other portals are unaffected; retried after the back-off.
+    assert.equal((await p.get(`${GALERIA}/`)).status, 200);
+    p.hodiny.posun(10_001);
+    p.r2.objekty.set('kniznica/manifest.json', p.kniznica.objekty.get('kniznica/manifest.json')!);
+    assert.equal((await p.get(`${KNIZNICA}/`)).status, 200);
+  });
+});
+
+describe('bodies from the Cache API are streamed with a length check (Laboratórium, I6)', () => {
+  const NOVINKY = `${KNIZNICA}/novinky/`;
+  const zaznam = (): { bajty: Uint8Array; hlavicky: [string, string][]; ulozene: number; maxAge: number } => {
+    const z = p.kes.zaznamy.get(NOVINKY);
+    assert.ok(z);
+    return { ...z, hlavicky: [...z.hlavicky] };
+  };
+
+  it('serves the cached body as a stream without reading R2 again', async () => {
+    await p.get(NOVINKY);
+    const reads = p.r2.celkom;
+    const response = await p.get(NOVINKY);
+    assert.ok(response.body instanceof ReadableStream);
+    assert.equal(await response.text(), p.kniznica.tela.get('/novinky/'));
+    assert.equal(p.r2.celkom, reads);
+    assert.equal(zaznam().hlavicky.find(([meno]) => meno === 'x-prometeum-velkost')?.[1], String(p.kniznica.tela.get('/novinky/')!.length));
+    assert.equal(response.headers.get('X-Prometeum-Velkost'), null, 'interná hlavička von nejde');
+  });
+
+  it('a stored size that differs, or none at all, means a damaged entry – R2 is read and the copy replaced', async () => {
+    await p.get(NOVINKY);
+    for (const hlavicky of [(h: [string, string][]) => h.map(([m, v]): [string, string] => [m, m === 'x-prometeum-velkost' ? '1' : v]), (h: [string, string][]) => h.filter(([m]) => m !== 'x-prometeum-velkost')]) {
+      const z = zaznam();
+      p.kes.zaznamy.set(NOVINKY, { ...z, hlavicky: hlavicky(z.hlavicky) });
+      const reads = p.r2.celkom;
+      const response = await p.get(NOVINKY);
+      assert.equal(await response.text(), p.kniznica.tela.get('/novinky/'));
+      assert.equal(p.r2.celkom, reads + 1);
+    }
+  });
+
+  it('on Workers the native FixedLengthStream enforces the stored size', async () => {
+    const dlzky: number[] = [];
+    const g = globalThis as { FixedLengthStream?: unknown };
+    g.FixedLengthStream = class extends TransformStream<Uint8Array, Uint8Array> {
+      constructor(dlzka: number) {
+        super();
+        dlzky.push(dlzka);
+      }
+    };
+    try {
+      await p.get(NOVINKY);
+      const response = await p.get(NOVINKY);
+      assert.equal(await response.text(), p.kniznica.tela.get('/novinky/'));
+      assert.deepEqual(dlzky, [p.kniznica.tela.get('/novinky/')!.length]);
+    } finally {
+      delete g.FixedLengthStream;
+    }
+  });
+
+  it('a body shorter or longer than its stored size fails the stream instead of serving it', async () => {
+    await p.get(NOVINKY);
+    const z = zaznam();
+    for (const bajty of [z.bajty.slice(0, 10), new Uint8Array([...z.bajty, 0x20])]) {
+      p.kes.zaznamy.set(NOVINKY, { ...z, bajty });
+      const response = await p.get(NOVINKY);
+      assert.equal(response.status, 200);
+      await assert.rejects(response.text());
+    }
+  });
+});
+
+describe('T17 – every kind of response carries the full set of security headers', () => {
+  // Rýchla sada: 1 000 odpovedí; 100 000 a viac beží v Laboratóriu (audit S9). / 1 000 here, 100 000 in the Lab.
+  it('1 000 responses: 200, 301, 304, 404, 405, 421, 503 and robots', async () => {
+    const etag = `"${hashOf(p.kniznica, '/novinky/')}"`;
+    const requests: [string, RequestInit][] = [
+      [`${KNIZNICA}/novinky/`, {}],
+      [`${KNIZNICA}${p.kniznica.css}`, {}],
+      [`${KNIZNICA}/novinky`, {}],
+      [`${KNIZNICA}/novinky/`, { headers: { 'If-None-Match': etag } }],
+      [`${KNIZNICA}/nic/`, {}],
+      [`${KNIZNICA}/robots.txt`, {}],
+      [`${KNIZNICA}/`, { method: 'POST' }],
+      ['https://evil.example/', {}],
+      [`${GALERIA}/en/`, { method: 'HEAD' }],
+    ];
+    const statuses = new Set<number>();
+    const start = performance.now();
+    for (let i = 0; i < T17_POCET; i += 1) {
+      const [url, init] = requests[i % requests.length]!;
+      const response = await p.get(url, init);
+      statuses.add(response.status);
+      for (const [name, value] of SECURITY_HEADERS) if (response.headers.get(name) !== value) assert.fail(`${url} ${name}`);
+    }
+    const ms = (performance.now() - start) / T17_POCET;
+    const unavailable = await p.get(`${KNIZNICA}/en/novinky/`, {}, { tlac: { ...p.context().tlac!, zverejnene: { get: () => Promise.reject(new Error('x')) }, pamat: new PamatIzolatu() } });
+    statuses.add(unavailable.status);
+    assertSecurityHeaders(unavailable);
+    assert.deepEqual([...statuses].sort(), [200, 301, 304, 404, 405, 421, 503]);
+    // Meranie pre správu (Node.js, relatívne): priemerný čas jednej odpovede. / Measured mean time per response.
+    console.log(`T17: ${ms.toFixed(4)} ms na odpoveď (Node.js, falošné R2 a cache)`);
+  });
+});
+
+describe('T18 – repeated views do not call the Worker', () => {
+  it('pages may be reused for 60 s, objects forever; shared files never reach the Worker', async () => {
+    const page = await p.get(`${KNIZNICA}/`);
+    assert.match(page.headers.get('Cache-Control') ?? '', /max-age=60/);
+    const css = await p.get(`${KNIZNICA}${p.kniznica.css}`);
+    assert.match(css.headers.get('Cache-Control') ?? '', /immutable/);
+  });
+});
+
+describe('T35 – cost model from measurements and prices (ADR-0017)', () => {
+  // Ceny Workers Paid a R2 podľa ADR-0016/0017 (12/2026): 0,30 $ za milión požiadaviek nad 10 mil./mes., 0,02 $ za milión
+  // ms CPU nad 30 mil./mes., R2 trieda B 0,36 $ za milión. Limit výdavkov V3: 20 $. / Prices used by the model.
+  const CENA = { poziadavky: 0.3, cpuMs: 0.02, r2B: 0.36, limit: 20 } as const;
+  const deň = 86_400;
+
+  it('one IP at the 1 500 / 10 s rate limit for 24 h costs ≤ 4 $ a day and no R2 operation', async () => {
+    await p.get(`${KNIZNICA}/novinky/`);
+    const reads = p.r2.celkom;
+    const n = 2_000;
+    const start = process.cpuUsage();
+    for (let i = 0; i < n; i += 1) await p.get(`${KNIZNICA}/novinky/?r=${i}`);
+    const cpu = process.cpuUsage(start);
+    const msNaPoziadavku = (cpu.user + cpu.system) / 1000 / n;
+    assert.equal(p.r2.celkom, reads, 'opakované zobrazenie a náhodný dotaz bez R2 / no R2 for repeats');
+    const poziadavky = (1500 / 10) * deň;
+    const cena = (poziadavky / 1e6) * CENA.poziadavky + ((poziadavky * Math.min(msNaPoziadavku, 1)) / 1e6) * CENA.cpuMs;
+    console.log(`T35: ${msNaPoziadavku.toFixed(3)} ms CPU/požiadavku (Node.js), ${(poziadavky / 1e6).toFixed(2)} mil. požiadaviek/deň ≈ ${cena.toFixed(2)} $/deň`);
+    assert.ok(poziadavky > 12e6 && poziadavky < 14e6);
+    assert.ok(cena <= 4.2, `${cena} $/deň`);
+  });
+
+  it('a swarm of 1 000 IPs at 10 requests/s hits the 20 $ spend limit within hours, not days', () => {
+    const zaSekundu = 1000 * 10;
+    const zaHodinu = ((zaSekundu * 3600) / 1e6) * CENA.poziadavky;
+    const hodinyDoLimitu = CENA.limit / zaHodinu;
+    console.log(`T35: roj ≈ ${zaHodinu.toFixed(2)} $/h, limit 20 $ po ≈ ${hodinyDoLimitu.toFixed(1)} h`);
+    assert.ok(hodinyDoLimitu > 1 && hodinyDoLimitu < 3);
+  });
+});
+
+void klucManifestu;

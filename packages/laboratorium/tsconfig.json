@@ -1,0 +1,11 @@
+// Laboratórium beží len v Node.js (generátor, poistka, ovládanie workerd), preto pozná typy Node.js. Vstup Workera
+// (worker/vstup.mjs) beží vo workerd a TypeScript ho nekontroluje – je to tenký obal nad vytvorWorker() z verejna.
+// The Laboratory runs on Node.js only; the Worker entry in worker/ runs in workerd and is a thin wrapper.
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "resolveJsonModule": true
+  },
+  "include": ["src/**/*.ts", "scripts/**/*.ts", "test/**/*.ts"]
+}

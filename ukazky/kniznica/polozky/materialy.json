@@ -1,0 +1,153 @@
+[
+  {
+    "id": "material-1",
+    "zverejnene": true,
+    "nazov": {
+      "sk": "Rozbor: [Autor] – [Dielo 1]"
+    },
+    "datum": "2026-11-20",
+    "odkaz": "https://subory.skola.example/material-1.pdf",
+    "stitok": {
+      "sk": "Rozbor"
+    },
+    "material": {
+      "predmet": {
+        "sk": "Slovenský jazyk a literatúra"
+      },
+      "rocnik": {
+        "sk": "4. ročník"
+      },
+      "velkost": 1258291,
+      "format": "PDF"
+    }
+  },
+  {
+    "id": "material-2",
+    "zverejnene": true,
+    "nazov": {
+      "sk": "Rozbor: [Autor] – [Dielo 2]"
+    },
+    "datum": "2026-11-21",
+    "odkaz": "https://subory.skola.example/material-2.docx",
+    "stitok": {
+      "sk": "Rozbor"
+    },
+    "material": {
+      "predmet": {
+        "sk": "Slovenský jazyk a literatúra"
+      },
+      "rocnik": {
+        "sk": "4. ročník"
+      },
+      "velkost": 943718,
+      "format": "DOCX"
+    }
+  },
+  {
+    "id": "material-3",
+    "zverejnene": true,
+    "nazov": {
+      "sk": "Zoznam literatúry: slovenská klasika"
+    },
+    "datum": "2026-11-22",
+    "odkaz": "https://subory.skola.example/material-3.pdf",
+    "stitok": {
+      "sk": "Zoznam literatúry"
+    },
+    "material": {
+      "predmet": {
+        "sk": "Slovenský jazyk a literatúra"
+      },
+      "rocnik": {
+        "sk": "4. ročník"
+      },
+      "velkost": 204800,
+      "format": "PDF"
+    }
+  },
+  {
+    "id": "material-4",
+    "zverejnene": true,
+    "nazov": {
+      "sk": "Test: Osvietenstvo a jeho doba"
+    },
+    "datum": "2026-11-23",
+    "odkaz": "https://subory.skola.example/material-4.pdf",
+    "stitok": {
+      "sk": "Test"
+    },
+    "material": {
+      "predmet": {
+        "sk": "Dejepis"
+      },
+      "rocnik": {
+        "sk": "4. ročník"
+      },
+      "velkost": 512000,
+      "format": "PDF"
+    }
+  },
+  {
+    "id": "material-5",
+    "zverejnene": true,
+    "nazov": {
+      "sk": "Prezentácia: [Téma z informatiky]"
+    },
+    "datum": "2026-11-24",
+    "odkaz": "https://subory.skola.example/material-5.pdf",
+    "stitok": {
+      "sk": "Prezentácia"
+    },
+    "material": {
+      "predmet": {
+        "sk": "Informatika"
+      },
+      "rocnik": {
+        "sk": "4. ročník"
+      },
+      "velkost": 3355443,
+      "format": "PDF"
+    }
+  },
+  {
+    "id": "material-6",
+    "zverejnene": true,
+    "nazov": {
+      "sk": "Test: [Téma z anglického jazyka]"
+    },
+    "datum": "2026-11-25",
+    "odkaz": "https://subory.skola.example/material-6.docx",
+    "stitok": {
+      "sk": "Test"
+    },
+    "material": {
+      "predmet": {
+        "sk": "Anglický jazyk"
+      },
+      "rocnik": {
+        "sk": "4. ročník"
+      },
+      "velkost": 153600,
+      "format": "DOCX"
+    }
+  },
+  {
+    "id": "material-koncept",
+    "zverejnene": false,
+    "nazov": {
+      "sk": "[NEZVEREJNENÉ] Test s riešením"
+    },
+    "datum": "2026-11-30",
+    "odkaz": "https://subory.skola.example/riesenie.pdf",
+    "stitok": {
+      "sk": "Test"
+    },
+    "material": {
+      "predmet": {
+        "sk": "Dejepis"
+      },
+      "velkost": 1000,
+      "format": "PDF"
+    }
+  }
+]

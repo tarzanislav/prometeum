@@ -1,0 +1,485 @@
+{
+  "schema": 1,
+  "sekcie": [
+    {
+      "typ": "uvod",
+      "variant": "periodikum",
+      "nadtitulok": {
+        "sk": "Školský časopis · [Názov školy]",
+        "en": "School magazine · [School name]"
+      },
+      "nadpis": {
+        "sk": "[Názov]"
+      },
+      "emblem": "casopis",
+      "vydanie": {
+        "sk": "Ročník [X] · číslo [Y] · december 2026",
+        "en": "Volume [X] · issue [Y] · December 2026"
+      },
+      "podponuka": [
+        {
+          "odkaz": {
+            "stranka": "casopis"
+          },
+          "text": {
+            "sk": "Titulka",
+            "en": "Front page"
+          }
+        },
+        {
+          "odkaz": "#s-cislo",
+          "text": {
+            "sk": "V tomto čísle",
+            "en": "In this issue"
+          }
+        },
+        {
+          "odkaz": "#s-najcitanejsie",
+          "text": {
+            "sk": "Najčítanejšie",
+            "en": "Most read"
+          }
+        },
+        {
+          "odkaz": "#s-redakcia",
+          "text": {
+            "sk": "Z redakcie",
+            "en": "Editorial"
+          }
+        },
+        {
+          "odkaz": "#s-rubriky",
+          "text": {
+            "sk": "Rubriky",
+            "en": "Sections"
+          }
+        },
+        {
+          "odkaz": "#s-archiv",
+          "text": {
+            "sk": "Archív",
+            "en": "Archive"
+          }
+        }
+      ]
+    },
+    {
+      "typ": "zvyraznene",
+      "variant": "velke",
+      "iniciala": true,
+      "nadtitulok": {
+        "sk": "Téma čísla",
+        "en": "Cover story"
+      },
+      "polozka": {
+        "nazov": {
+          "sk": "Klasika po rokoch: čo nám hovorí dnes",
+          "en": "Classics revisited: what they tell us today"
+        },
+        "popis": {
+          "sk": [
+            {
+              "type": "text",
+              "text": "Romány z povinného čítania patria k slovenskej klasike. Prečo ich čítať aj dnes? V ankete odpovedajú spolužiaci z [triedy]."
+            }
+          ],
+          "en": [
+            {
+              "type": "text",
+              "text": "Why read the classics today? Classmates answer in our survey."
+            }
+          ]
+        },
+        "podpis": {
+          "sk": "Text: [Meno autora] · 5 min čítania",
+          "en": "Text: [Author] · 5 min read"
+        },
+        "odkaz": "#s-cislo",
+        "obrazok": {
+          "subor": "regal",
+          "sirka": 1200,
+          "vyska": 800,
+          "alt": {
+            "sk": "Žiaci pri regáli v knižnici (ilustrácia)",
+            "en": "Students at a library shelf (illustration)"
+          },
+          "popis": {
+            "sk": [
+              {
+                "type": "text",
+                "text": "[Popis fotografie] · Foto: [Meno autora]"
+              }
+            ]
+          }
+        }
+      },
+      "tlacidlo": {
+        "odkaz": "#s-cislo",
+        "text": {
+          "sk": "Čítať ďalej",
+          "en": "Read more"
+        }
+      }
+    },
+    {
+      "typ": "mriezka",
+      "id": "cislo",
+      "nadpis": {
+        "sk": "V tomto čísle",
+        "en": "In this issue"
+      },
+      "karta": "obraz-hore",
+      "rozvrhnutie": "novinove",
+      "dotaz": {
+        "zdroj": "clanky",
+        "filter": "cislo-2026-12",
+        "poradie": "najnovsie",
+        "pocet": 7
+      }
+    },
+    {
+      "typ": "cislovany-zoznam",
+      "id": "najcitanejsie",
+      "variant": "rebricek",
+      "ram": "dvojita-ciara",
+      "nadpis": {
+        "sk": "Najčítanejšie v tomto čísle",
+        "en": "Most read in this issue"
+      },
+      "polozky": [
+        {
+          "nazov": {
+            "sk": "[Titulok článku 1]"
+          },
+          "stitok": {
+            "sk": "Rozhovor",
+            "en": "Interview"
+          },
+          "odkaz": "#s-cislo"
+        },
+        {
+          "nazov": {
+            "sk": "[Titulok článku 2]"
+          },
+          "stitok": {
+            "sk": "Literárna dielňa",
+            "en": "Writing workshop"
+          },
+          "odkaz": "#s-cislo"
+        },
+        {
+          "nazov": {
+            "sk": "[Titulok článku 3]"
+          },
+          "stitok": {
+            "sk": "Šport",
+            "en": "Sport"
+          },
+          "odkaz": "#s-cislo"
+        },
+        {
+          "nazov": {
+            "sk": "[Titulok článku 4]"
+          },
+          "stitok": {
+            "sk": "Glosa",
+            "en": "Column"
+          },
+          "odkaz": "#s-cislo"
+        },
+        {
+          "nazov": {
+            "sk": "[Titulok článku 5]"
+          },
+          "stitok": {
+            "sk": "Rozhovor",
+            "en": "Interview"
+          },
+          "odkaz": "#s-cislo"
+        }
+      ]
+    },
+    {
+      "typ": "dvojstlpec",
+      "pomer": "1:2",
+      "hlavny": {
+        "typ": "text",
+        "id": "redakcia",
+        "nadpis": {
+          "sk": "Z redakcie",
+          "en": "From the editors"
+        },
+        "pismo": "kniha-kurziva",
+        "ram": "dvojita-ciara",
+        "dokument": {
+          "sk": {
+            "schema": 1,
+            "language": "sk",
+            "blocks": [
+              {
+                "id": "oslovenie",
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Milí čitatelia,"
+                  }
+                ]
+              },
+              {
+                "id": "telo",
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "decembrové číslo je o čítaní, ktoré spája generácie. Nájdete v ňom rozhovor, texty z literárnej dielne, šport aj glosu. "
+                  },
+                  {
+                    "type": "link",
+                    "href": "#s-cislo",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Pozrite si obsah čísla"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "text",
+                    "text": "."
+                  }
+                ]
+              },
+              {
+                "id": "podpis",
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "[Redakcia] · "
+                  },
+                  {
+                    "type": "link",
+                    "href": "mailto:casopis@skola.example",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "casopis@skola.example"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "en": {
+            "schema": 1,
+            "language": "en",
+            "blocks": [
+              {
+                "id": "oslovenie",
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Dear readers,"
+                  }
+                ]
+              },
+              {
+                "id": "telo",
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "the December issue is about reading across generations. "
+                  },
+                  {
+                    "type": "link",
+                    "href": "#s-cislo",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "See the contents"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "text",
+                    "text": "."
+                  }
+                ]
+              },
+              {
+                "id": "podpis",
+                "type": "paragraph",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "[Redakcia] · "
+                  },
+                  {
+                    "type": "link",
+                    "href": "mailto:casopis@skola.example",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "casopis@skola.example"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "bocny": {
+        "typ": "mriezka",
+        "id": "rubriky",
+        "nadpis": {
+          "sk": "Rubriky",
+          "en": "Sections"
+        },
+        "karta": "odkaz-s-ikonou",
+        "minSirka": 240,
+        "polozky": [
+          {
+            "nazov": {
+              "sk": "Rozhovor",
+              "en": "Interview"
+            },
+            "popis": {
+              "sk": [
+                {
+                  "type": "text",
+                  "text": "Otázky pre ľudí zo školy aj spoza nej."
+                }
+              ],
+              "en": [
+                {
+                  "type": "text",
+                  "text": "Questions for people in and around school."
+                }
+              ]
+            },
+            "ikona": "mikrofon",
+            "odkaz": "#s-cislo"
+          },
+          {
+            "nazov": {
+              "sk": "Literárna dielňa",
+              "en": "Writing workshop"
+            },
+            "popis": {
+              "sk": [
+                {
+                  "type": "text",
+                  "text": "Básne, poviedky a eseje našich žiakov."
+                }
+              ],
+              "en": [
+                {
+                  "type": "text",
+                  "text": "Poems, stories and essays by our students."
+                }
+              ]
+            },
+            "ikona": "pero",
+            "odkaz": "#s-cislo"
+          },
+          {
+            "nazov": {
+              "sk": "Šport",
+              "en": "Sport"
+            },
+            "popis": {
+              "sk": [
+                {
+                  "type": "text",
+                  "text": "Turnaje, tréningy a školské tímy."
+                }
+              ],
+              "en": [
+                {
+                  "type": "text",
+                  "text": "Tournaments, training and school teams."
+                }
+              ]
+            },
+            "ikona": "lopta",
+            "odkaz": "#s-cislo"
+          },
+          {
+            "nazov": {
+              "sk": "Glosa",
+              "en": "Column"
+            },
+            "popis": {
+              "sk": [
+                {
+                  "type": "text",
+                  "text": "Krátky komentár s nadhľadom."
+                }
+              ],
+              "en": [
+                {
+                  "type": "text",
+                  "text": "A short, light-hearted comment."
+                }
+              ]
+            },
+            "ikona": "komentar",
+            "odkaz": "#s-cislo"
+          }
+        ]
+      }
+    },
+    {
+      "typ": "mriezka",
+      "id": "archiv",
+      "nadpis": {
+        "sk": "Archív čísiel",
+        "en": "Back issues"
+      },
+      "karta": "obalka",
+      "dotaz": {
+        "zdroj": "cisla-casopisu",
+        "poradie": "najnovsie",
+        "pocet": 6
+      }
+    },
+    {
+      "typ": "vyzva",
+      "povrch": "tmavy",
+      "motiv": "pero-papier",
+      "nadpis": {
+        "sk": "Píšte do časopisu [Názov]",
+        "en": "Write for [Názov]"
+      },
+      "text": {
+        "sk": [
+          {
+            "type": "text",
+            "text": "Príspevky, nápady a fotografie posielajte redakcii. Stretávame sa [deň a čas] v [miestnosť]."
+          }
+        ],
+        "en": [
+          {
+            "type": "text",
+            "text": "Send your articles, ideas and photos to the editors."
+          }
+        ]
+      },
+      "tlacidla": [
+        {
+          "odkaz": "mailto:casopis@skola.example",
+          "text": {
+            "sk": "Napíšte redakcii",
+            "en": "Write to the editors"
+          }
+        }
+      ]
+    }
+  ]
+}

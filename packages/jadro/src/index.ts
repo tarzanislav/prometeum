@@ -28,6 +28,7 @@ export { ISSUE_CODES, RENDER_ERROR_CODES, RenderError } from './blocks/issues.ts
 export type { Issue, IssueCode, RenderErrorCode } from './blocks/issues.ts';
 export { parseDocument, renderDocument } from './blocks/document.ts';
 export type { ParseResult, RenderContext } from './blocks/document.ts';
+export { HTML_ALLOWLIST } from './html.ts';
 export { renderPage } from './page.ts';
 export type { PageOptions } from './page.ts';
 export { classifyHost, normalizeHost } from './portals/host.ts';
@@ -44,7 +45,7 @@ export {
   portalName,
 } from './portals/registry.ts';
 export type { Portal, PortalRegistry, PortalStatus, RegistryIssue, RegistryIssueCode, RegistryResult } from './portals/registry.ts';
-export { ALLOWED_METHODS, SECURITY_TXT_PATH, routeRequest } from './portals/route.ts';
+export { ALLOWED_METHODS, SECURITY_TXT_PATH, languageFromPath, routeRequest } from './portals/route.ts';
 export type { Route, RouteRequest } from './portals/route.ts';
 export {
   DAILY_SOURCES,
@@ -87,6 +88,7 @@ export type {
   PageLink,
   PageResult,
   Query,
+  QuerySource,
   Section,
   SectionBase,
   SectionType,
@@ -100,3 +102,82 @@ export type {
   WebResult,
 } from './stranky/model.ts';
 export { parsePage, parseWeb } from './stranky/parse.ts';
+export { renderPortalNotFound, renderPortalPage } from './portal/kontext.ts';
+export type {
+  FilterZoznamu,
+  JazykovaVerzia,
+  NavigaciaDotazu,
+  PolozkaDotazu,
+  PortalRenderContext,
+  SuborObrazka,
+  VzhladPortalu,
+} from './portal/kontext.ts';
+// Tlač do R2 a verejné čítanie (ADR-0016). / Printing to R2 and public reading.
+export {
+  LIMITY_TLACE,
+  MANIFEST_ISSUE_CODES,
+  MANIFEST_SCHEMA_VERSION,
+  TYPY_OBRAZKOV,
+  TYPY_OBSAHU,
+  TYPY_SUBOROV,
+  cestaObjektu,
+  jeCestaStranky,
+  klucManifestu,
+  klucObjektu,
+  limitTypu,
+  parseManifest,
+  uvodJazyka,
+} from './tlac/manifest.ts';
+export type {
+  KontextManifestu,
+  Manifest,
+  ManifestIssue,
+  ManifestIssueCode,
+  ManifestResult,
+  PolozkaManifestu,
+  TypObrazka,
+  TypSuboru,
+} from './tlac/manifest.ts';
+export { resolvePath } from './tlac/cesta.ts';
+export type { VysledokCesty } from './tlac/cesta.ts';
+export { OUTPUT_ISSUE_CODES, checkCss, checkOutput, utf8Length } from './tlac/brana.ts';
+export type { KontextBrany, OutputIssue, OutputIssueCode, OutputResult, VystupTlace } from './tlac/brana.ts';
+export { maPodpis, rozmeryObrazka } from './tlac/obrazky.ts';
+export type { Rozmery } from './tlac/obrazky.ts';
+export { ROBOTS_TXT, ROBOTS_TXT_CONTENT_TYPE, ROBOTS_TXT_PATH } from './tlac/robots.ts';
+export {
+  STATIC_SECURITY_HEADERS,
+  checkAssetName,
+  checkCsp,
+  checkHeadersFile,
+  checkSecurityTxt,
+  checkStaticCss,
+  checkStaticHtml,
+  forbiddenCspSource,
+  hasHreflang,
+  parseHeadersFile,
+  structureSignature,
+} from './tlac/staticke.ts';
+export type { HeaderRule } from './tlac/staticke.ts';
+export {
+  LIMITY_VSTUPU,
+  VSTUP_ISSUE_CODES,
+  jeDatum,
+  parsePolozky,
+  parsePortalTlace,
+  parseRubriky,
+  parseSubory,
+  parseZoznamStranok,
+} from './tlac/vstup.ts';
+export type {
+  MaterialPolozky,
+  ObrazokPolozky,
+  PolozkaVstupu,
+  PortalTlace,
+  Rubrika,
+  StrankaPortalu,
+  SuborVstupu,
+  VstupIssue,
+  VstupIssueCode,
+  VstupResult,
+} from './tlac/vstup.ts';

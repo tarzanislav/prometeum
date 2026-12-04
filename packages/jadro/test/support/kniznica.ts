@@ -1,4 +1,4 @@
-// Testovacie dáta: web knižnice (téma Lýceum) – údaje webu a stránky Domov, Novinky, Maturanti a Lopejík podľa
+// Testovacie dáta: web knižnice (téma Lýceum) – údaje webu a stránky Domov, Novinky, Maturanti a [Názov] podľa
 // katalógu C3 (M1-5), len s rozloženiami v1. Krátke zástupné texty, žiadne osobné údaje ani skutočné mená.
 // Test data: the library site and its four pages, v1 layouts only, placeholder texts, no personal data.
 
@@ -22,7 +22,7 @@ export const webKniznice = (): Json => ({
     { odkaz: page('domov'), text: { sk: 'Domov', cs: 'Domů', en: 'Home' } },
     { odkaz: page('novinky'), text: { sk: 'Novinky', cs: 'Novinky', en: 'News' } },
     { odkaz: page('maturanti'), text: { sk: 'Maturanti', cs: 'Maturanti', en: 'School leavers' } },
-    { odkaz: page('lopejik'), text: { sk: 'Časopis Lopejík', en: 'Lopejík magazine' } },
+    { odkaz: page('casopis'), text: { sk: 'Časopis [Názov]', en: '[Názov] magazine' } },
     { odkaz: '/katalog/', text: sk('Katalóg') },
   ],
   kontakt: { adresa: '[Názov školy], [Ulica 1], [PSČ Mesto]', telefon: '+421 2 0000 0000', email: 'mailto:kniznica@skola.example' },
@@ -61,7 +61,7 @@ const domov = (): Json => ({
         { nazov: sk('Jazykové okienko'), popis: skContent('Krátke rady o pravopise a štylistike.'), ikona: 'jazyk', kategoria: 1, odkaz: page('jazykove-okienko') },
         { nazov: sk('Pomoc maturantom'), popis: skContent('Rozbory diel a tipy na ústnu skúšku.'), ikona: 'ciapka', kategoria: 2, odkaz: page('maturanti') },
         { nazov: sk('Tvorivosť žiakov'), popis: skContent('Básne, poviedky a ilustrácie našich žiakov.'), ikona: 'pero', kategoria: 3, odkaz: page('tvorivost') },
-        { nazov: sk('Časopis Lopejík'), popis: skContent('Školský časopis – všetky čísla na čítanie online.'), ikona: 'casopis', kategoria: 4, odkaz: page('lopejik') },
+        { nazov: sk('Časopis [Názov]'), popis: skContent('Školský časopis – všetky čísla na čítanie online.'), ikona: 'casopis', kategoria: 4, odkaz: page('casopis') },
         { nazov: sk('Galéria'), popis: skContent('Fotografie z besied a podujatí knižnice.'), ikona: 'fotoaparat', kategoria: 5, odkaz: page('galeria') },
       ],
     },
@@ -253,28 +253,28 @@ const uvodnik = (language: string, greeting: string, body: string, link: string)
   language,
   blocks: [
     { id: 'oslovenie', type: 'paragraph', content: [text(greeting)] },
-    { id: 'obsah', type: 'heading', level: 3, content: [text('Lopejík')] },
+    { id: 'obsah', type: 'heading', level: 3, content: [text('[Názov]')] },
     { id: 'telo', type: 'paragraph', content: [text(body), { type: 'link', href: '#s-cislo', content: [text(link)] }, text('.')] },
     { id: 'podpis', type: 'paragraph', content: [text('[Redakcia] · '), { type: 'link', href: '#b-obsah', content: [text('↑')] }] },
   ],
 });
 
-const lopejik = (): Json => ({
+const casopis = (): Json => ({
   schema: 1,
   sekcie: [
     {
       typ: 'uvod',
       variant: 'periodikum',
       nadtitulok: sk('Školský časopis · [Názov školy]'),
-      nadpis: { sk: 'Lopejík', en: 'Lopejík' },
+      nadpis: { sk: '[Názov]', en: '[Názov]' },
       emblem: 'casopis',
       vydanie: sk('Ročník [X] · číslo [Y] · december 2026'),
       podponuka: [
-        { odkaz: page('lopejik'), text: sk('Titulka') },
-        { odkaz: page('lopejik-rozhovor'), text: sk('Rozhovor') },
-        { odkaz: page('lopejik-dielna'), text: sk('Literárna dielňa') },
-        { odkaz: page('lopejik-sport'), text: sk('Šport') },
-        { odkaz: page('lopejik-glosa'), text: sk('Glosa') },
+        { odkaz: page('casopis'), text: sk('Titulka') },
+        { odkaz: page('casopis-rozhovor'), text: sk('Rozhovor') },
+        { odkaz: page('casopis-dielna'), text: sk('Literárna dielňa') },
+        { odkaz: page('casopis-sport'), text: sk('Šport') },
+        { odkaz: page('casopis-glosa'), text: sk('Glosa') },
         { odkaz: '#s-archiv', text: sk('Archív') },
       ],
     },
@@ -287,10 +287,10 @@ const lopejik = (): Json => ({
         nazov: sk('Klasika po rokoch: čo nám hovorí dnes'),
         popis: skContent('Prečo čítať klasiku aj dnes? V ankete odpovedajú spolužiaci.'),
         podpis: sk('Text: [Meno autora] · 5 min čítania'),
-        odkaz: '/lopejik/tema-cisla/',
+        odkaz: '/casopis/tema-cisla/',
         obrazok: { subor: 'regal', sirka: 1200, vyska: 800, alt: sk('Žiaci pri regáli v knižnici'), popis: skContent('[Popis fotografie]') },
       },
-      tlacidlo: { odkaz: '/lopejik/tema-cisla/', text: sk('Čítať celý článok') },
+      tlacidlo: { odkaz: '/casopis/tema-cisla/', text: sk('Čítať celý článok') },
     },
     { typ: 'mriezka', id: 'cislo', nadpis: sk('V tomto čísle'), karta: 'obraz-hore', rozvrhnutie: 'novinove', dotaz: { zdroj: 'clanky', filter: 'cislo-2026-12', poradie: 'najnovsie', pocet: 7 } },
     {
@@ -299,11 +299,11 @@ const lopejik = (): Json => ({
       ram: 'dvojita-ciara',
       nadpis: sk('Najčítanejšie v tomto čísle'),
       polozky: [
-        { nazov: sk('[Titulok článku 1]'), stitok: sk('Rozhovor'), odkaz: '/lopejik/clanok-1/' },
-        { nazov: sk('[Titulok článku 2]'), stitok: sk('Literárna dielňa'), odkaz: '/lopejik/clanok-2/' },
-        { nazov: sk('[Titulok článku 3]'), stitok: sk('Šport'), odkaz: '/lopejik/clanok-3/' },
-        { nazov: sk('[Titulok článku 4]'), stitok: sk('Glosa'), odkaz: '/lopejik/clanok-4/' },
-        { nazov: sk('[Titulok článku 5]'), stitok: sk('Rozhovor'), odkaz: '/lopejik/clanok-5/' },
+        { nazov: sk('[Titulok článku 1]'), stitok: sk('Rozhovor'), odkaz: '/casopis/clanok-1/' },
+        { nazov: sk('[Titulok článku 2]'), stitok: sk('Literárna dielňa'), odkaz: '/casopis/clanok-2/' },
+        { nazov: sk('[Titulok článku 3]'), stitok: sk('Šport'), odkaz: '/casopis/clanok-3/' },
+        { nazov: sk('[Titulok článku 4]'), stitok: sk('Glosa'), odkaz: '/casopis/clanok-4/' },
+        { nazov: sk('[Titulok článku 5]'), stitok: sk('Rozhovor'), odkaz: '/casopis/clanok-5/' },
       ],
     },
     {
@@ -325,10 +325,10 @@ const lopejik = (): Json => ({
         nadpis: sk('Rubriky'),
         karta: 'odkaz-s-ikonou',
         polozky: [
-          { nazov: sk('Rozhovor'), popis: skContent('Otázky pre ľudí zo školy aj spoza nej.'), ikona: 'mikrofon', odkaz: page('lopejik-rozhovor') },
-          { nazov: sk('Literárna dielňa'), popis: skContent('Básne, poviedky a eseje našich žiakov.'), ikona: 'pero', odkaz: page('lopejik-dielna') },
-          { nazov: sk('Šport'), popis: skContent('Turnaje, tréningy a školské tímy.'), ikona: 'lopta', odkaz: page('lopejik-sport') },
-          { nazov: sk('Glosa'), popis: skContent('Krátky komentár s nadhľadom.'), ikona: 'komentar', odkaz: page('lopejik-glosa') },
+          { nazov: sk('Rozhovor'), popis: skContent('Otázky pre ľudí zo školy aj spoza nej.'), ikona: 'mikrofon', odkaz: page('casopis-rozhovor') },
+          { nazov: sk('Literárna dielňa'), popis: skContent('Básne, poviedky a eseje našich žiakov.'), ikona: 'pero', odkaz: page('casopis-dielna') },
+          { nazov: sk('Šport'), popis: skContent('Turnaje, tréningy a školské tímy.'), ikona: 'lopta', odkaz: page('casopis-sport') },
+          { nazov: sk('Glosa'), popis: skContent('Krátky komentár s nadhľadom.'), ikona: 'komentar', odkaz: page('casopis-glosa') },
         ],
       },
     },
@@ -337,17 +337,17 @@ const lopejik = (): Json => ({
       typ: 'vyzva',
       povrch: 'tmavy',
       motiv: 'obalka-list',
-      nadpis: sk('Lopejík do schránky'),
+      nadpis: sk('[Názov] do schránky'),
       text: skContent('Odber pripravujeme. Príspevky a nápady posielajte redakcii.'),
-      tlacidla: [{ odkaz: 'mailto:lopejik@skola.example', text: sk('Napíšte redakcii') }],
+      tlacidla: [{ odkaz: 'mailto:casopis@skola.example', text: sk('Napíšte redakcii') }],
     },
   ],
 });
 
 /** Štyri stránky knižnice (nové objekty pri každom volaní). / The four library pages, fresh on every call. */
-export const strankyKniznice = (): Record<'domov' | 'novinky' | 'maturanti' | 'lopejik', Json> => ({
+export const strankyKniznice = (): Record<'domov' | 'novinky' | 'maturanti' | 'casopis', Json> => ({
   domov: domov(),
   novinky: novinky(),
   maturanti: maturanti(),
-  lopejik: lopejik(),
+  casopis: casopis(),
 });

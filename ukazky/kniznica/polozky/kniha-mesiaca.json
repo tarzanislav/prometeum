@@ -1,0 +1,37 @@
+[
+  {
+    "id": "kniha-december",
+    "zverejnene": true,
+    "nazov": {
+      "sk": "[Názov knihy mesiaca]",
+      "en": "[Book of the month]"
+    },
+    "podpis": {
+      "sk": "[Autor knihy]"
+    },
+    "stitok": {
+      "sk": "Román"
+    },
+    "popis": {
+      "sk": "Román zo slovenskej klasiky, ktorý sa odohráva pri mori.",
+      "en": "A Slovak classic novel set by the sea."
+    },
+    "datum": "2026-12-01",
+    "odkaz": {
+      "stranka": "domov"
+    },
+    "kategoria": 0
+  },
+  {
+    "id": "kniha-januar",
+    "zverejnene": false,
+    "nazov": {
+      "sk": "[NEZVEREJNENÉ] Kniha budúceho mesiaca"
+    },
+    "datum": "2027-01-01",
+    "odkaz": {
+      "stranka": "domov"
+    },
+    "kategoria": 1
+  }
+]

@@ -19,7 +19,7 @@ Prometeum je otvorený, viacjazyčný vzdelávací a kultúrny portál s vlastn�
 
 ## Zásady
 
-1. **Bezpečnosť konštrukciou.** Verejná časť nemôže meniť obsah. Správa beží na oddelenej adrese za Cloudflare Access a passkey. Každý portál má vlastnú databázu. Čitatelia sa prihlasujú bez hesiel a ukladá sa čo najmenej osobných údajov.
+1. **Bezpečnosť konštrukciou.** Verejná časť nemení obsah – jej kód zverejnené stránky len číta (ADR-0016). Správa beží na oddelenej adrese za Cloudflare Access a passkey. Každý portál má vlastnú databázu. Čitatelia sa prihlasujú bez hesiel a ukladá sa čo najmenej osobných údajov.
 2. **Obsah ako štruktúrované bloky, nie HTML.** Vlastný renderer všetko escapuje, takže podvrhnutý kód sa na stránku nedostane ([ADR-0001](docs/adr/0001-obsah-ako-bloky.md), [ADR-0002](docs/adr/0002-vlastny-renderer.md)).
 3. **Originálny kód v troch kruhoch.** Na prvom mieste je vlastný kód. Druhý kruh tvoria webové štandardy a platforma. Tretí je malý, písomne zdôvodnený a zamknutý rozpočet overených knižníc ([ADR-0003](docs/adr/0003-tri-kruhy-a-zavislosti.md)).
 4. **Rýchly, prístupný, najprv pre mobil.** Cieľom je WCAG 2.2 AA. Funguje na mobile, tablete, PC aj na projektore v triede.
@@ -36,8 +36,12 @@ Prometeum je otvorený, viacjazyčný vzdelávací a kultúrny portál s vlastn�
 |---|---|
 | `site/` | stránka „pripravujeme“ brány (SK, CS, EN), `security.txt`, bezpečnostné hlavičky |
 | `packages/jadro/` | jadro: jazyky a texty rozhrania, bloky obsahu a renderer, register portálov a smerovanie. Beží vo Workers aj v Node.js, bez závislostí |
-| `packages/verejna/` | verejný Worker `prometeum-verejna` pre `*.prometeum.app`: portál, presmerovanie `www` alebo jedna všeobecná 404, každá odpoveď s bezpečnostnými hlavičkami; brána `prometeum.app` ostáva statická ([ADR-0013](docs/adr/0013-register-portalov-a-smerovanie.md)) |
-| `portaly/register.json` | register portálov (dáta, nie kód), CI ho overí podľa schémy |
+| `packages/dizajn/` | dizajnové tokeny a témy (OKLCH s kontrolou kontrastu), základné štýly a písma; generuje `site/assets/` (`pnpm --filter @prometeum/dizajn run generuj`) ([ADR-0012](docs/adr/0012-dizajnove-tokeny-v1.md), [ADR-0014](docs/adr/0014-tema-sablony.md)) |
+| `packages/tlac/` | tlač: overené údaje portálu → stránky, ktoré prešli bránou tlače, zapísané ako objekty podľa hashu a jeden manifest portálu (rozloženie bucketu R2); `scripts/tlac.ts` tlačí z priečinka do priečinka, bez siete a tokenov ([ADR-0016](docs/adr/0016-tlac-do-r2-a-verejne-citanie.md)) |
+| `packages/verejna/` | verejný Worker `prometeum-verejna` pre `*.prometeum.app`: portál, presmerovanie `www` alebo jedna všeobecná 404, každá odpoveď s bezpečnostnými hlavičkami. Vytlačený portál číta zo súkromného bucketu R2 `prometeum-tlac` – len na čítanie, s cache a záložnou kópiou; brána `prometeum.app` ostáva statická ([ADR-0013](docs/adr/0013-register-portalov-a-smerovanie.md), [ADR-0016](docs/adr/0016-tlac-do-r2-a-verejne-citanie.md)) |
+| `packages/laboratorium/` | Laboratórium Prometea: testy záťaže a útokov len na vlastné portály – zatiaľ lokálne, na skutočnom verejnom Workeri vo workerd s R2 naplneným tlačou; jediná funkcia na odoslanie s poistkou rozsahu (len loopback, bez presmerovaní), vlastný generátor záťaže, rýchla sada v `pnpm run test` a záťaž `pnpm --filter @prometeum/laboratorium run lab` ([ADR-0020](docs/adr/0020-laboratorium-prometea.md)) |
+| `portaly/` | register portálov `register.json` (dáta, nie kód), CI ho overí podľa schémy |
+| `ukazky/` | syntetické ukážkové portály (vstupný formát tlače) pre CI, testy a náhľady; žiadny skutočný obsah |
 | `tsconfig.base.json` | spoločné prísne nastavenia TypeScriptu (len kontrola typov) |
 | `scripts/` | kontroly bez závislostí, spúšťajú sa v CI: dočasná stránka (`check-site.mjs`) a politika repozitára, napr. zákaz inštalačných skriptov (`check-policy.mjs`) |
 | `docs/adr/` | záznamy architektonických rozhodnutí |

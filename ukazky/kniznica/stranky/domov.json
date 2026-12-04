@@ -1,0 +1,445 @@
+{
+  "schema": 1,
+  "sekcie": [
+    {
+      "typ": "uvod",
+      "variant": "delene",
+      "obrazokStrana": "vpravo",
+      "pomer": "1:1",
+      "nadtitulok": {
+        "sk": "Vitajte v knižnici",
+        "cs": "Vítejte v knihovně",
+        "en": "Welcome to the library"
+      },
+      "nadpis": {
+        "sk": "Čítanie, ktoré otvára svet",
+        "cs": "Čtení, které otevírá svět",
+        "en": "Reading that opens the world"
+      },
+      "perex": {
+        "sk": [
+          {
+            "type": "text",
+            "text": "Knihy na požičanie, tipy na čítanie, pomoc s maturitou a tvorba žiakov – všetko na jednom mieste."
+          }
+        ],
+        "en": [
+          {
+            "type": "text",
+            "text": "Books to borrow, reading tips, help with exams and student writing – all in one place."
+          }
+        ]
+      },
+      "tlacidla": [
+        {
+          "odkaz": "#s-novinky",
+          "text": {
+            "sk": "Pozrieť novinky",
+            "en": "See the news"
+          },
+          "druh": "hlavne"
+        },
+        {
+          "odkaz": {
+            "stranka": "maturanti"
+          },
+          "text": {
+            "sk": "Materiály k maturite",
+            "en": "Exam materials"
+          },
+          "druh": "vedlajsie"
+        }
+      ],
+      "obrazok": {
+        "subor": "police",
+        "sirka": 1040,
+        "vyska": 760,
+        "alt": {
+          "sk": "Police s knihami v školskej knižnici",
+          "en": "Bookshelves in the school library"
+        },
+        "popis": {
+          "sk": [
+            {
+              "type": "text",
+              "text": "Zástupná ilustrácia – nahradí ju fotografia knižnice."
+            }
+          ],
+          "en": [
+            {
+              "type": "text",
+              "text": "Placeholder illustration."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "typ": "pas-dnes",
+      "nadpis": {
+        "sk": "Dnes v Prometeu"
+      },
+      "zdroje": [
+        "otazka-dna",
+        "meniny",
+        "vyrocie-dna",
+        "citat-dna"
+      ]
+    },
+    {
+      "typ": "mriezka",
+      "nadpis": {
+        "sk": "Čo nájdete v knižnici",
+        "en": "What you will find"
+      },
+      "karta": "ikona-hore",
+      "rozvrhnutie": "rovnomerne",
+      "minSirka": 340,
+      "polozky": [
+        {
+          "nazov": {
+            "sk": "Výročia autorov"
+          },
+          "popis": {
+            "sk": [
+              {
+                "type": "text",
+                "text": "Spisovatelia a diela, ktorých výročie si práve pripomíname."
+              }
+            ]
+          },
+          "ikona": "kalendar",
+          "kategoria": 0,
+          "odkaz": {
+            "stranka": "novinky"
+          }
+        },
+        {
+          "nazov": {
+            "sk": "Jazykové okienko"
+          },
+          "popis": {
+            "sk": [
+              {
+                "type": "text",
+                "text": "Krátke rady o pravopise, štylistike a správnej výslovnosti."
+              }
+            ]
+          },
+          "ikona": "jazyk",
+          "kategoria": 1,
+          "odkaz": {
+            "stranka": "novinky"
+          }
+        },
+        {
+          "nazov": {
+            "sk": "Pomoc maturantom"
+          },
+          "popis": {
+            "sk": [
+              {
+                "type": "text",
+                "text": "Rozbory diel, zoznamy literatúry a tipy na ústnu skúšku."
+              }
+            ]
+          },
+          "ikona": "ciapka",
+          "kategoria": 2,
+          "odkaz": {
+            "stranka": "maturanti"
+          }
+        },
+        {
+          "nazov": {
+            "sk": "Tvorivosť žiakov"
+          },
+          "popis": {
+            "sk": [
+              {
+                "type": "text",
+                "text": "Básne, poviedky a ilustrácie našich žiakov."
+              }
+            ]
+          },
+          "ikona": "pero",
+          "kategoria": 3,
+          "odkaz": {
+            "stranka": "casopis"
+          }
+        },
+        {
+          "nazov": {
+            "sk": "Časopis [Názov]"
+          },
+          "popis": {
+            "sk": [
+              {
+                "type": "text",
+                "text": "Školský časopis – všetky čísla na čítanie online."
+              }
+            ]
+          },
+          "ikona": "casopis",
+          "kategoria": 4,
+          "odkaz": {
+            "stranka": "casopis"
+          }
+        },
+        {
+          "nazov": {
+            "sk": "Galéria"
+          },
+          "popis": {
+            "sk": [
+              {
+                "type": "text",
+                "text": "Fotografie z besied, súťaží a podujatí knižnice."
+              }
+            ]
+          },
+          "ikona": "fotoaparat",
+          "kategoria": 5,
+          "odkaz": {
+            "stranka": "novinky"
+          }
+        }
+      ]
+    },
+    {
+      "typ": "dvojstlpec",
+      "id": "novinky",
+      "pomer": "2:1",
+      "hlavny": {
+        "typ": "zoznam",
+        "variant": "riadky-miniatura",
+        "nadpis": {
+          "sk": "Novinky",
+          "en": "News"
+        },
+        "odkazHlavicky": {
+          "odkaz": {
+            "stranka": "novinky"
+          },
+          "text": {
+            "sk": "Všetky novinky",
+            "en": "All news"
+          }
+        },
+        "dotaz": {
+          "zdroj": "clanky",
+          "filter": "kniznica",
+          "poradie": "najnovsie",
+          "pocet": 3
+        }
+      },
+      "bocny": {
+        "typ": "zvyraznene",
+        "variant": "panel",
+        "povrch": "tlmeny",
+        "nadpis": {
+          "sk": "Kniha mesiaca",
+          "en": "Book of the month"
+        },
+        "dotaz": {
+          "zdroj": "kniha-mesiaca"
+        },
+        "tlacidlo": {
+          "odkaz": "#s-navsteva",
+          "text": {
+            "sk": "Kde si ju požičať",
+            "en": "Where to borrow it"
+          }
+        }
+      }
+    },
+    {
+      "typ": "mriezka",
+      "nadpis": {
+        "sk": "Čitatelia odporúčajú",
+        "en": "Readers recommend"
+      },
+      "karta": "obalka-vedla",
+      "odkazHlavicky": {
+        "odkaz": "mailto:kniznica@skola.example",
+        "text": {
+          "sk": "Pridať odporúčanie",
+          "en": "Add a recommendation"
+        }
+      },
+      "dotaz": {
+        "zdroj": "odporucania",
+        "poradie": "najnovsie",
+        "pocet": 3
+      }
+    },
+    {
+      "typ": "kontakt",
+      "id": "navsteva",
+      "skupina": "navsteva",
+      "povrch": "tlmeny",
+      "nadpis": {
+        "sk": "Navštívte nás",
+        "en": "Visit us"
+      },
+      "hodiny": [
+        {
+          "dni": {
+            "sk": "Pondelok – štvrtok",
+            "en": "Monday – Thursday"
+          },
+          "cas": {
+            "sk": "7.30 – 15.00"
+          }
+        },
+        {
+          "dni": {
+            "sk": "Piatok",
+            "en": "Friday"
+          },
+          "cas": {
+            "sk": "7.30 – 13.00"
+          }
+        }
+      ],
+      "miesto": {
+        "sk": "[Poschodie, krídlo a číslo miestnosti]",
+        "en": "[Floor, wing and room number]"
+      },
+      "mapa": {
+        "subor": "planik",
+        "sirka": 960,
+        "vyska": 600,
+        "alt": {
+          "sk": "Plánik: cesta od hlavného vchodu do knižnice",
+          "en": "Map: the way from the main entrance to the library"
+        },
+        "popis": {
+          "sk": [
+            {
+              "type": "text",
+              "text": "Značka ukazuje knižnicu, čiara vedie od hlavného vchodu."
+            }
+          ],
+          "en": [
+            {
+              "type": "text",
+              "text": "The pin marks the library; the line starts at the main entrance."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "typ": "cislovany-zoznam",
+      "variant": "kroky-kruh",
+      "skupina": "navsteva",
+      "nadpis": {
+        "sk": "Ako si požičať knihu",
+        "en": "How to borrow a book"
+      },
+      "polozky": [
+        {
+          "nazov": {
+            "sk": "Vyberte si knihu",
+            "en": "Choose a book"
+          },
+          "popis": {
+            "sk": [
+              {
+                "type": "text",
+                "text": "V katalógu alebo priamo v regáli."
+              }
+            ],
+            "en": [
+              {
+                "type": "text",
+                "text": "In the catalogue or on the shelf."
+              }
+            ]
+          }
+        },
+        {
+          "nazov": {
+            "sk": "Ukážte preukaz",
+            "en": "Show your card"
+          },
+          "popis": {
+            "sk": [
+              {
+                "type": "text",
+                "text": "Stačí žiacky preukaz."
+              }
+            ],
+            "en": [
+              {
+                "type": "text",
+                "text": "Your student card is enough."
+              }
+            ]
+          }
+        },
+        {
+          "nazov": {
+            "sk": "Vráťte do mesiaca",
+            "en": "Return within a month"
+          },
+          "popis": {
+            "sk": [
+              {
+                "type": "text",
+                "text": "Výpožičku vám radi predĺžime."
+              }
+            ],
+            "en": [
+              {
+                "type": "text",
+                "text": "We are happy to extend the loan."
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "typ": "vyzva",
+      "povrch": "akcent",
+      "sirkaPozadia": "obsah",
+      "motiv": "knihy-bublina",
+      "nadpis": {
+        "sk": "Nevieš, čo čítať? Opýtaj sa v knižnici",
+        "en": "Not sure what to read? Ask the library"
+      },
+      "text": {
+        "sk": [
+          {
+            "type": "text",
+            "text": "Poradíme ti knihu podľa záujmov, nálady aj povinného čítania."
+          }
+        ],
+        "en": [
+          {
+            "type": "text",
+            "text": "We will suggest a book for your mood and interests."
+          }
+        ]
+      },
+      "tlacidla": [
+        {
+          "odkaz": "mailto:kniznica@skola.example",
+          "text": {
+            "sk": "Napísať knižnici",
+            "en": "Write to the library"
+          }
+        },
+        {
+          "odkaz": "#s-navsteva",
+          "text": {
+            "sk": "Kde nás nájdete",
+            "en": "Where to find us"
+          }
+        }
+      ]
+    }
+  ]
+}

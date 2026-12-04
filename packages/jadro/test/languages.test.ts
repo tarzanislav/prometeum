@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { LINEARNE, pomerRastu } from './support/cas.ts';
 import { describe, it } from 'node:test';
 import { DEFAULT_LANGUAGE, LANGUAGES, isLanguage, negotiateLanguage } from '../src/languages.ts';
 
@@ -65,9 +66,9 @@ describe('negotiateLanguage', () => {
     const cut = `cs;q=0.1,${' '.repeat(1024 - 'cs;q=0.1,en'.length)}en;q=0`;
     assert.equal(cut.length > 1024, true);
     assert.equal(negotiateLanguage(cut), 'cs');
-    const started = performance.now();
-    negotiateLanguage(`${'a-'.repeat(100_000)}b`);
-    assert.ok(performance.now() - started < 50, 'parsing must stay fast');
+    // Bez absolútneho limitu: dlhšia hlavička nesmie trvať úmerne dlhšie (orezáva sa na 1 KiB). / Growth ratio.
+    const pomer = pomerRastu((n) => `${'a-'.repeat(n)}b`, (hlavicka) => negotiateLanguage(hlavicka), 25_000);
+    assert.ok(pomer < LINEARNE, `pomer ${pomer.toFixed(2)}`);
   });
 
   it('only returns languages the portal offers', () => {

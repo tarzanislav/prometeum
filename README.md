@@ -19,7 +19,7 @@ Prometeum is an open, multilingual educational and cultural portal with its own 
 
 ## Principles
 
-1. **Security by design.** The public site cannot change content. Administration runs on a separate origin behind Cloudflare Access and passkeys. Each portal has its own database. There are no passwords for readers and as little personal data as possible.
+1. **Security by design.** The public site does not change content – its code only reads the published pages (ADR-0016). Administration runs on a separate origin behind Cloudflare Access and passkeys. Each portal has its own database. There are no passwords for readers and as little personal data as possible.
 2. **Content as structured blocks, not HTML.** An own renderer escapes everything, so injected markup has no way in ([ADR-0001](docs/adr/0001-obsah-ako-bloky.md), [ADR-0002](docs/adr/0002-vlastny-renderer.md)).
 3. **Original code in three circles.** Our own code comes first. Second are web standards and the platform. Third is a small, written, locked budget of vetted dependencies ([ADR-0003](docs/adr/0003-tri-kruhy-a-zavislosti.md)).
 4. **Fast, accessible, mobile-first.** The target is WCAG 2.2 AA. It has to work on phones, tablets, PCs and classroom projectors.
@@ -36,8 +36,12 @@ Prometeum is an open, multilingual educational and cultural portal with its own 
 |---|---|
 | `site/` | the gateway’s coming-soon page (Slovak, Czech, English), `security.txt`, security headers |
 | `packages/jadro/` | the core (“jadro”): languages, UI messages, content blocks and the renderer, the portal registry and routing. Runs on Workers and Node.js, no dependencies |
-| `packages/verejna/` | the public Worker `prometeum-verejna` for `*.prometeum.app`: a portal, the `www` redirect or one generic 404, with security headers on every response; the gateway `prometeum.app` stays static ([ADR-0013](docs/adr/0013-register-portalov-a-smerovanie.md)) |
-| `portaly/register.json` | the portal registry (data, not code), checked against the schema in CI |
+| `packages/dizajn/` | design tokens and themes (OKLCH with contrast checks), base styles and fonts; generates `site/assets/` (`pnpm --filter @prometeum/dizajn run generuj`) ([ADR-0012](docs/adr/0012-dizajnove-tokeny-v1.md), [ADR-0014](docs/adr/0014-tema-sablony.md)) |
+| `packages/tlac/` | the printer: validated portal data → pages that passed the print gate, written as content-addressed objects plus one manifest per portal (the layout of the R2 bucket); `scripts/tlac.ts` prints folder → folder, without network or tokens ([ADR-0016](docs/adr/0016-tlac-do-r2-a-verejne-citanie.md)) |
+| `packages/verejna/` | the public Worker `prometeum-verejna` for `*.prometeum.app`: a portal, the `www` redirect or one generic 404, with security headers on every response. A printed portal is read from the private R2 bucket `prometeum-tlac` – read only, with a cache and a backup copy; the gateway `prometeum.app` stays static ([ADR-0013](docs/adr/0013-register-portalov-a-smerovanie.md), [ADR-0016](docs/adr/0016-tlac-do-r2-a-verejne-citanie.md)) |
+| `packages/laboratorium/` | the Prometheum Laboratory: load and attack tests against our own portals only – for now locally, against the real public Worker in workerd with R2 filled by the printer; one scope-guarded send function (loopback only, no redirects), its own load generator, a fast suite in `pnpm run test` and the load run `pnpm --filter @prometeum/laboratorium run lab` ([ADR-0020](docs/adr/0020-laboratorium-prometea.md)) |
+| `portaly/` | the portal registry `register.json` (data, not code), checked against the schema in CI |
+| `ukazky/` | synthetic sample portals (the printer's input format) for CI, tests and previews; no real content |
 | `tsconfig.base.json` | shared strict TypeScript settings (type checking only) |
 | `scripts/` | dependency-free checks run in CI: the coming-soon page (`check-site.mjs`) and repository policy, e.g. no install-time scripts (`check-policy.mjs`) |
 | `docs/adr/` | architecture decision records |

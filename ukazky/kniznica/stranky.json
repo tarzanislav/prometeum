@@ -1,0 +1,18 @@
+[
+  {
+    "id": "domov",
+    "cesta": ""
+  },
+  {
+    "id": "novinky",
+    "cesta": "novinky"
+  },
+  {
+    "id": "maturanti",
+    "cesta": "maturanti"
+  },
+  {
+    "id": "casopis",
+    "cesta": "casopis"
+  }
+]

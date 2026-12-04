@@ -6,9 +6,9 @@
 @layer tokeny {
   :root {
     /* Písma / Fonts */
-    --pismo-rozhranie: "Atkinson Hyperlegible Next", "Atkinson Hyperlegible", system-ui, "Segoe UI", "Roboto", "Noto Sans", "Helvetica Neue", "Arial", sans-serif;
-    --pismo-kniha: "Iowan Old Style", "Palatino Linotype", "Palatino", "Book Antiqua", "URW Palladio L", "P052", "Georgia", serif;
-    --pismo-kod: ui-monospace, "Cascadia Mono", "Segoe UI Mono", "Liberation Mono", "Menlo", "Consolas", monospace;
+    --pismo-rozhranie: "Atkinson Hyperlegible Next", "Atkinson zaloha", system-ui, "Segoe UI", "Roboto", "Noto Sans", "Helvetica Neue", "Arial", sans-serif;
+    --pismo-kniha: "Literata", "Literata zaloha", "Iowan Old Style", "Palatino Linotype", "Palatino", "Book Antiqua", "URW Palladio L", "P052", "Georgia", serif;
+    --pismo-kod: "Atkinson Hyperlegible Mono", "Atkinson Mono zaloha", ui-monospace, "Cascadia Mono", "Segoe UI Mono", "Liberation Mono", "Menlo", "Consolas", monospace;
 
     /* Typografia / Type scale */
     --mierka-korena: 100%;

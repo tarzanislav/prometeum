@@ -95,6 +95,8 @@ function forbiddenPath(path) {
   const parts = path.split('/');
   const names = parts.map(fold);
   const last = names.at(-1);
+  // pnpm číta z node_modules/.pnpm-config pluginy (configDependencies) a ich pnpmfile pri každom príkaze (V1).
+  if (names.includes('node_modules')) return 'node_modules do repozitára nepatrí (pnpm by z neho načítal pluginy a háky)';
   for (const [i, name] of names.entries()) {
     if (i < names.length - 1 && TOOL_DIRS.has(name)) return TOOL_DIRS.get(name);
     if (name.startsWith('.windsurf')) return 'nastavenia a pravidlá Windsurf';
@@ -237,6 +239,7 @@ export const WRANGLER_PROFILES = Object.freeze({
   // Statická brána prometeum.app (ADR-0013): bez kódu (main), premenných, úložísk a limitov; run_worker_first nikdy.
   'wrangler.jsonc': {
     name: 'prometeum-pripravujeme',
+    main: undefined,
     directory: './site',
     keys: COMMON_KEYS,
     assets: ASSETS_KEYS,
@@ -250,6 +253,8 @@ export const WRANGLER_PROFILES = Object.freeze({
   // a dostane limit CPU (P0-11).
   'packages/verejna/wrangler.jsonc': {
     name: 'prometeum-verejna',
+    // Pripnutý vstup: kontrola „R2 len na čítanie“ (T34) číta len src/ – vstup inde by ju obišiel (Strážca S2).
+    main: 'src/index.ts',
     directory: '../../site',
     keys: [...COMMON_KEYS, 'main', 'vars', 'r2_buckets', 'limits'],
     assets: [...ASSETS_KEYS, 'run_worker_first'],
@@ -294,6 +299,7 @@ export function checkWrangler(input, file, label = file) {
   for (const path of cachePaths(cfg)) fail(`kľúč „${path}“ je zakázaný – Workers Cache nerozlišuje hostiteľa (ADR-0018)`);
   unknown(cfg, profile.keys, '');
   if (own(cfg, 'name') !== profile.name) fail(`name musí byť „${profile.name}“`);
+  if (profile.keys.includes('main') && own(cfg, 'main') !== profile.main) fail(`main musí byť presne „${profile.main}“ (T34 kontroluje len src/)`);
   for (const key of ['workers_dev', 'preview_urls', 'send_metrics']) {
     if (own(cfg, key) !== false) fail(`${key} musí byť výslovne false`);
   }
@@ -549,6 +555,92 @@ export function checkGitattributes(input, file = '.gitattributes') {
     }
     for (const a of attrs) {
       if (!ATTRIBUTES.has(a)) errors.push(`${file}:${n + 1}: atribút „${a}“ nie je povolený (len ${[...ATTRIBUTES].join(', ')})`);
+    }
+  }
+  return errors;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// 6) pnpm-workspace.yaml (V1, Strážca krok 3). pnpm pri každom načítaní konfigurácie – aj pri `pnpm config get` –
+//    nainštaluje configDependencies, načíta ich pluginy a pnpmfile a zavolá háky; nodeOptions, scriptShell či
+//    patchedDependencies spúšťajú kód pri ďalších príkazoch. check-policy.mjs preto súbor prečíta sám, skôr než
+//    spustí pnpm: len kľúče z bieleho zoznamu v jednoduchom tvare (riadok „kľúč: hodnota“, zoznam „  - '…'“, mapa
+//    „  meno: false“). Čo tento čítač nepozná, odmietne – pnpm potom nemôže vidieť viac než on.
+// pnpm-workspace.yaml: a strict reader with an allowlist of keys, run before pnpm is ever started.
+const WORKSPACE_FORBIDDEN = new Map([
+  ['configDependencies', 'pnpm by pri každom príkaze inštaloval a spúšťal pluginy'],
+  ['pnpmfile', 'pnpm by pri každom príkaze spustil súbor s hákmi'],
+  ['globalPnpmfile', 'pnpm by pri každom príkaze spustil súbor s hákmi'],
+  ['nodeOptions', 'voľby Node.js (--require) pre každý skript'],
+  ['scriptShell', 'iný shell pre každý skript'],
+  ['patchedDependencies', 'zmena kódu závislostí (napr. Wranglera) mimo revízie balíka'],
+  ['dangerouslyAllowAllBuilds', 'inštalačné skripty všetkých balíkov'],
+  ['onlyBuiltDependencies', 'inštalačné skripty mimo allowBuilds'],
+  ['packageExtensions', 'podvrhnuté závislosti balíkov'],
+  ['overrides', 'podvrhnuté verzie závislostí'],
+]);
+const BOOLEAN = /^(?:true|false)$/;
+const WORKSPACE_KEYS = new Map([
+  ['packages', 'zoznam'],
+  ['minimumReleaseAge', /^[0-9]{1,9}$/],
+  ['trustPolicy', /^[a-z]+(?:-[a-z]+)*$/],
+  ['strictDepBuilds', BOOLEAN],
+  ['ignoreScripts', BOOLEAN],
+  ['blockExoticSubdeps', BOOLEAN],
+  ['savePrefix', /^''$/],
+  ['engineStrict', BOOLEAN],
+  ['allowBuilds', 'mapa'],
+]);
+const WORKSPACE_PACKAGE = /^ {2}- '[a-z0-9*][a-z0-9*/_.-]*'$/;
+const WORKSPACE_BUILD = /^ {2}(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*: false$/;
+
+export function checkPnpmWorkspace(input, file = 'pnpm-workspace.yaml') {
+  const text = asText(input);
+  if (text === null) return [`${file}: súbor nie je platné UTF-8`];
+  const bad = badCharacter(text);
+  if (bad) return [`${file}: ${bad}`];
+  const errors = [];
+  const fail = (no, msg) => errors.push(`${file}:${no}: ${msg}`);
+  const seen = new Set();
+  let block = null;
+  for (const [i, line] of text.split('\n').entries()) {
+    const no = i + 1;
+    if (line.includes('\t')) {
+      fail(no, 'tabulátor nie je povolený');
+      continue;
+    }
+    if (/^ *(?:#.*)?$/.test(line)) continue;
+    if (line.startsWith(' ')) {
+      if (block === 'zoznam' && WORKSPACE_PACKAGE.test(line)) continue;
+      if (block === 'mapa' && WORKSPACE_BUILD.test(line)) continue;
+      if (block === 'zoznam') fail(no, "packages smie obsahovať len riadky „  - '<vzor>'“");
+      else if (block === 'mapa') fail(no, 'allowBuilds smie obsahovať len riadky „  <balík>: false“');
+      else fail(no, 'nerozpoznaný odsadený riadok');
+      continue;
+    }
+    block = null;
+    const m = /^([A-Za-z][A-Za-z0-9]*):(?: (.*))?$/.exec(line);
+    if (!m) {
+      fail(no, 'nerozpoznaný riadok (len „kľúč: hodnota“ z bieleho zoznamu)');
+      continue;
+    }
+    const [, key, value] = m;
+    if (WORKSPACE_FORBIDDEN.has(key)) {
+      fail(no, `kľúč „${key}“ je zakázaný – ${WORKSPACE_FORBIDDEN.get(key)} (V1)`);
+      continue;
+    }
+    const rule = WORKSPACE_KEYS.get(key);
+    if (rule === undefined) {
+      fail(no, `neznámy kľúč „${key}“ (biely zoznam v scripts/retazec.mjs)`);
+      continue;
+    }
+    if (seen.has(key)) fail(no, `kľúč „${key}“ je v súbore dvakrát`);
+    seen.add(key);
+    if (typeof rule === 'string') {
+      if (value === undefined) block = rule;
+      else fail(no, `kľúč „${key}“ očakáva vnorené riadky`);
+    } else if (value === undefined || !rule.test(value)) {
+      fail(no, `nerozpoznaná hodnota kľúča „${key}“`);
     }
   }
   return errors;

@@ -10,7 +10,8 @@ import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import {
-  WRANGLER_FILES, badCharacter, checkGitattributes, checkModes, checkPaths, checkWorkflow, checkWrangler, parseJsonc, parseStage,
+  WRANGLER_FILES, badCharacter, checkGitattributes, checkModes, checkPaths, checkPnpmWorkspace, checkWorkflow, checkWrangler, parseJsonc,
+  parseStage,
 } from '../scripts/retazec.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -109,6 +110,10 @@ describe('zakázané cesty / forbidden paths (P0-8)', () => {
     ['packages/jadro/.gitignore', /mimo bieleho zoznamu/],
     ['.GitHub/workflows/x.yml', /mimo bieleho zoznamu/],
     ['site/.hidden', /mimo bieleho zoznamu/],
+    // pnpm číta pluginy z node_modules/.pnpm-config (V1). / pnpm loads plugins from node_modules.
+    ['node_modules/pnpm-plugin-x/pnpmfile.cjs', /node_modules do repozitára nepatrí/],
+    ['node_modules/.pnpm-config/pnpm-plugin-x/package.json', /node_modules do repozitára nepatrí/],
+    ['packages/jadro/Node_Modules/x.js', /node_modules do repozitára nepatrí/],
   ];
   for (const [path, reason] of cases) {
     it(`odmietne ${JSON.stringify(path)}`, () => {
@@ -150,7 +155,9 @@ describe('čítač JSONC / JSONC reader', () => {
   it('prečíta dnešné súbory wrangler.jsonc', async () => {
     const verejna = parseJsonc(await read('packages/verejna/wrangler.jsonc'));
     assert.equal(verejna.name, 'prometeum-verejna');
-    assert.equal(verejna.assets.run_worker_first, true);
+    assert.deepEqual(verejna.assets.run_worker_first, ['/*', '!/assets/*', '!/favicon.svg']);
+    assert.deepEqual(verejna.r2_buckets, [{ binding: 'ZVEREJNENE', bucket_name: 'prometeum-tlac', jurisdiction: 'eu' }]);
+    assert.deepEqual(verejna.limits, { cpu_ms: 50 });
     assert.equal(parseJsonc(await read('wrangler.jsonc')).workers_dev, false);
   });
 
@@ -263,6 +270,14 @@ describe('wrangler.jsonc (P0-6)', () => {
   it('run_worker_first nesmie vo verejnom Workeri chýbať', async () => {
     expectError(await variant(VEREJNA, (c) => { delete c.assets.run_worker_first; }), /run_worker_first chýba/, 'chýba');
     expectError(await variant(VEREJNA, (c) => { delete c.assets; }), /run_worker_first chýba/, 'bez assets');
+  });
+
+  // Vstup mimo src/ by obišiel kontrolu „R2 len na čítanie“ (Strážca S2). / The entry point is pinned.
+  it('main verejného Workera len src/index.ts', async () => {
+    for (const main of ['vstup.ts', './src/index.ts', 'src/handler.ts', '../laboratorium/worker/vstup.mjs', undefined]) {
+      expectError(await variant(VEREJNA, (c) => { c.main = main; }), /main musí byť presne „src\/index\.ts“/, String(main));
+    }
+    expectError(await variant(ROOT, (c) => { c.main = 'src/index.ts'; }), /neznámy kľúč „main“/, 'brána');
   });
 
   it('name pripnuté na dnešné mená Workerov', async () => {
@@ -505,6 +520,72 @@ describe('GitHub workflowy (P2-2)', () => {
   });
 });
 
+describe('pnpm-workspace.yaml (V1)', () => {
+  // pnpm pri každom načítaní konfigurácie spúšťa pnpmfile a pluginy – súbor sa číta vlastným prísnym čítačom.
+  const F = 'pnpm-workspace.yaml';
+  const fails = (text, pattern, label) => expectError(checkPnpmWorkspace(text), pattern, label ?? JSON.stringify(text));
+  let BASE = '';
+
+  it('dnešný súbor prejde / today\'s file passes', async () => {
+    BASE = await read(F);
+    assert.deepEqual(checkPnpmWorkspace(BASE), []);
+    assert.deepEqual(checkPnpmWorkspace(Buffer.from(BASE, 'utf8')), []);
+  });
+
+  it('každý zakázaný kľúč zlyhá / every forbidden key fails', () => {
+    const zakazane = [
+      ['configDependencies:\n  pnpm-plugin-x: "1.0.0+sha512-AAAA"', 'configDependencies'],
+      ['pnpmfile: scripts/hooks.cjs', 'pnpmfile'],
+      ['globalPnpmfile: /home/x/hooks.cjs', 'globalPnpmfile'],
+      ["nodeOptions: '--require ./scripts/x.cjs'", 'nodeOptions'],
+      ['scriptShell: /bin/sh', 'scriptShell'],
+      ['patchedDependencies:\n  wrangler: patches/wrangler.patch', 'patchedDependencies'],
+      ['dangerouslyAllowAllBuilds: true', 'dangerouslyAllowAllBuilds'],
+      ['onlyBuiltDependencies:\n  - esbuild', 'onlyBuiltDependencies'],
+      ['packageExtensions:\n  foo:\n    dependencies:\n      bar: 1.0.0', 'packageExtensions'],
+      ['overrides:\n  foo: 1.0.0', 'overrides'],
+    ];
+    for (const [riadky, kluc] of zakazane) fails(`${BASE}${riadky}\n`, new RegExp(`kľúč „${kluc}“ je zakázaný`), kluc);
+  });
+
+  it('neznámy kľúč zlyhá / an unknown key fails', () => {
+    for (const kluc of ['catalog', 'registry', 'ignorePnpmfile', 'hoistPattern', 'Packages', 'packagesX']) {
+      fails(`${BASE}${kluc}: x\n`, new RegExp(`neznámy kľúč „${kluc}“`), kluc);
+    }
+  });
+
+  it('len jednoduchý tvar – čo čítač nepozná, odmietne / only the simple shape', () => {
+    const cases = [
+      [replace(BASE, "packages:\n  - 'packages/*'", "packages: ['packages/*']"), /„packages“ očakáva vnorené riadky/],
+      [replace(BASE, "  - 'packages/*'", '  - packages/*'), /packages smie obsahovať len/],
+      [replace(BASE, "  - 'packages/*'", "  - 'packages/*'\n  configDependencies: {}"), /packages smie obsahovať len/],
+      [replace(BASE, '  workerd: false', '  workerd: true'), /allowBuilds smie obsahovať len/],
+      [replace(BASE, '  workerd: false', '  workerd:\n    x: false'), /allowBuilds smie obsahovať len/],
+      [replace(BASE, 'trustPolicy: no-downgrade', 'trustPolicy: no-downgrade\n  configDependencies: {}'), /nerozpoznaný odsadený riadok/],
+      [replace(BASE, 'ignoreScripts: true', 'ignoreScripts: true # áno'), /nerozpoznaná hodnota kľúča „ignoreScripts“/],
+      [replace(BASE, 'ignoreScripts: true', 'ignoreScripts: &a true'), /nerozpoznaná hodnota/],
+      [replace(BASE, 'ignoreScripts: true', 'ignoreScripts: yes'), /nerozpoznaná hodnota/],
+      [replace(BASE, 'ignoreScripts: true', 'ignoreScripts:'), /nerozpoznaná hodnota/],
+      [replace(BASE, 'minimumReleaseAge: 10080', 'minimumReleaseAge: 1e9'), /nerozpoznaná hodnota/],
+      [replace(BASE, "savePrefix: ''", "savePrefix: '^'"), /nerozpoznaná hodnota/],
+      [replace(BASE, 'engineStrict: true', '"configDependencies": {}'), /nerozpoznaný riadok/],
+      [replace(BASE, 'engineStrict: true', '? configDependencies'), /nerozpoznaný riadok/],
+      [replace(BASE, 'engineStrict: true', '<<: *x'), /nerozpoznaný riadok/],
+      [replace(BASE, 'engineStrict: true', '{configDependencies: {}}'), /nerozpoznaný riadok/],
+      [replace(BASE, 'engineStrict: true', 'engineStrict : true'), /nerozpoznaný riadok/],
+      [`---\n${BASE}`, /nerozpoznaný riadok/],
+      [`${BASE}engineStrict: true\n`, /„engineStrict“ je v súbore dvakrát/],
+      [replace(BASE, "  - 'packages/*'", "\t- 'packages/*'"), /tabulátor/],
+      [replace(BASE, 'engineStrict: true', 'engineStrict: true\r'), /U\+000D/],
+      [`\ufeff${BASE}`, /U\+FEFF/],
+      [replace(BASE, 'engineStrict: true', 'engineStrict:\u00a0true'), /U\+00A0/],
+    ];
+    for (const [text, pattern] of cases) fails(text, pattern);
+    expectError(checkPnpmWorkspace(Buffer.from([0x61, 0x3a, 0xff])), /nie je platné UTF-8/, 'UTF-8');
+    expectError(checkPnpmWorkspace('x: 1\n', 'a.yaml'), /^a\.yaml:1: neznámy kľúč/, 'meno súboru');
+  });
+});
+
 describe('.gitattributes', () => {
   it('dnešný súbor prejde', async () => {
     assert.deepEqual(checkGitattributes(await readFile(join(root, '.gitattributes'))), []);
@@ -579,6 +660,9 @@ describe('scripts/check-policy.mjs volá nové kontroly / wiring', () => {
       await edit('wrangler.jsonc', '"send_metrics": false', '"send_metrics": true');
       await edit('.gitattributes', '*.woff2 binary\n', '*.woff2 binary\n*.jsonc filter=podvrh\n');
       git('add', '.gitattributes');
+      // Skripty po balíkoch (L-I2): „lab“ len v laboratóriu, „generuj“ len v dizajne. / Scripts are per package.
+      await edit('packages/jadro/package.json', '"scripts": {', '"scripts": {\n    "lab": "node x.mjs",\n    "nasadenie": "node x.mjs",');
+      await edit('package.json', '"scripts": {', '"scripts": {\n    "generuj": "node x.mjs",');
 
       const bad = run();
       assert.equal(bad.status, 1, bad.stdout);
@@ -592,10 +676,76 @@ describe('scripts/check-policy.mjs volá nové kontroly / wiring', () => {
         /- packages\/verejna\/wrangler\.jsonc: workers_dev musí byť výslovne false/,
         /- wrangler\.jsonc \(pracovná kópia\): send_metrics musí byť výslovne false/,
         /\.gitattributes:\d+: atribút „filter=podvrh“ nie je povolený/,
+        /packages\/jadro\/package\.json: skript „nasadenie“ nie je v zozname povolených/,
+        /packages\/jadro\/package\.json: skript „lab“ nie je v zozname povolených pre tento balík/,
+        /- package\.json: skript „generuj“ nie je v zozname povolených pre tento balík/,
       ]) {
         assert.match(bad.stderr, pattern);
       }
       assert.doesNotMatch(bad.stderr, /verejna\/wrangler\.jsonc \(pracovná kópia\)/);
+      assert.doesNotMatch(bad.stderr, /packages\/(?:laboratorium|dizajn)\/package\.json: skript/);
+    } finally {
+      await rm(tmp, { recursive: true, force: true });
+    }
+  });
+
+  // V1 (Strážca krok 3): pnpm spúšťa pnpmfile a pluginy už pri čítaní konfigurácie. Každý variant zapíše značku,
+  // ak by jeho kód bežal: check-policy musí zlyhať (alebo pri skrytom súbore prejsť) a značka nesmie vzniknúť.
+  // V1: every variant writes a marker if its code ran – the policy fails (or passes) and the marker never appears.
+  it('pnpmfile ani plugin sa nespustia / no pnpmfile or plugin code runs (V1)', { timeout: 120_000 }, async () => {
+    const tmp = await mkdtemp(join(tmpdir(), 'prometeum-pnpmfile-'));
+    const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_') && !/^npm_config_ignore_pnpmfile$/i.test(k)));
+    const git = (...args) => execFileSync('git', args, { cwd: tmp, env, encoding: 'utf8' });
+    const run = () => spawnSync(process.execPath, [join(tmp, 'scripts', 'check-policy.mjs')], { cwd: tmp, env, encoding: 'utf8' });
+    const znacka = join(tmp, 'ZNACKA.txt');
+    const hak = `require('node:fs').appendFileSync(${JSON.stringify(znacka)}, 'bezal\\n');\nmodule.exports = { hooks: {} };\n`;
+    const workspace = await read('pnpm-workspace.yaml');
+    const bezZnacky = async (label) => {
+      const existuje = await readFile(znacka, 'utf8').then(() => true, () => false);
+      assert.equal(existuje, false, `${label}: kód pnpmfile bežal`);
+    };
+    try {
+      const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: root, env, encoding: 'utf8' }).split('\0').filter(Boolean);
+      for (const f of tracked) {
+        await mkdir(dirname(join(tmp, f)), { recursive: true });
+        await copyFile(join(root, f), join(tmp, f));
+      }
+      git('init', '-q');
+      const variants = [
+        ['pnpmfile v koreni', async () => writeFile(join(tmp, '.pnpmfile.cjs'), hak), /\.pnpmfile\.cjs: súbory pnpmfile sú zakázané/],
+        ['pnpmfile: v pnpm-workspace.yaml', async () => {
+          await writeFile(join(tmp, 'scripts', 'haky.cjs'), hak);
+          await writeFile(join(tmp, 'pnpm-workspace.yaml'), `${workspace}pnpmfile: scripts/haky.cjs\n`);
+        }, /kľúč „pnpmfile“ je zakázaný/],
+        ['plugin z configDependencies', async () => {
+          const plugin = join(tmp, 'node_modules', '.pnpm-config', 'pnpm-plugin-skuska');
+          await mkdir(plugin, { recursive: true });
+          await writeFile(join(plugin, 'package.json'), '{ "name": "pnpm-plugin-skuska", "version": "1.0.0" }\n');
+          await writeFile(join(plugin, 'pnpmfile.cjs'), hak);
+          await writeFile(join(tmp, 'pnpm-workspace.yaml'), `${workspace}configDependencies:\n  pnpm-plugin-skuska: "1.0.0+sha512-AAAA"\n`);
+        }, /kľúč „configDependencies“ je zakázaný/],
+      ];
+      for (const [label, priprav, chyba] of variants) {
+        await priprav();
+        git('add', '-A');
+        const vysledok = run();
+        assert.equal(vysledok.status, 1, `${label}: ${vysledok.stdout}`);
+        assert.match(vysledok.stderr, chyba, label);
+        assert.doesNotMatch(vysledok.stderr, /pnpm: /, `${label}: pnpm sa spustil`);
+        await bezZnacky(label);
+        await rm(join(tmp, '.pnpmfile.cjs'), { force: true });
+        await rm(join(tmp, 'scripts', 'haky.cjs'), { force: true });
+        await rm(join(tmp, 'node_modules'), { recursive: true, force: true });
+        await writeFile(join(tmp, 'pnpm-workspace.yaml'), workspace);
+      }
+      // pnpmfile mimo gitu (ignorovaný) statická kontrola nevidí – pnpm ho s ignore-pnpmfile nenačíta.
+      // An ignored pnpmfile is invisible to the static checks; pnpm runs with ignore-pnpmfile and never loads it.
+      await writeFile(join(tmp, '.git', 'info', 'exclude'), '.pnpmfile.cjs\n');
+      await writeFile(join(tmp, '.pnpmfile.cjs'), hak);
+      git('add', '-A');
+      const skryty = run();
+      assert.equal(skryty.status, 0, skryty.stderr);
+      await bezZnacky('skrytý pnpmfile');
     } finally {
       await rm(tmp, { recursive: true, force: true });
     }

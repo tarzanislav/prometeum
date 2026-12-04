@@ -16,3 +16,19 @@ it('najväčší počet kategórií je rovnaký / the category limit matches', (
   assert.equal(MAX_CATEGORIES, MAX_KATEGORII);
   assert.equal(POVRCHY.filter((p) => p.startsWith('kat-')).length, MAX_KATEGORII);
 });
+
+it('kresby ikon a motívov pokrývajú sady stránky / icon and motif drawings match the page sets', async () => {
+  const { IKONY, MOTIVY } = await import('../packages/dizajn/src/ikony.ts');
+  const { ICONS, MOTIFS } = await import('../packages/jadro/src/index.ts');
+  assert.deepEqual(Object.keys(IKONY).filter((meno) => !['ponuka', 'sipka'].includes(meno)), [...ICONS]);
+  assert.deepEqual(Object.keys(MOTIVY), [...MOTIFS]);
+});
+
+it('vzhľad témy je platný kontext vykreslenia / the theme look is a valid rendering context', async () => {
+  const { LYCEUM, parseTemaSablony, vzhladTemy } = await import('../packages/dizajn/src/index.ts');
+  const tema = parseTemaSablony(JSON.parse(JSON.stringify(LYCEUM)));
+  assert.ok(tema.ok);
+  const vzhlad = vzhladTemy(tema.tema);
+  for (const povrch of [vzhlad.hlavicka, vzhlad.pata, vzhlad.lista]) assert.ok(povrch === null || SURFACES.includes(povrch), String(povrch));
+  assert.equal(vzhlad.kategorie, LYCEUM.kategorie.odtiene.length);
+});
