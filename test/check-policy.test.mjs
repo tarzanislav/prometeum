@@ -272,6 +272,14 @@ describe('wrangler.jsonc (P0-6)', () => {
     expectError(await variant(VEREJNA, (c) => { delete c.assets; }), /run_worker_first chýba/, 'bez assets');
   });
 
+  // Vstup mimo src/ by obišiel kontrolu „R2 len na čítanie“ (Strážca S2). / The entry point is pinned.
+  it('main verejného Workera len src/index.ts', async () => {
+    for (const main of ['vstup.ts', './src/index.ts', 'src/handler.ts', '../laboratorium/worker/vstup.mjs', undefined]) {
+      expectError(await variant(VEREJNA, (c) => { c.main = main; }), /main musí byť presne „src\/index\.ts“/, String(main));
+    }
+    expectError(await variant(ROOT, (c) => { c.main = 'src/index.ts'; }), /neznámy kľúč „main“/, 'brána');
+  });
+
   it('name pripnuté na dnešné mená Workerov', async () => {
     expectError(await variant(ROOT, (c) => { c.name = 'prometeum-verejna'; }), /name musí byť „prometeum-pripravujeme“/, 'brána');
     expectError(await variant(VEREJNA, (c) => { delete c.name; }), /name musí byť „prometeum-verejna“/, 'chýba');

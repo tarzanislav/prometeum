@@ -1,21 +1,29 @@
 // Verejný Worker z R2 len číta (ADR-0016, bod 8; P0-3; T34) – čistá funkcia pre scripts/check-policy.mjs.
 // Väzba R2 vie aj zapisovať (analýza v3, Z16), preto kód: väzbu ZVEREJNENE smie spomenúť len src/index.ts a len ako
 // env.ZVEREJNENE.get(…); `env` z index.ts neodíde inak než po poliach ASSETS, PLATFORM_DOMAIN a ZVEREJNENE.get;
-// nikde list, viacdielne nahrávanie ani import tlače; v index.ts ani put a delete. Zmena tohto súboru je trieda R3.
+// nikde list, viacdielne nahrávanie, import tlače či laboratória, `cloudflare:` (globálne env), dynamický import,
+// `globalThis[…]` ani escape, ktorý by meno skryl; v index.ts ani put a delete. Vstup Workera je pripnutý na
+// src/index.ts (scripts/retazec.mjs). Chráni pred omylom a jednoduchým obídením – skutočne len-čitateľný prístup
+// rozhodne M1-6 (ADR-0016, bod 8). Zmena tohto súboru je trieda R3.
 // The public Worker only reads R2: the binding appears only as env.ZVEREJNENE.get(…) in src/index.ts and env never
-// leaves index.ts in any other form; no list, multipart upload or printer import anywhere. Risk class R3.
+// leaves index.ts in any other form; no list, multipart upload, printer or lab import, cloudflare: module, dynamic
+// import, globalThis[…] or escapes anywhere. Guards against mistakes and simple bypasses. Risk class R3.
+import { bezKomentarov } from './lexer.mjs';
 
+export { bezKomentarov };
 export const VEREJNA_SRC = 'packages/verejna/src/';
 export const VEREJNA_VSTUP = 'packages/verejna/src/index.ts';
-
-// Rovnaké odstránenie komentárov ako v check-policy.mjs (komentár smie zakázané slová spomenúť).
-export const bezKomentarov = (text) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1');
 
 // Volanie aj cez „?.“ či hranaté zátvorky. / Calls also through "?." or brackets.
 const VSADE = [
   [/\.\s*list\s*(?:\?\.\s*)?\(|\[\s*['"`]list['"`]\s*\]/, 'list() – verejný Worker R2 nelistuje'],
   [/MultipartUpload|uploadPart/, 'viacdielne nahrávanie do R2'],
   [/@prometeum\/tlac/, 'import @prometeum/tlac – tlač do verejného Workera nepatrí'],
+  [/@prometeum\/laboratorium|\/laboratorium(?:[/'"`]|$)/m, 'import laboratória – do verejného Workera nepatrí (L-I3)'],
+  [/\bcloudflare:/, 'modul cloudflare:… – väzby (aj globálne env) len cez env v src/index.ts'],
+  [/\bimport\s*\(|\brequire\s*\(/, 'dynamický import() či require() – len statické importy'],
+  [/\bglobalThis\s*(?:\?\.\s*)?\[/, 'globalThis[…] – meno by sa dalo poskladať'],
+  [/\\(?:u|x|\r|\n|\u2028|\u2029)/, 'escape \\u, \\x či pokračovanie riadka – mohli by skryť meno (napr. cloudflare:)'],
 ];
 const VO_VSTUPE = [
   [/\.\s*put\b|\[\s*['"`]put['"`]\s*\]/, 'put() vo vstupnom bode – R2 sa zo verejného Workera nezapisuje'],
@@ -30,7 +38,13 @@ export function checkLenCitanie(subory, balik) {
   const chyby = [];
   for (const { path, text } of subory) {
     if (!path.startsWith(VEREJNA_SRC)) continue;
-    const kod = bezKomentarov(text);
+    let kod;
+    try {
+      kod = bezKomentarov(text);
+    } catch (e) {
+      chyby.push(`${path}: kód sa nedá rozložiť – ${e.message} (ADR-0016, bod 8)`);
+      continue;
+    }
     const vstup = path === VEREJNA_VSTUP;
     for (const [vzor, popis] of [...VSADE, ...(vstup ? VO_VSTUPE : [])]) {
       if (vzor.test(kod)) chyby.push(`${path}: ${popis} (ADR-0016, bod 8)`);

@@ -10,10 +10,12 @@ import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { VEREJNA_VSTUP, bezKomentarov, checkLenCitanie } from '../scripts/len-citanie.mjs';
+import { checkWrangler, parseJsonc } from '../scripts/retazec.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const INDEX = await readFile(join(root, VEREJNA_VSTUP), 'utf8');
 const BALIK = JSON.parse(await readFile(join(root, 'packages/verejna/package.json'), 'utf8'));
+const VEREJNA_WRANGLER = await readFile(join(root, 'packages/verejna/wrangler.jsonc'), 'utf8');
 const replace = (text, from, to) => {
   assert.ok(text.includes(from), `vzor „${from}“ v texte chýba`);
   return text.replace(from, to);
@@ -72,7 +74,42 @@ describe('verejný Worker z R2 len číta / read-only R2 (T34)', () => {
     assert.ok(checkLenCitanie([], { dependencies: { '@prometeum/tlac': 'workspace:*' } }).some((e) => /@prometeum\/tlac/.test(e)));
     assert.deepEqual(checkLenCitanie([], { dependencies: { '@prometeum/jadro': 'workspace:*' } }), []);
     assert.deepEqual(checkLenCitanie([], undefined), []);
-    assert.equal(bezKomentarov('a // b\n/* c */d "https://x"'), 'a \nd "https://x"');
+    assert.equal(bezKomentarov('a // b\n/* c */d "https://x"'), 'a \n d "https://x"');
+  });
+
+  // Tri obchádzky zo správy Strážcu (S2) – každá musí zlyhať. / The three bypasses from the S2 finding must fail.
+  it('obchádzky S2: vstup mimo src, „komentár“ v reťazcoch, cloudflare:workers', () => {
+    const vstup = parseJsonc(VEREJNA_WRANGLER);
+    vstup.main = 'vstup.ts';
+    assert.ok(checkWrangler(JSON.stringify(vstup), 'packages/verejna/wrangler.jsonc').some((e) => /main musí byť presne „src\/index\.ts“/.test(e)));
+    const vRetazcoch = index(replace(INDEX, 'export default', 'const a = "/*"; void env.ZVEREJNENE.put(kluc, "x"); const b = "*/";\nexport default'));
+    assert.ok(vRetazcoch.some((e) => /put\(\) vo vstupnom bode/.test(e)), JSON.stringify(vRetazcoch));
+    const globalne = iny("import * as w from 'cloudflare:workers';\nexport const f = (k) => w['e' + 'nv']['ZVEREJ' + 'NENE']['pu' + 't'](k, 'x');");
+    assert.ok(globalne.some((e) => /modul cloudflare:/.test(e)), JSON.stringify(globalne));
+  });
+
+  it('vo verejna/src ani laboratórium, dynamický import, globalThis[…] či escape (S2, L-I3)', () => {
+    for (const [text, sprava] of [
+      ["import { spustiProstredie } from '@prometeum/laboratorium';", /import laboratória/],
+      ["import x from '../../laboratorium/worker/vstup.mjs';", /import laboratória/],
+      ["export const m = import('cloudflare' + ':workers');", /dynamický import/],
+      ["export const m = await import ('./handler.ts');", /dynamický import/],
+      ["export const m = require('x');", /dynamický import/],
+      ["export const g = globalThis['ca' + 'ches'];", /globalThis\[/],
+      ['export const g = globalThis?.["x"];', /globalThis\[/],
+      ["import * as w from 'cloudflare\\x3aworkers';", /escape/],
+      ["import * as w from 'cloud\\u0066lare:workers';", /escape/],
+      ['export const \\u0065nv = 1;', /escape/],
+      ["export const s = 'cloud\\\nflare:workers';", /escape/],
+      ['export const a = "x;\nexport const b = 1;', /kód sa nedá rozložiť – neukončený reťazec/],
+    ]) {
+      const chyby = iny(text);
+      assert.ok(chyby.some((e) => sprava.test(e)), `${text}: ${JSON.stringify(chyby)}`);
+    }
+    // Statické importy jadra a vlastných modulov ostávajú v poriadku. / Static imports stay fine.
+    assert.deepEqual(iny("import { parseManifest } from '@prometeum/jadro';\nimport { secure } from './headers.ts';\nexport const x = 'import(';"), [
+      'packages/verejna/src/handler.ts: dynamický import() či require() – len statické importy (ADR-0016, bod 8)',
+    ]);
   });
 
   it('check-policy.mjs nad dočasným repozitárom so zápisom do R2 zlyhá', { timeout: 120_000 }, async () => {

@@ -26,6 +26,17 @@ it('the Worker bundle contains serving code only, not the page model, rendering 
     }
     // Pred „sideEffects: false“ 118,5 KiB, po ňom 91,2 KiB – strážime, aby sa nepoužitý kód nevrátil. / Size guard.
     assert.ok(Buffer.byteLength(bundle) < 100 * 1024, `${Math.round(Buffer.byteLength(bundle) / 1024)} KiB`);
+    // Druhá vrstva za T34 (Strážca S2): hotový balík, nie zdrojový text. R2 len cez env.ZVEREJNENE.get(…); put a
+    // delete len na známych objektoch (Cache API, mapy v izoláte) – nový príjemca = revízia R3.
+    // The finished bundle: R2 only through env.ZVEREJNENE.get(…), put/delete only on the known receivers.
+    for (const zakazane of ['.list(', 'createMultipartUpload', 'resumeMultipartUpload', 'cloudflare:workers', 'cloudflare:']) {
+      assert.ok(!bundle.includes(zakazane), zakazane);
+    }
+    const prijemcovia = (metoda: string): string[] => [...bundle.matchAll(new RegExp(`([\\w$.]+)\\s*\\.${metoda}\\(`, 'g'))].map((m) => m[1] ?? '').sort();
+    assert.deepEqual([...new Set(prijemcovia('put'))], ['kes']);
+    assert.deepEqual([...new Set(prijemcovia('delete'))], ['manifesty', 'mapa', 'zdroje.pamat.neuspechy']);
+    const vazba = [...bundle.matchAll(/ZVEREJNENE/g)].map((m) => bundle.slice(m.index - 4, m.index + 15));
+    assert.ok(vazba.length > 0 && vazba.every((v) => v === 'env.ZVEREJNENE.get('), JSON.stringify(vazba));
   } finally {
     await rm(out, { recursive: true, force: true });
   }

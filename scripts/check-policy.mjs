@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WRANGLER_FILES, checkGitattributes, checkModes, checkPaths, checkPnpmWorkspace, checkWorkflow, checkWrangler, parseStage } from './retazec.mjs';
 import { VEREJNA_SRC, checkLenCitanie } from './len-citanie.mjs';
+import { bezKomentarov } from './lexer.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const errors = [];
@@ -90,13 +91,24 @@ for (const f of packages) {
 }
 
 // 5) Izolácia kódu balíkov: žiadne obchádzanie typov ani podsúvanie prostredia (DOM, Node.js) v src.
-//    Zakázané API hľadáme v kóde bez komentárov (komentár ich smie spomenúť).
-const withoutComments = (text) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1');
+//    Zakázané API hľadáme v kóde bez komentárov (komentár ich smie spomenúť). Komentáre odstráni lexer, ktorý pozná
+//    reťazce, šablóny a regexy (scripts/lexer.mjs) – „/*“ v reťazci tak neskryje kód (Strážca S2). JSX nepozná.
 for (const f of files.filter((x) => /^packages\/[^/]+\/src\/.+\.[cm]?[jt]sx?$/.test(x))) {
+  if (/x$/.test(f)) {
+    fail(`${f}: JSX v src nie je povolené (lexer kontroly ho nepozná)`);
+    continue;
+  }
   const text = await readFile(join(root, f), 'utf8');
   if (/^\s*\/\/\/\s*<reference/m.test(text)) fail(`${f}: /// <reference> je v src zakázané`);
   if (/@ts-(ignore|nocheck|expect-error)/.test(text)) fail(`${f}: @ts-ignore, @ts-nocheck a @ts-expect-error sú v src zakázané`);
-  if (/\b(eval|Function)\s*\(|\binnerHTML\b|\bouterHTML\b|\binsertAdjacentHTML\b|document\.write/.test(withoutComments(text))) {
+  let code;
+  try {
+    code = bezKomentarov(text);
+  } catch (e) {
+    fail(`${f}: kód sa nedá rozložiť – ${e.message}`);
+    continue;
+  }
+  if (/\b(eval|Function)\s*\(|\binnerHTML\b|\bouterHTML\b|\binsertAdjacentHTML\b|document\.write/.test(code)) {
     fail(`${f}: zakázané API (eval, Function, innerHTML, outerHTML, insertAdjacentHTML, document.write)`);
   }
 }

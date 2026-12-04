@@ -239,6 +239,7 @@ export const WRANGLER_PROFILES = Object.freeze({
   // Statická brána prometeum.app (ADR-0013): bez kódu (main), premenných, úložísk a limitov; run_worker_first nikdy.
   'wrangler.jsonc': {
     name: 'prometeum-pripravujeme',
+    main: undefined,
     directory: './site',
     keys: COMMON_KEYS,
     assets: ASSETS_KEYS,
@@ -252,6 +253,8 @@ export const WRANGLER_PROFILES = Object.freeze({
   // a dostane limit CPU (P0-11).
   'packages/verejna/wrangler.jsonc': {
     name: 'prometeum-verejna',
+    // Pripnutý vstup: kontrola „R2 len na čítanie“ (T34) číta len src/ – vstup inde by ju obišiel (Strážca S2).
+    main: 'src/index.ts',
     directory: '../../site',
     keys: [...COMMON_KEYS, 'main', 'vars', 'r2_buckets', 'limits'],
     assets: [...ASSETS_KEYS, 'run_worker_first'],
@@ -296,6 +299,7 @@ export function checkWrangler(input, file, label = file) {
   for (const path of cachePaths(cfg)) fail(`kľúč „${path}“ je zakázaný – Workers Cache nerozlišuje hostiteľa (ADR-0018)`);
   unknown(cfg, profile.keys, '');
   if (own(cfg, 'name') !== profile.name) fail(`name musí byť „${profile.name}“`);
+  if (profile.keys.includes('main') && own(cfg, 'main') !== profile.main) fail(`main musí byť presne „${profile.main}“ (T34 kontroluje len src/)`);
   for (const key of ['workers_dev', 'preview_urls', 'send_metrics']) {
     if (own(cfg, key) !== false) fail(`${key} musí byť výslovne false`);
   }
