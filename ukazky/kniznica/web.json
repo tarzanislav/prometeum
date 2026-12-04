@@ -1,0 +1,132 @@
+{
+  "schema": 1,
+  "nazov": {
+    "sk": "Knižnica",
+    "cs": "Knihovna",
+    "en": "Library"
+  },
+  "podnadpis": {
+    "sk": "Školská knižnica na platforme Prometeum",
+    "cs": "Školní knihovna na platformě Prometeum",
+    "en": "A school library on Prometeum"
+  },
+  "popis": {
+    "sk": "Knihy, odporúčania a tvorba žiakov našej školy.",
+    "cs": "Knihy, doporučení a tvorba žáků naší školy.",
+    "en": "Books, recommendations and student writing from our school."
+  },
+  "logo": {
+    "emblem": "plamen-kniha"
+  },
+  "ponuka": [
+    {
+      "odkaz": {
+        "stranka": "domov"
+      },
+      "text": {
+        "sk": "Domov",
+        "cs": "Domů",
+        "en": "Home"
+      }
+    },
+    {
+      "odkaz": {
+        "stranka": "novinky"
+      },
+      "text": {
+        "sk": "Novinky",
+        "cs": "Novinky",
+        "en": "News"
+      }
+    },
+    {
+      "odkaz": {
+        "stranka": "maturanti"
+      },
+      "text": {
+        "sk": "Maturanti",
+        "cs": "Maturanti",
+        "en": "School leavers"
+      }
+    },
+    {
+      "odkaz": {
+        "stranka": "lopejik"
+      },
+      "text": {
+        "sk": "Časopis Lopejík",
+        "cs": "Časopis Lopejík",
+        "en": "Lopejík magazine"
+      }
+    }
+  ],
+  "kontakt": {
+    "adresa": "[Názov školy], [Ulica 1], [PSČ Mesto]",
+    "telefon": "+421 2 0000 0000",
+    "email": "mailto:kniznica@skola.example"
+  },
+  "pata": [
+    {
+      "nadpis": {
+        "sk": "Knižnica",
+        "cs": "Knihovna",
+        "en": "Library"
+      },
+      "odkazy": [
+        {
+          "odkaz": {
+            "stranka": "domov"
+          },
+          "text": {
+            "sk": "Domov",
+            "cs": "Domů",
+            "en": "Home"
+          }
+        },
+        {
+          "odkaz": {
+            "stranka": "novinky"
+          },
+          "text": {
+            "sk": "Novinky a podujatia",
+            "en": "News and events"
+          }
+        }
+      ]
+    },
+    {
+      "nadpis": {
+        "sk": "Pre žiakov",
+        "cs": "Pro žáky",
+        "en": "For students"
+      },
+      "odkazy": [
+        {
+          "odkaz": {
+            "stranka": "maturanti"
+          },
+          "text": {
+            "sk": "Materiály k maturite",
+            "en": "Exam materials"
+          }
+        },
+        {
+          "odkaz": {
+            "stranka": "lopejik"
+          },
+          "text": {
+            "sk": "Časopis Lopejík",
+            "en": "Lopejík magazine"
+          }
+        },
+        {
+          "odkaz": "https://skola.example/rozvrh",
+          "text": {
+            "sk": "Rozvrh hodín",
+            "en": "Timetable"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -16,3 +16,8 @@ export {
 } from './sablona.ts';
 export type { ChybaTemy, KodChybyTemy, TemaSablony, VysledokTemy } from './sablona.ts';
 export { LYCEUM } from './temy-sablon/lyceum.ts';
+// CSS témy a portálu a vzhľad pre vykreslenie (ADR-0014, ADR-0016). / Theme stylesheet and rendering choices.
+export { PORADIE_VRSTIEV_PORTALU, vytvorCssTemy, vzhladTemy } from './css-temy.ts';
+export type { VzhladTemy } from './css-temy.ts';
+// Spoločné súbory portálov (vygenerované). / Shared portal assets (generated).
+export { ASSETS } from './assets.ts';

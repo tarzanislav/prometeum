@@ -3,8 +3,15 @@
 // Jadro neimportuje dizajn: z témy prichádza len `vzhlad` – to málo, čo mení štruktúru HTML; zvyšok rieši CSS témy.
 // Rendering interface of a portal: the printer supplies a context with validated data evaluated with public rights;
 // the renderer turns a parsed page into a whole HTML document. The core never imports the design package.
+import { RenderError } from '../blocks/issues.ts';
 import type { Language } from '../languages.ts';
-import type { Page, Query, Surface, Web } from '../stranky/model.ts';
+import { message } from '../messages.ts';
+import type { IntroSection, Page, Query, Surface, Web } from '../stranky/model.ts';
+import { isParsedPage } from '../stranky/parse.ts';
+import { renderDocument } from './kostra.ts';
+import { renderSections } from './sekcie.ts';
+import { cls, homePath } from './stav.ts';
+import { pick, plainText } from './texty.ts';
 
 /** Obrázok pripravený na zverejnenie: adresa a rozmery. / An image ready to publish: URL and intrinsic size. */
 export interface SuborObrazka {
@@ -140,19 +147,44 @@ export interface PortalRenderContext {
 
 /**
  * Vykreslí celú stránku portálu (overenú `parsePage()`) v jazyku kontextu. Pri akejkoľvek pochybnosti vyhodí
- * `RenderError` a nevráti nič. / Renders a whole portal page; throws a RenderError instead of anything doubtful.
+ * `RenderError` a nevráti nič. Výstup je deterministický (rovnaký vstup = rovnaké bajty).
+ * Renders a whole portal page; throws a RenderError instead of anything doubtful. The output is deterministic.
  */
 export function renderPortalPage(stranka: Page, kontext: PortalRenderContext): string {
-  void stranka;
-  void kontext;
-  throw new Error('renderPortalPage: not implemented yet');
+  if (!isParsedPage(stranka)) throw new RenderError('page.notParsed', '');
+  if (typeof kontext !== 'object' || kontext === null) throw new RenderError('context.invalid', '');
+  const intro = stranka.sekcie.find((section): section is IntroSection => section.typ === 'uvod') as IntroSection;
+  const language = kontext.jazyk;
+  const fallback = kontext.predvolenyJazyk;
+  const title = pick(intro.nadpis, language, fallback);
+  const description = intro.perex === undefined ? kontext.web.popis && pick(kontext.web.popis, language, fallback).value : plainText(pick(intro.perex, language, fallback).value);
+  return renderDocument(kontext, { title: { text: title.value, lang: title.lang }, description, notFound: false }, (s) => renderSections(s, stranka.sekcie));
 }
 
 /**
- * Vykreslí 404 portálu v jazyku (hlavička a päta portálu, `noindex`). / Renders the portal's 404 page.
+ * Vykreslí 404 portálu (hlavička a päta portálu, `noindex`, bez canonical a hreflang). `jazyk` sa musí zhodovať
+ * s `kontext.jazyk`; `jazykoveVerzie` sú úvodné stránky jazykov. / Renders the portal's 404 page.
  */
 export function renderPortalNotFound(jazyk: Language, kontext: PortalRenderContext): string {
-  void jazyk;
-  void kontext;
-  throw new Error('renderPortalNotFound: not implemented yet');
+  if (typeof kontext !== 'object' || kontext === null || jazyk !== kontext.jazyk) throw new RenderError('context.invalid', '/jazyk');
+  const title = message(jazyk, 'error.notFound.title');
+  return renderDocument(kontext, { title: { text: title, lang: undefined }, description: undefined, notFound: true }, (s) => {
+    const { out } = s;
+    out.open('section', [cls('sekcia', 's-uvod', 'nenajdene')]);
+    out.open('div', [cls('obal')]);
+    out.open('div', [cls('uvod', 'uvod-jednoduchy')]);
+    out.open('div', [cls('uvod-text')]);
+    s.textIn('h1', title, undefined);
+    s.textIn('p', message(jazyk, 'error.notFound.text'), undefined, [cls('perex')]);
+    out.open('div', [cls('tlacidla')]);
+    out.open('a', [cls('tlacidlo', 'hlavne'), ['href', homePath(jazyk, kontext.predvolenyJazyk)]]);
+    out.text(message(jazyk, 'portal.notFound.home'));
+    out.close('a');
+    out.close('div');
+    out.close('div');
+    out.close('div');
+    out.close('div');
+    out.close('section');
+    s.line();
+  });
 }

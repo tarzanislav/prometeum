@@ -1,0 +1,58 @@
+[
+  {
+    "id": "beseda-december",
+    "zverejnene": true,
+    "nazov": {
+      "sk": "Beseda so spisovateľkou",
+      "en": "Meet the author"
+    },
+    "datum": "2026-12-09",
+    "odkaz": {
+      "stranka": "novinky"
+    }
+  },
+  {
+    "id": "citanie-nahlas",
+    "zverejnene": true,
+    "nazov": {
+      "sk": "Čítanie nahlas pre prvákov"
+    },
+    "datum": "2026-12-16",
+    "odkaz": {
+      "stranka": "novinky"
+    }
+  },
+  {
+    "id": "vianocny-trh",
+    "zverejnene": true,
+    "nazov": {
+      "sk": "Vianočná burza kníh"
+    },
+    "datum": "2026-12-18",
+    "odkaz": {
+      "stranka": "novinky"
+    }
+  },
+  {
+    "id": "kviz-januar",
+    "zverejnene": true,
+    "nazov": {
+      "sk": "Literárny kvíz tried"
+    },
+    "datum": "2027-01-13",
+    "odkaz": {
+      "stranka": "novinky"
+    }
+  },
+  {
+    "id": "udalost-koncept",
+    "zverejnene": false,
+    "nazov": {
+      "sk": "[NEZVEREJNENÉ] Tajná udalosť"
+    },
+    "datum": "2026-12-10",
+    "odkaz": {
+      "stranka": "novinky"
+    }
+  }
+]

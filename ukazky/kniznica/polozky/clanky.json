@@ -1,0 +1,392 @@
+[
+  {
+    "id": "nove-knihy-klasika",
+    "zverejnene": true,
+    "nazov": {
+      "sk": "Nové knihy v regáli slovenskej klasiky",
+      "en": "New books on the classics shelf"
+    },
+    "popis": {
+      "sk": "Do knižnice pribudli nové vydania povinného čítania. Požičať si ich môžete od pondelka."
+    },
+    "datum": "2026-11-28",
+    "odkaz": {
+      "stranka": "novinky"
+    },
+    "kategoria": 0,
+    "stitok": {
+      "sk": "Nové knihy",
+      "en": "New books"
+    },
+    "zaradenie": [
+      "kniznica",
+      "nove-knihy"
+    ],
+    "obrazok": {
+      "subor": "nahlad-1",
+      "alt": {
+        "sk": "Ilustrácia k článku 1",
+        "en": "Illustration for article 1"
+      }
+    }
+  },
+  {
+    "id": "ciarka-pred-ako",
+    "zverejnene": true,
+    "nazov": {
+      "sk": "Jazykové okienko: čiarka pred spojkou „ako“"
+    },
+    "popis": {
+      "sk": "Kedy čiarku píšeme a kedy nie? Krátke vysvetlenie s príkladmi."
+    },
+    "datum": "2026-11-24",
+    "odkaz": {
+      "stranka": "novinky"
+    },
+    "kategoria": 1,
+    "stitok": {
+      "sk": "Jazykové okienko",
+      "en": "Language tips"
+    },
+    "zaradenie": [
+      "kniznica",
+      "jazykove-okienko"
+    ],
+    "obrazok": {
+      "subor": "nahlad-2",
+      "alt": {
+        "sk": "Ilustrácia k článku 2",
+        "en": "Illustration for article 2"
+      }
+    }
+  },
+  {
+    "id": "sutaz-poviedky",
+    "zverejnene": true,
+    "nazov": {
+      "sk": "Súťaž v písaní poviedok sa začína",
+      "en": "The short story competition begins"
+    },
+    "popis": {
+      "sk": "Téma tohto ročníka je „Svetlo“. Podmienky a uzávierku nájdete v článku."
+    },
+    "datum": "2026-11-19",
+    "odkaz": {
+      "stranka": "novinky"
+    },
+    "kategoria": 3,
+    "stitok": {
+      "sk": "Súťaže",
+      "en": "Competitions"
+    },
+    "zaradenie": [
+      "kniznica",
+      "sutaze"
+    ],
+    "obrazok": {
+      "subor": "nahlad-3",
+      "alt": {
+        "sk": "Ilustrácia k článku 3",
+        "en": "Illustration for article 3"
+      }
+    }
+  },
+  {
+    "id": "beseda-autor",
+    "zverejnene": true,
+    "nazov": {
+      "sk": "Beseda s autorom detektívok",
+      "en": "A talk with a crime writer"
+    },
+    "popis": {
+      "sk": "[Meno autora] porozpráva, ako vzniká napínavý príbeh."
+    },
+    "datum": "2026-11-12",
+    "odkaz": {
+      "stranka": "novinky"
+    },
+    "kategoria": 2,
+    "stitok": {
+      "sk": "Podujatia",
+      "en": "Events"
+    },
+    "zaradenie": [
+      "kniznica",
+      "podujatia"
+    ]
+  },
+  {
+    "id": "nove-knihy-veda",
+    "zverejnene": true,
+    "nazov": {
+      "sk": "Populárna veda pre zvedavých"
+    },
+    "popis": {
+      "sk": "Knihy o vesmíre, prírode a technike pre každý ročník."
+    },
+    "datum": "2026-11-05",
+    "odkaz": {
+      "stranka": "novinky"
+    },
+    "kategoria": 0,
+    "stitok": {
+      "sk": "Nové knihy",
+      "en": "New books"
+    },
+    "zaradenie": [
+      "kniznica",
+      "nove-knihy"
+    ],
+    "obrazok": {
+      "subor": "nahlad-4",
+      "alt": {
+        "sk": "Ilustrácia k článku 5",
+        "en": "Illustration for article 5"
+      }
+    }
+  },
+  {
+    "id": "jazykove-velke-pismena",
+    "zverejnene": true,
+    "nazov": {
+      "sk": "Jazykové okienko: veľké písmená v názvoch"
+    },
+    "popis": {
+      "sk": "Ako písať názvy inštitúcií, ulíc a sviatkov."
+    },
+    "datum": "2026-10-29",
+    "odkaz": {
+      "stranka": "novinky"
+    },
+    "kategoria": 1,
+    "stitok": {
+      "sk": "Jazykové okienko",
+      "en": "Language tips"
+    },
+    "zaradenie": [
+      "kniznica",
+      "jazykove-okienko"
+    ]
+  },
+  {
+    "id": "sutaz-ilustracie",
+    "zverejnene": true,
+    "nazov": {
+      "sk": "Výsledky súťaže v ilustrácii"
+    },
+    "popis": {
+      "sk": "Ďakujeme všetkým, ktorí kreslili obálku decembrového čísla."
+    },
+    "datum": "2026-10-21",
+    "odkaz": {
+      "stranka": "novinky"
+    },
+    "kategoria": 3,
+    "stitok": {
+      "sk": "Súťaže",
+      "en": "Competitions"
+    },
+    "zaradenie": [
+      "kniznica",
+      "sutaze"
+    ]
+  },
+  {
+    "id": "rozhovor-ucitel",
+    "zverejnene": true,
+    "nazov": {
+      "sk": "S [Meno učiteľa] o čítaní, škole a knihách, ktoré zostávajú"
+    },
+    "popis": {
+      "sk": "Krátky úvod článku z decembrového čísla časopisu Lopejík."
+    },
+    "datum": "2026-12-01",
+    "odkaz": "#s-cislo",
+    "obrazok": {
+      "subor": "nahlad-1",
+      "alt": {
+        "sk": "Ilustrácia: rozhovor"
+      }
+    },
+    "kategoria": 4,
+    "stitok": {
+      "sk": "Rozhovor"
+    },
+    "zaradenie": [
+      "cislo-2026-12"
+    ]
+  },
+  {
+    "id": "dielna-basne",
+    "zverejnene": true,
+    "nazov": {
+      "sk": "Zimné básne našich prvákov"
+    },
+    "popis": {
+      "sk": "Krátky úvod článku z decembrového čísla časopisu Lopejík."
+    },
+    "datum": "2026-12-02",
+    "odkaz": "#s-cislo",
+    "obrazok": {
+      "subor": "nahlad-2",
+      "alt": {
+        "sk": "Ilustrácia: literárna dielňa"
+      }
+    },
+    "kategoria": 3,
+    "stitok": {
+      "sk": "Literárna dielňa"
+    },
+    "zaradenie": [
+      "cislo-2026-12"
+    ]
+  },
+  {
+    "id": "sport-florbal",
+    "zverejnene": true,
+    "nazov": {
+      "sk": "Florbalový turnaj tried: kto vyhral?"
+    },
+    "popis": {
+      "sk": "Krátky úvod článku z decembrového čísla časopisu Lopejík."
+    },
+    "datum": "2026-12-03",
+    "odkaz": "#s-cislo",
+    "obrazok": {
+      "subor": "nahlad-3",
+      "alt": {
+        "sk": "Ilustrácia: šport"
+      }
+    },
+    "kategoria": 5,
+    "stitok": {
+      "sk": "Šport"
+    },
+    "zaradenie": [
+      "cislo-2026-12"
+    ]
+  },
+  {
+    "id": "glosa-mobil",
+    "zverejnene": true,
+    "nazov": {
+      "sk": "Kniha verzus mobil – remíza?"
+    },
+    "popis": {
+      "sk": "Krátky úvod článku z decembrového čísla časopisu Lopejík."
+    },
+    "datum": "2026-12-04",
+    "odkaz": "#s-cislo",
+    "obrazok": {
+      "subor": "nahlad-4",
+      "alt": {
+        "sk": "Ilustrácia: glosa"
+      }
+    },
+    "kategoria": 1,
+    "stitok": {
+      "sk": "Glosa"
+    },
+    "zaradenie": [
+      "cislo-2026-12"
+    ]
+  },
+  {
+    "id": "rozhovor-kuchar",
+    "zverejnene": true,
+    "nazov": {
+      "sk": "Čo varí školská jedáleň na Vianoce"
+    },
+    "popis": {
+      "sk": "Krátky úvod článku z decembrového čísla časopisu Lopejík."
+    },
+    "datum": "2026-12-05",
+    "odkaz": "#s-cislo",
+    "obrazok": {
+      "subor": "nahlad-2",
+      "alt": {
+        "sk": "Ilustrácia: rozhovor"
+      }
+    },
+    "kategoria": 0,
+    "stitok": {
+      "sk": "Rozhovor"
+    },
+    "zaradenie": [
+      "cislo-2026-12"
+    ]
+  },
+  {
+    "id": "dielna-poviedka",
+    "zverejnene": true,
+    "nazov": {
+      "sk": "Poviedka mesiaca: [Názov]"
+    },
+    "popis": {
+      "sk": "Krátky úvod článku z decembrového čísla časopisu Lopejík."
+    },
+    "datum": "2026-12-06",
+    "odkaz": "#s-cislo",
+    "obrazok": {
+      "subor": "nahlad-3",
+      "alt": {
+        "sk": "Ilustrácia: literárna dielňa"
+      }
+    },
+    "kategoria": 3,
+    "stitok": {
+      "sk": "Literárna dielňa"
+    },
+    "zaradenie": [
+      "cislo-2026-12"
+    ]
+  },
+  {
+    "id": "sport-beh",
+    "zverejnene": true,
+    "nazov": {
+      "sk": "Jesenný beh okolo školy"
+    },
+    "popis": {
+      "sk": "Krátky úvod článku z decembrového čísla časopisu Lopejík."
+    },
+    "datum": "2026-12-07",
+    "odkaz": "#s-cislo",
+    "obrazok": {
+      "subor": "nahlad-1",
+      "alt": {
+        "sk": "Ilustrácia: šport"
+      }
+    },
+    "kategoria": 5,
+    "stitok": {
+      "sk": "Šport"
+    },
+    "zaradenie": [
+      "cislo-2026-12"
+    ]
+  },
+  {
+    "id": "koncept-clanku",
+    "zverejnene": false,
+    "nazov": {
+      "sk": "[NEZVEREJNENÉ] Koncept článku"
+    },
+    "popis": {
+      "sk": "Tento text sa nesmie objaviť na stránke."
+    },
+    "datum": "2026-12-03",
+    "odkaz": {
+      "stranka": "novinky"
+    },
+    "kategoria": 0,
+    "stitok": {
+      "sk": "Nové knihy"
+    },
+    "zaradenie": [
+      "kniznica",
+      "nove-knihy",
+      "cislo-2026-12"
+    ]
+  }
+]

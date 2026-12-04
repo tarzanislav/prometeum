@@ -10,10 +10,24 @@ export const VOID_TAGS = ['br', 'hr', 'img'] as const;
 export const ATTRIBUTE_NAMES = ['id', 'href', 'rel', 'src', 'alt', 'width', 'height', 'loading', 'decoding', 'fetchpriority'] as const;
 
 // Kostra stránky (šablóna stránky, ADR-0013) – povolené len v zapisovači z HtmlWriter.page(), nikdy v blokoch.
-// Page shell tags and attributes, allowed only in a writer from HtmlWriter.page(), never in block output.
-export const PAGE_CONTAINER_TAGS = ['html', 'head', 'title', 'body', 'nav', 'main', 'footer', 'h1'] as const;
+// Stránka portálu (ADR-0015, ADR-0016) pridáva štruktúru sekcií: orientačné body (header, section, aside),
+// karty (article, div, span), ponuku bez JS (details, summary), tabuľky materiálov a kalendára, otváracie hodiny
+// (dl) a dátumy (time). Atribúty: jazyk odkazu (hreflang), prístupné mená a stavy (aria-*), povrch témy
+// (data-povrch), posuvná oblasť tabuľky (role, tabindex), hlavičky tabuliek (scope), dátum (datetime) a prednačítanie
+// písma (as, crossorigin). Nič z toho nespúšťa kód ani nenačíta cudzí zdroj; hodnoty dosadzuje len renderer.
+// Page shell tags and attributes, allowed only in a writer from HtmlWriter.page(), never in block output; the portal
+// page adds landmarks, cards, a script-free menu, tables, opening hours, dates and the matching attributes.
+export const PAGE_CONTAINER_TAGS = [
+  'html', 'head', 'title', 'body', 'nav', 'main', 'footer', 'h1',
+  'header', 'section', 'aside', 'article', 'div', 'span', 'details', 'summary',
+  'table', 'caption', 'thead', 'tbody', 'tr', 'th', 'td', 'dl', 'dt', 'dd', 'time',
+] as const;
 export const PAGE_VOID_TAGS = ['meta', 'link'] as const;
-export const PAGE_ATTRIBUTE_NAMES = ['lang', 'charset', 'name', 'content', 'type', 'class'] as const;
+export const PAGE_ATTRIBUTE_NAMES = [
+  'lang', 'charset', 'name', 'content', 'type', 'class',
+  'hreflang', 'aria-label', 'aria-labelledby', 'aria-current', 'aria-hidden', 'data-povrch',
+  'role', 'tabindex', 'scope', 'datetime', 'as', 'crossorigin',
+] as const;
 
 export type ContainerTag = (typeof CONTAINER_TAGS)[number];
 export type VoidTag = (typeof VOID_TAGS)[number];
@@ -35,11 +49,24 @@ interface Profile {
   readonly attributes: readonly string[];
 }
 
-const FRAGMENT: Profile = Object.freeze({ containers: CONTAINER_TAGS, voids: VOID_TAGS, attributes: ATTRIBUTE_NAMES });
+const FRAGMENT: Profile = Object.freeze({
+  containers: Object.freeze([...CONTAINER_TAGS]),
+  voids: Object.freeze([...VOID_TAGS]),
+  attributes: Object.freeze([...ATTRIBUTE_NAMES]),
+});
 const PAGE: Profile = Object.freeze({
   containers: Object.freeze([...CONTAINER_TAGS, ...PAGE_CONTAINER_TAGS]),
   voids: Object.freeze([...VOID_TAGS, ...PAGE_VOID_TAGS]),
   attributes: Object.freeze([...ATTRIBUTE_NAMES, ...PAGE_ATTRIBUTE_NAMES]),
+});
+
+/**
+ * Povolené značky a atribúty – jediný zdroj pravdy aj pre bránu tlače (ADR-0016 bod 7). `fragment` = bloky,
+ * `page` = celá stránka (fragment + kostra). Hlboko zmrazené. / The allowlists, shared with the print gate.
+ */
+export const HTML_ALLOWLIST = Object.freeze({
+  fragment: Object.freeze({ containers: FRAGMENT.containers, voids: FRAGMENT.voids, attributes: FRAGMENT.attributes }),
+  page: Object.freeze({ containers: PAGE.containers, voids: PAGE.voids, attributes: PAGE.attributes }),
 });
 
 const SPECIAL = /[&<>"']/g;
