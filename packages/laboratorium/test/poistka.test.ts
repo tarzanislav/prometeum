@@ -1,28 +1,33 @@
 // Testy poistky rozsahu (ADR-0020, bod 3): cudzí hostiteľ, IP mimo loopbacku, presmerovanie, DNS rebinding, podvrhnutý
-// cieľ, prihlasovacie hlavičky a živý režim bez súhlasu sú odmietnuté. Servery sú len v tomto procese na 127.0.0.1.
-// Scope-guard tests: foreign hosts, non-loopback IPs, redirects, DNS rebinding, forged targets, credentials and live
-// mode without consent are refused. Only in-process servers on 127.0.0.1.
+// cieľ či server bez kľúča behu, prihlasovacie hlavičky, metódy mimo množiny a živý režim bez súhlasu sú odmietnuté;
+// statický test pustí sieť len cez poistku. Servery sú len v tomto procese na 127.0.0.1 (skutočný workerd: rychla).
+// Scope-guard tests: foreign hosts, non-loopback IPs, redirects, DNS rebinding, forged or unverified servers,
+// credentials, methods outside the set and live mode without consent are refused; a static test keeps the network in
+// the guard. Only in-process servers on 127.0.0.1 (the real workerd is tested in rychla.test.ts).
 import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
-import type { IncomingMessage, Server, ServerResponse } from 'node:http';
-import { join } from 'node:path';
+import type { IncomingHttpHeaders, IncomingMessage, Server, ServerResponse } from 'node:http';
+import { join, posix, sep } from 'node:path';
 import { after, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
   ChybaPoistky,
   MAX_ZIVA_RYCHLOST,
+  RIADENIE,
   USER_AGENT,
   ZIVE_CIELE,
+  inodyPocuvajucich,
   jeLoopback,
   overLoopback,
   overZivyRezim,
   posli,
   posliSurovo,
-  spustiServer,
   spustiServerProcesu,
+  spustiWorkerd,
   zatvorCiel,
 } from '../src/poistka.ts';
-import type { Ciel, Preklad } from '../src/poistka.ts';
+import type { Ciel, PodvrhServera, Preklad } from '../src/poistka.ts';
+import { rozober } from './support/importy.ts';
 
 const servery: Server[] = [];
 after(async () => {
@@ -61,8 +66,15 @@ describe('loopback', () => {
     await odmietne(() => overLoopback(''), 'ciel.zleMeno');
   });
 
-  it('meno musí viesť len na loopback (ochrana pred DNS rebinding)', async () => {
+  it('meno musí viesť len na loopback a preloží sa raz (ochrana pred DNS rebinding)', async () => {
     assert.equal(await overLoopback('lab.test', preklad(['127.0.0.1', '::1'])), '127.0.0.1');
+    let volania = 0;
+    const rebinding: Preklad = () => {
+      volania += 1;
+      return Promise.resolve([{ address: volania === 1 ? '127.0.0.1' : '93.184.216.34', family: 4 }]);
+    };
+    assert.equal(await overLoopback('rebind.test', rebinding), '127.0.0.1');
+    assert.equal(volania, 1);
     await odmietne(() => overLoopback('rebind.test', preklad(['127.0.0.1', '93.184.216.34'])), 'ciel.menoMimoLoopbacku');
     await odmietne(() => overLoopback('evil.example', preklad(['93.184.216.34'])), 'ciel.menoMimoLoopbacku');
     await odmietne(() => overLoopback('prazdne.test', preklad([])), 'ciel.menoMimoLoopbacku');
@@ -74,54 +86,167 @@ describe('loopback', () => {
   });
 });
 
-describe('ciele – len servery spustené laboratóriom', () => {
-  it('meno sa preloží raz – druhá odpoveď DNS (von) sa už nepoužije', async () => {
-    const { ciel: skutocny } = await server((_req, res) => res.end('ok'));
-    let volania = 0;
-    const rebinding: Preklad = () => {
-      volania += 1;
-      return Promise.resolve([{ address: volania === 1 ? '127.0.0.1' : '93.184.216.34', family: 4 }]);
-    };
-    let zatvoreny = false;
-    const { ciel } = await spustiServer(() => ({ listen: () => Promise.resolve({ url: new URL(`http://rebind.test:${skutocny.port}/`) }), close: () => Promise.resolve() }), rebinding);
-    assert.equal(ciel.ip, '127.0.0.1');
-    for (let i = 0; i < 3; i += 1) assert.equal((await posli(ciel, { hostitel: 'kniznica.prometeum.app', cesta: '/' })).telo.toString(), 'ok');
-    assert.equal(volania, 1);
-    await odmietne(
-      () =>
-        spustiServer(() => ({
-          listen: () => Promise.resolve({ url: new URL('http://10.0.0.1:8080/') }),
-          close: () => {
-            zatvoreny = true;
-            return Promise.resolve();
-          },
-        })),
-      'ciel.nieJeLoopback',
-    );
-    assert.equal(zatvoreny, true, 'server s cudzou adresou sa hneď zavrie');
-    zatvorCiel(ciel);
+/** Lokálny záznamník – cudzí server, ktorý len zapíše, čo prišlo (spojenia aj požiadavky). / A local recorder. */
+interface Zaznamnik {
+  readonly port: number;
+  readonly prijate: { readonly metoda: string; readonly cesta: string; readonly hlavicky: IncomingHttpHeaders }[];
+  spojenia: number;
+}
+
+async function zaznamnik(odpoved: (req: IncomingMessage, res: ServerResponse) => void): Promise<Zaznamnik> {
+  const prijate: Zaznamnik['prijate'] = [];
+  const { ciel, server: s } = await server((req, res) => {
+    prijate.push({ metoda: req.method ?? '', cesta: req.url ?? '', hlavicky: req.headers });
+    odpoved(req, res);
+  });
+  const vysledok: Zaznamnik = { port: ciel.port, prijate, spojenia: 0 };
+  s.on('connection', () => {
+    vysledok.spojenia += 1;
+  });
+  // Záznamník nie je cieľ laboratória – jeho cieľ sa hneď zavrie. / The recorder is not a target.
+  zatvorCiel(ciel);
+  return vysledok;
+}
+
+/** Podvrhnutý „harness“ s listen() na zadanú adresu; počíta zatvorenia. / A forged harness. */
+function podvrh(url: string, ine: Omit<PodvrhServera, 'vytvor'> = {}): { podvrh: PodvrhServera; zatvorenia: () => number } {
+  let zatvorenia = 0;
+  const vytvor = () => ({
+    listen: () => Promise.resolve({ url: new URL(url) }),
+    close: () => {
+      zatvorenia += 1;
+      return Promise.resolve();
+    },
+  });
+  return { podvrh: { ...ine, vytvor }, zatvorenia: () => zatvorenia };
+}
+
+/** Konfigurácia pre podvrh – workerd sa s podvrhom nespúšťa. / Unused with a forged server. */
+const KONFIGURACIA = { koren: '/neexistuje', konfiguracia: {} } as const;
+const VYZVA = /^\/identita\?vyzva=[0-9a-f]{64}$/;
+
+describe('ciele – len servery, ktoré poistka spustila a overila', () => {
+  it('podvrh s listen() na cudzí lokálny server: ciel.neoverenyServer; na Linuxe záznamník nedostane nič', async () => {
+    const z = await zaznamnik((_req, res) => res.end('0'.repeat(64)));
+    const p = podvrh(`http://127.0.0.1:${z.port}/`);
+    await odmietne(() => spustiWorkerd(KONFIGURACIA, p.podvrh), 'ciel.neoverenyServer');
+    assert.equal(p.zatvorenia(), 1, 'neoverený server sa zavrie');
+    if (process.platform === 'linux') {
+      // Socket záznamníka patrí tomuto procesu, nie potomkovi – kontrola /proc ho odmietne skôr než výzvu.
+      assert.equal(z.spojenia, 0);
+      assert.deepEqual(z.prijate, []);
+    } else {
+      assert.ok(z.prijate.length <= 1 && z.prijate.every((x) => VYZVA.test(x.cesta)), JSON.stringify(z.prijate));
+    }
+    // Ani meno, ktoré vedie na loopback, nepomôže. / A loopback name does not help either.
+    await odmietne(() => spustiWorkerd(KONFIGURACIA, podvrh(`http://localhost:${z.port}/`).podvrh), 'ciel.neoverenyServer');
   });
 
-  it('adresa servera len http bez prihlasovacích údajov a s platným portom', async () => {
-    const harness = (url: string) => () => ({ listen: () => Promise.resolve({ url: new URL(url) }), close: () => Promise.resolve() });
-    await odmietne(() => spustiServer(harness('https://127.0.0.1:8443/')), 'ciel.zlaAdresa');
-    await odmietne(() => spustiServer(harness('http://user:heslo@127.0.0.1:8080/')), 'ciel.zlaAdresa');
-    await odmietne(() => spustiServer(harness('ftp://127.0.0.1/')), 'ciel.zlaAdresa');
-    const bezPortu = await spustiServer(harness('http://127.0.0.1/'));
-    assert.equal(bezPortu.ciel.port, 80);
-    zatvorCiel(bezPortu.ciel);
+  it('aj keď kontrola /proc prejde, záznamník dostane len jednu výzvu bez kľúča a zlá, neskorá či presmerovaná odpoveď neprejde', async () => {
+    const { ciel: inyCiel, server: iny } = await server((_req, res) => res.end('0'.repeat(64)));
+    let navstevyInde = 0;
+    iny.on('request', () => (navstevyInde += 1));
+    const odpovede: [string, (req: IncomingMessage, res: ServerResponse) => void][] = [
+      ['nesprávny HMAC', (_req, res) => res.end('0'.repeat(64))],
+      ['veľké písmená', (_req, res) => res.end('A'.repeat(64))],
+      ['nový riadok navyše', (_req, res) => res.end(`${'0'.repeat(64)}\n`)],
+      ['priveľké telo', (_req, res) => res.end('0'.repeat(100_000))],
+      ['404', (_req, res) => res.writeHead(404).end('0'.repeat(64))],
+      ['presmerovanie', (req, res) => res.writeHead(302, { Location: `http://127.0.0.1:${inyCiel.port}${req.url ?? '/'}` }).end()],
+      ['oneskorená odpoveď', (_req, res) => setTimeout(() => res.end('0'.repeat(64)), 1000)],
+      ['bez odpovede', () => {}],
+      ['zavreté spojenie', (req) => req.socket.destroy()],
+    ];
+    const vyzvy = new Set<string>();
+    for (const [nazov, odpoved] of odpovede) {
+      const z = await zaznamnik(odpoved);
+      const p = podvrh(`http://127.0.0.1:${z.port}/`, { vlastnikSocketu: () => Promise.resolve(true), limitMs: 200 });
+      await assert.rejects(() => spustiWorkerd(KONFIGURACIA, p.podvrh), (error: unknown) => error instanceof ChybaPoistky && error.kod === 'ciel.neoverenyServer', nazov);
+      assert.equal(p.zatvorenia(), 1, nazov);
+      assert.equal(z.prijate.length, 1, nazov);
+      const [vyzva] = z.prijate;
+      assert.equal(vyzva?.metoda, 'GET', nazov);
+      assert.match(vyzva?.cesta ?? '', VYZVA, nazov);
+      assert.equal(vyzva?.hlavicky['host'], RIADENIE, nazov);
+      assert.equal(vyzva?.hlavicky['user-agent'], USER_AGENT, nazov);
+      for (const meno of ['x-laboratorium-riadenie', 'authorization', 'cookie']) assert.equal(vyzva?.hlavicky[meno], undefined, `${nazov}: ${meno}`);
+      vyzvy.add(vyzva?.cesta ?? '');
+    }
+    assert.equal(vyzvy.size, odpovede.length, 'každá výzva je nová');
+    assert.equal(navstevyInde, 0, 'presmerovanie sa nenasleduje');
+    zatvorCiel(inyCiel);
+  });
+
+  it('adresa servera: len http na loopbacku bez prihlasovacích údajov a s platným portom; inak sa server zavrie', async () => {
+    const pripady: [string, string][] = [
+      ['https://127.0.0.1:8443/', 'ciel.zlaAdresa'],
+      ['http://user:heslo@127.0.0.1:8080/', 'ciel.zlaAdresa'],
+      ['ftp://127.0.0.1/', 'ciel.zlaAdresa'],
+      ['http://127.0.0.1:0/', 'ciel.zlyPort'],
+      ['http://10.0.0.1:8080/', 'ciel.nieJeLoopback'],
+      ['http://[2001:db8::1]:8080/', 'ciel.nieJeLoopback'],
+    ];
+    for (const [url, kod] of pripady) {
+      const p = podvrh(url);
+      await odmietne(() => spustiWorkerd(KONFIGURACIA, p.podvrh), kod);
+      assert.equal(p.zatvorenia(), 1, url);
+    }
+    // Port, na ktorom nikto nepočúva: /proc nenájde socket, výzva sa nespojí. / Nobody listens on the port.
+    const { ciel, server: s } = await spustiServerProcesu((_req, res) => res.end());
+    await new Promise((resolve) => s.close(resolve));
+    zatvorCiel(ciel);
+    await odmietne(() => spustiWorkerd(KONFIGURACIA, podvrh(`http://127.0.0.1:${ciel.port}/`).podvrh), 'ciel.neoverenyServer');
+  });
+
+  it('server, ktorý nevie spustiť listen(), sa zavrie a cieľ nevznikne', async () => {
+    let zatvoreny = false;
+    const zly: PodvrhServera = {
+      vytvor: () => ({
+        listen: () => Promise.reject(new Error('port obsadený')),
+        close: () => {
+          zatvoreny = true;
+          return Promise.resolve();
+        },
+      }),
+    };
+    await assert.rejects(() => spustiWorkerd(KONFIGURACIA, zly), /port obsadený/);
+    assert.equal(zatvoreny, true);
   });
 
   it('podvrhnutý či zatvorený cieľ neprejde', async () => {
     const { ciel } = await server((_req, res) => res.end('ok'));
-    const podvrh = { druh: 'lokalny', ip: '127.0.0.1', port: ciel.port } as const;
-    await odmietne(() => posli(podvrh, { hostitel: 'x.prometeum.app', cesta: '/' }), 'ciel.nespustilLaboratorium');
-    await odmietne(() => posliSurovo(podvrh, { hostitel: 'x.prometeum.app', cesta: '/' }), 'ciel.nespustilLaboratorium');
+    const podvrhCiela = { druh: 'lokalny', ip: '127.0.0.1', port: ciel.port } as const;
+    await odmietne(() => posli(podvrhCiela, { hostitel: 'x.prometeum.app', cesta: '/' }), 'ciel.nespustilLaboratorium');
+    await odmietne(() => posliSurovo(podvrhCiela, { hostitel: 'x.prometeum.app', cesta: '/' }), 'ciel.nespustilLaboratorium');
     await odmietne(() => posli({ ...ciel }, { hostitel: 'x.prometeum.app', cesta: '/' }), 'ciel.nespustilLaboratorium');
     zatvorCiel(ciel);
     zatvorCiel(ciel);
-    zatvorCiel(podvrh);
+    zatvorCiel(podvrhCiela);
     await odmietne(() => posli(ciel, { hostitel: 'x.prometeum.app', cesta: '/' }), 'ciel.zatvoreny');
+  });
+
+  it('cieľ nesie IP – pri odosielaní sa meno neprekladá', async () => {
+    const { ciel } = await server((_req, res) => res.end('ok'));
+    assert.equal(ciel.ip, '127.0.0.1');
+    for (let i = 0; i < 3; i += 1) assert.equal((await posli(ciel, { hostitel: 'kniznica.prometeum.app', cesta: '/' })).telo.toString(), 'ok');
+  });
+
+  it('tabuľka /proc/net/tcp a tcp6: len počúvajúce sockety na porte', () => {
+    const hlavicka = '  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode';
+    const tcp = [
+      hlavicka,
+      '   0: 0100007F:9D15 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 281854 1 0000000000000000 100 0 0 10 0',
+      '   1: 0100007F:9D15 0100007F:A000 01 00000000:00000000 00:00000000 00000000  1000        0 281458 1 0000000000000000 20 4 30 10 -1',
+      '   2: 00000000:0050 00000000:0000 0A 00000000:00000000 00:00000000 00000000     0        0 12345 1 0000000000000000 100 0 0 10 0',
+      '   3: nezmysel',
+      '',
+    ].join('\n');
+    const tcp6 = [hlavicka, '   0: 00000000000000000000000001000000:9D15 00000000000000000000000000000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 99999 1 0000000000000000 100 0 0 10 0'].join('\n');
+    assert.deepEqual(inodyPocuvajucich(tcp, 0x9d15), ['281854']);
+    assert.deepEqual(inodyPocuvajucich(tcp, 80), ['12345']);
+    assert.deepEqual(inodyPocuvajucich(tcp6, 0x9d15), ['99999']);
+    assert.deepEqual(inodyPocuvajucich(tcp, 1), []);
+    assert.deepEqual(inodyPocuvajucich('', 80), []);
   });
 });
 
@@ -147,8 +272,7 @@ describe('posli – jediné odoslanie', () => {
   it('odmietne zlú metódu, absolútnu adresu (proxy), zlého hostiteľa a prihlasovacie hlavičky', async () => {
     const { ciel } = await server((_req, res) => res.end('ok'));
     const zaklad = { hostitel: 'kniznica.prometeum.app', cesta: '/' };
-    await odmietne(() => posli(ciel, { ...zaklad, metoda: 'get' }), 'poziadavka.zlaMetoda');
-    await odmietne(() => posli(ciel, { ...zaklad, metoda: 'GET /x HTTP/1.1\r\n' }), 'poziadavka.zlaMetoda');
+    for (const metoda of ['get', 'CONNECT', 'TRACE', 'PROPFIND', 'GET /x HTTP/1.1\r\n']) await odmietne(() => posli(ciel, { ...zaklad, metoda }), 'poziadavka.zlaMetoda');
     await odmietne(() => posli(ciel, { ...zaklad, cesta: 'http://evil.example/' }), 'poziadavka.zlaCesta');
     await odmietne(() => posli(ciel, { ...zaklad, cesta: '*' }), 'poziadavka.zlaCesta');
     await odmietne(() => posli(ciel, { ...zaklad, hostitel: '' }), 'poziadavka.zlyHostitel');
@@ -261,24 +385,110 @@ describe('živý režim (V8) – bez súhlasu vlastníka sa nespustí', () => {
   });
 });
 
+// Biely zoznam modulov balíka (ADR-0020, bod 3.1). Sieť a procesy len tam, kde sú vymenované; `import type` sa pri
+// spustení zmaže, preto ho zoznam nerieši. Relatívne importy v rámci balíka sa kontrolujú v cieľovom súbore, mimo
+// balíka len vymenované súbory (bez siete). / The package import whitelist; network and processes only where listed.
+const BALIK = 'packages/laboratorium';
+const VSADE: ReadonlySet<string> = new Set(['node:assert/strict', 'node:test', 'node:fs', 'node:fs/promises', 'node:path', 'node:url', 'node:zlib', 'node:crypto', '@prometeum/jadro', '@prometeum/tlac']);
+const LEN_V: Readonly<Record<string, readonly string[]>> = {
+  'node:http': ['src/poistka.ts'],
+  'node:net': ['src/poistka.ts'],
+  'node:dns/promises': ['src/poistka.ts'],
+  wrangler: ['src/poistka.ts'],
+  'node:child_process': ['scripts/lab.ts'],
+};
+const MIMO_BALIKA: ReadonlySet<string> = new Set([
+  'packages/jadro/src/tlac/brana.ts',
+  'packages/jadro/src/tlac/cesta.ts',
+  'packages/jadro/test/support/cas.ts',
+  'packages/tlac/scripts/tlac.ts',
+  'packages/tlac/test/support/portal.ts',
+  'packages/verejna/src/headers.ts',
+  'packages/verejna/src/index.ts',
+  'packages/verejna/src/podavanie.ts',
+  'scripts/retazec.mjs',
+]);
+
+/** Porušenia bieleho zoznamu v súbore `subor` (cesta v balíku s „/“). / Whitelist violations of one file. */
+function porusenia(subor: string, zdroj: string): string[] {
+  const rozbor = rozober(zdroj);
+  const vysledok = [...rozbor.porusenia];
+  for (const modul of rozbor.moduly) {
+    if (modul.lenTyp) continue;
+    const spec = modul.specifikator;
+    if (spec.startsWith('./') || spec.startsWith('../')) {
+      const cesta = posix.join(BALIK, posix.dirname(subor), spec);
+      if (cesta.startsWith(`${BALIK}/`) || MIMO_BALIKA.has(cesta)) continue;
+    } else if (VSADE.has(spec) || LEN_V[spec]?.includes(subor)) continue;
+    vysledok.push(`${modul.riadok}: modul ${spec}`);
+  }
+  return vysledok;
+}
+
 describe('statická kontrola – sieť len cez poistku', () => {
-  it('mimo src/poistka.ts nikto nevolá fetch, http(s), net, tls, dgram ani http2', async () => {
-    const balik = fileURLToPath(new URL('../', import.meta.url));
-    const subory: string[] = [];
+  it('každý súbor balíka importuje len moduly z bieleho zoznamu a nemá cestu do siete mimo poistky', async () => {
+    const koren = fileURLToPath(new URL('../', import.meta.url));
+    const zistene: Record<string, string[]> = {};
+    let pocet = 0;
     for (const priecinok of ['src', 'scripts', 'test', 'worker']) {
-      for (const meno of await readdir(join(balik, priecinok), { recursive: true })) if (/\.(?:ts|mjs)$/.test(meno)) subory.push(join(priecinok, meno));
+      for (const meno of await readdir(join(koren, priecinok), { recursive: true })) {
+        if (!/\.(?:ts|mts|mjs|js|cjs|cts)$/.test(meno)) continue;
+        const subor = [priecinok, ...meno.split(sep)].join('/');
+        pocet += 1;
+        const zle = porusenia(subor, await readFile(join(koren, subor), 'utf8'));
+        if (zle.length > 0) zistene[subor] = zle;
+      }
     }
-    // Volanie globálneho fetch (nie definícia metódy „fetch(request, env, ctx) {“ vo vstupe Workera). / A global fetch call.
-    const ZAKAZANE = /(?<![.\w])fetch\s*\((?![^)]*\)\s*\{)|node:(?:https?|https|http2|net|tls|dgram)['"]|\bundici\b|\bWebSocket\b|\bEventSource\b|\.(?:dispatchFetch|getPlatformProxy)\b/;
-    // Harness (Wrangler) a vstup Workera nesmú posielať požiadavky mimo poistky: server.fetch je zakázané.
-    const HARNESS = /\bserver\.fetch\b|\bharness\.fetch\b|getWorker\(\)\.fetch/;
-    const porusenia = [];
-    for (const subor of subory) {
-      if (subor === join('src', 'poistka.ts') || subor === join('test', 'poistka.test.ts')) continue;
-      const text = (await readFile(join(balik, subor), 'utf8')).replace(/^\s*\/\/.*$/gm, '');
-      if (ZAKAZANE.test(text) || HARNESS.test(text)) porusenia.push(subor);
-    }
-    assert.deepEqual(porusenia, []);
-    assert.ok(subory.length >= 8, String(subory.length));
+    assert.deepEqual(zistene, {});
+    assert.ok(pocet >= 15, String(pocet));
+  });
+
+  it('obchádzky zo správy Strážcu a podobné neprejdú (na reťazcoch, bez súborov)', () => {
+    const zle: [string, string][] = [
+      ['src/x.ts', "import http from 'http';\nhttp.get('http://example.com/');"],
+      ['src/x.ts', "import { request } from 'node:https';"],
+      ['src/ciel.ts', "import http from 'node:http';"],
+      ['src/x.ts', "import { spawn } from 'node:child_process';\nspawn('curl', ['https://example.com/']);"],
+      ['test/x.test.ts', "import { execFileSync } from 'child_process';\nexecFileSync('curl', ['https://example.com/']);"],
+      ['src/x.ts', "globalThis['fet' + 'ch']('https://example.com/');"],
+      ['src/x.ts', "await globalThis.fetch('https://example.com/');"],
+      ['src/x.ts', "const g = globalThis;\ng.fetch('https://example.com/');"],
+      ['src/x.ts', 'const { fetch: f } = globalThis;'],
+      ['worker/x.mjs', "self['fetch']('https://example.com/');"],
+      ['src/x.ts', "await fetch('https://example.com/');"],
+      ['src/x.ts', 'const f = fetch;'],
+      ['src/x.ts', "\\u0066etch('https://example.com/');"],
+      ['src/x.ts', "await import('node:' + 'http');"],
+      ['src/x.ts', 'await import(`node:http`);'],
+      ['src/x.ts', "await import('node:net');"],
+      ['src/x.ts', "export { request } from 'node:http';"],
+      ['src/x.ts', "export * from 'undici';"],
+      ['src/x.ts', "import 'node:tls';"],
+      ['src/x.ts', 'const r = require;'],
+      ['src/x.ts', "require('node:http');"],
+      ['src/x.ts', "new Function('return fe' + 'tch')();"],
+      ['src/x.ts', "eval('fetch')('https://example.com/');"],
+      ['src/x.ts', "process.binding('tcp_wrap');"],
+      ['src/x.ts', "process['binding']('tcp_wrap');"],
+      ['src/x.ts', "new WebSocket('wss://example.com/');"],
+      ['src/x.ts', "import x from '../../../../mimo.ts';"],
+      ['src/x.ts', "import x from '../../verejna/src/zapis.ts';"],
+      ['worker/x.mjs', "import { connect } from 'cloudflare:sockets';"],
+    ];
+    for (const [subor, zdroj] of zle) assert.notDeepEqual(porusenia(subor, zdroj), [], zdroj);
+  });
+
+  it('komentáre, reťazce, šablóny, RegExp, metóda fetch Workera a vymenované moduly prejdú', () => {
+    const dobre: [string, string][] = [
+      ['src/poistka.ts', "import http from 'node:http';\nconst { createTestHarness } = await import('wrangler');"],
+      ['scripts/lab.ts', "import { execFileSync } from 'node:child_process';"],
+      ['test/x.test.ts', "import type { IncomingMessage } from 'node:http';\nexport type { Server } from 'node:http';"],
+      ['src/x.ts', "// import http from 'http'\nconst a = 'globalThis.fetch'; /* fetch('x') */ const b = /fetch\\(|['\"]/u; const c = `${a}fetch${`${b}`}`;"],
+      ['worker/x.mjs', 'export default {\n  fetch(request, env, ctx) {\n    return worker.fetch(request, env, ctx);\n  },\n};\nconst assets = { fetch: () => null };'],
+      ['src/x.ts', "const u = new URL('./a.ts', import.meta.url); const x = a / 2 / b; process.env['X'] = '1'; globalThis.structuredClone(x);"],
+      ['src/ciel.ts', "await import(String(new URL('../../../scripts/retazec.mjs', import.meta.url)));"],
+      ['src/x.ts', "import { posli } from './poistka.ts';\nexport { posli };\nexport * from './ciel.ts';"],
+    ];
+    for (const [subor, zdroj] of dobre) assert.deepEqual(porusenia(subor, zdroj), [], zdroj);
   });
 });

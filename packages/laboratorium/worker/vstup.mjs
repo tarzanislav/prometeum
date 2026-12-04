@@ -2,15 +2,19 @@
 // Produkčný vytvorWorker() z packages/verejna/src/index.ts s testovacím registrom (worker/register.json; produkčný
 // portaly/register.json ostáva „preparing“). Obal väzieb len tu, nie v produkčnom kóde: počíta operácie R2 (get podľa
 // druhu a kľúča) a na pokyn laboratória simuluje výpadok či oneskorenie R2 a výpadok ASSETS. Riadiaci hostiteľ
-// laboratorium.invalid (RFC 2606) prijme len hlavičku s jednorazovým kľúčom behu (premenná LAB_TOKEN – nie je to
-// prihlasovací údaj, platí len pre tento lokálny proces).
+// laboratorium.invalid (RFC 2606) má kľúč behu (premenná LAB_TOKEN, 32 náhodných bajtov v hex od poistky – nie je to
+// prihlasovací údaj, platí len pre tento lokálny proces): na výzvu /identita?vyzva=… odpovie HMAC-SHA-256(kľúč, výzva)
+// (Web Crypto) – tak poistka overí, že hovorí s workerd, ktorý sama spustila, bez toho, aby kľúč poslala; ostatné
+// riadiace cesty prijme len s hlavičkou s kľúčom behu.
 // Laboratory Worker entry, local only: the production factory with a test registry; counts R2 reads and injects
-// R2/ASSETS faults on request. The control host accepts only the per-run nonce header.
+// R2/ASSETS faults on request. The control host answers the identity challenge with an HMAC of the per-run key and
+// accepts other control requests only with the key header.
 import register from './register.json' with { type: 'json' };
 import { vytvorWorker } from '../../verejna/src/index.ts';
 
 const RIADENIE = 'laboratorium.invalid';
 const HLAVICKA = 'X-Laboratorium-Riadenie';
+const HEX_64 = /^[0-9a-f]{64}$/;
 const worker = vytvorWorker(register);
 const nastavenie = { vypadokR2: false, oneskorenieR2Ms: 0, vypadokAssets: false };
 const pocty = { get: 0, manifest: 0, objekty: 0, chyby: 0, kluce: new Map() };
@@ -56,11 +60,26 @@ function riadenie(url) {
   return new Response(null, { status: 404 });
 }
 
+/**
+ * Odpoveď na výzvu identity: HMAC-SHA-256(kľúč behu, výzva) v hex. Kľúč z tejto funkcie nikdy neodíde.
+ * The identity answer: HMAC-SHA-256 of the challenge under the run key, as hex.
+ */
+async function identita(vyzva, klucHex) {
+  if (!HEX_64.test(vyzva)) return new Response(null, { status: 400 });
+  const kluc = Uint8Array.from({ length: 32 }, (_, i) => Number.parseInt(klucHex.slice(2 * i, 2 * i + 2), 16));
+  const hmac = await crypto.subtle.importKey('raw', kluc, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const podpis = new Uint8Array(await crypto.subtle.sign('HMAC', hmac, new TextEncoder().encode(vyzva)));
+  const hex = Array.from(podpis, (bajt) => bajt.toString(16).padStart(2, '0')).join('');
+  return new Response(hex, { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } });
+}
+
 export default {
   fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.hostname === RIADENIE) {
-      if (request.headers.get(HLAVICKA) !== env.LAB_TOKEN || typeof env.LAB_TOKEN !== 'string') return new Response(null, { status: 403 });
+      if (typeof env.LAB_TOKEN !== 'string' || !HEX_64.test(env.LAB_TOKEN)) return new Response(null, { status: 403 });
+      if (url.pathname === '/identita') return identita(url.searchParams.get('vyzva') ?? '', env.LAB_TOKEN);
+      if (request.headers.get(HLAVICKA) !== env.LAB_TOKEN) return new Response(null, { status: 403 });
       return riadenie(url);
     }
     const obalene = { ...env, ZVEREJNENE: obalR2(env), ASSETS: nastavenie.vypadokAssets ? zlyhaneAssets : env.ASSETS };

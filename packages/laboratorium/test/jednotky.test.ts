@@ -1,14 +1,13 @@
 // Jednotkové testy laboratória: histogram, generátor s otvorenou slučkou, meranie z /proc, model nákladov T35,
 // základ (zaklad.json) a nástroje T09. Servery len v tomto procese cez poistku. / Unit tests of the Laboratory parts.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { after, describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { spustiZataz } from '../src/generator.ts';
 import { Histogram } from '../src/histogram.ts';
-import { cpuProcesuMs, potomkovia, rssProcesuKb, snimka } from '../src/meranie.ts';
+import { cpuProcesuMs, potomkovia, rssProcesuKb, snimka, vsetciPotomkovia } from '../src/meranie.ts';
 import { CENNIK, KRITERIUM_JEDNA_IP_USD, maxCpuPreJednuIp, modelT35, nakladZaDen } from '../src/naklady.ts';
 import { spustiServerProcesu, zatvorCiel } from '../src/poistka.ts';
 import { literalyRegExp, prehliadkaRegExp, zmerajRast } from '../src/redos.ts';
@@ -107,19 +106,30 @@ describe('generátor záťaže (otvorená slučka)', () => {
 });
 
 describe('meranie z /proc', { skip: !existsSync('/proc/self/stat') }, () => {
+  // Bez node:child_process (ten smie len scripts/lab.ts): meraný potomok je tento proces – dieťa svojho rodiča.
+  // Without child processes: the measured child is this very process, a child of its parent.
   it('nájde potomka podľa mena a zmeria jeho CPU a pamäť', async () => {
-    const dieta = spawn(process.execPath, ['-e', 'let x = 0; const k = Date.now() + 300; while (Date.now() < k) x++; setTimeout(() => {}, 5000);'], { stdio: 'ignore' });
-    try {
-      await new Promise((resolve) => setTimeout(resolve, 400));
-      const pids = await potomkovia('node');
-      assert.ok(dieta.pid !== undefined && pids.includes(dieta.pid), JSON.stringify(pids));
-      assert.ok(((await cpuProcesuMs(dieta.pid as number)) ?? 0) > 50);
-      assert.ok(((await rssProcesuKb(dieta.pid as number)) ?? 0) > 1000);
-      const s = await snimka([dieta.pid as number]);
-      assert.ok((s.cpuMs ?? 0) > 50 && (s.rssKb ?? 0) > 1000 && s.generatorMs > 0);
-    } finally {
-      dieta.kill();
+    const meno = (await readFile('/proc/self/comm', 'utf8')).trim();
+    const koniec = Date.now() + 100;
+    for (let x = 0; Date.now() < koniec; x += 1);
+    const pids = await potomkovia(meno, { koren: '/proc', rodic: process.ppid });
+    assert.ok(pids.includes(process.pid), JSON.stringify(pids));
+    assert.ok(((await cpuProcesuMs(process.pid)) ?? 0) > 50);
+    assert.ok(((await rssProcesuKb(process.pid)) ?? 0) > 1000);
+    const s = await snimka([process.pid]);
+    assert.ok((s.cpuMs ?? 0) > 50 && (s.rssKb ?? 0) > 1000 && s.generatorMs > 0);
+  });
+
+  it('všetci potomkovia: deti aj vnúčatá, nikdy proces sám', async () => {
+    const stat = await readFile(`/proc/${process.ppid}/stat`, 'utf8');
+    const staryRodic = Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[1]);
+    if (staryRodic > 0) {
+      const vnucata = await vsetciPotomkovia({ koren: '/proc', rodic: staryRodic });
+      assert.ok(vnucata.includes(process.ppid) && vnucata.includes(process.pid), JSON.stringify(vnucata));
+      assert.ok(!vnucata.includes(staryRodic));
     }
+    assert.ok(!(await vsetciPotomkovia({ koren: '/proc', rodic: process.pid })).includes(process.pid));
+    assert.deepEqual(await vsetciPotomkovia({ koren: '/neexistuje', rodic: process.pid }), []);
   });
 
   it('chýbajúci proces či /proc = null, nie výnimka', async () => {
