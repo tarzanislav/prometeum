@@ -3,7 +3,7 @@
 // Page and site checker: collects issues in input order and runs the ADR-0011 rules on one shared validator,
 // so the node and character limits apply to the whole page. The block code itself is reused unchanged.
 import { LIMITS, record } from '../blocks/model.ts';
-import { StopValidation, Validator, asRecord, checkFields } from '../blocks/validator.ts';
+import { StopValidation, Validator, asRecord, checkFields, element, field } from '../blocks/validator.ts';
 import type { InputRecord } from '../blocks/validator.ts';
 import { LANGUAGES, isLanguage } from '../languages.ts';
 import type { Language } from '../languages.ts';
@@ -94,19 +94,23 @@ export class Checker {
 
 /**
  * Overí kontext od volajúceho (jazyky portálu, predvolený jazyk, počet kategórií témy) – obrana do hĺbky:
- * chybný kontext by inak pustil `kat-8` alebo jazyk mimo portálu. Každé pole prečíta raz.
- * Validates the caller's context once (defence in depth); returns undefined when it is unusable.
+ * chybný kontext by inak pustil `kat-8` alebo jazyk mimo portálu. Číta len vlastné polia a prvky, každé raz
+ * (znečistený Object.prototype ho nedoplní).
+ * Validates the caller's context once, own fields and elements only; returns undefined when it is unusable.
  */
 export function readContext(context: unknown, withCategories: boolean): CheckedContext | undefined {
   try {
     if (typeof context !== 'object' || context === null) return undefined;
-    const input = context as Readonly<Record<string, unknown>>;
-    const languages = input['languages'];
-    const defaultLanguage = input['defaultLanguage'];
-    const categories = withCategories ? input['categories'] : 0;
-    if (!Array.isArray(languages) || languages.length < 1 || languages.length > LANGUAGES.length) return undefined;
+    const input = context as InputRecord;
+    const languages = field(input, 'languages');
+    const defaultLanguage = field(input, 'defaultLanguage');
+    const categories = withCategories ? field(input, 'categories') : 0;
+    if (!Array.isArray(languages)) return undefined;
+    const length = languages.length;
+    if (length < 1 || length > LANGUAGES.length) return undefined;
     const list: Language[] = [];
-    for (const language of languages as readonly unknown[]) {
+    for (let index = 0; index < length; index += 1) {
+      const language = element(languages, index);
       if (!isLanguage(language) || list.includes(language)) return undefined;
       list.push(language);
     }

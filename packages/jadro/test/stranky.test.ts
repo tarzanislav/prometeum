@@ -278,6 +278,23 @@ describe('readContext()', () => {
     });
     assert.deepEqual(webIssues(webKniznice(), { languages: [], defaultLanguage: 'sk', categories: 0 }), [{ path: '', code: 'context.invalid' }]);
   });
+
+  it('reads own fields and elements only (prototype pollution)', () => {
+    const polluted = Object.prototype as Json;
+    try {
+      polluted['categories'] = 8;
+      polluted['defaultLanguage'] = 'sk';
+      polluted[1] = 'cs';
+      assert.equal(readContext({ languages: ['sk'], defaultLanguage: 'sk' }, true), undefined);
+      assert.equal(readContext({ languages: ['sk'], categories: 0 }, true), undefined);
+      assert.equal(readContext({ languages: ['sk', , ], defaultLanguage: 'sk', categories: 0 }, true), undefined);
+      assert.deepEqual(pageIssues(pageOf(), { languages: ['sk'], defaultLanguage: 'sk' } as unknown as PageContext), [{ path: '', code: 'context.invalid' }]);
+    } finally {
+      delete polluted['categories'];
+      delete polluted['defaultLanguage'];
+      delete polluted[1];
+    }
+  });
 });
 
 // Každý riadok: popis, vstup, očakávané chyby (presne). Na konci sa overí, že je pokrytý každý kód stránky.
