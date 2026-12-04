@@ -53,6 +53,15 @@ export function field(record: InputRecord, key: string): unknown {
   return Object.hasOwn(record, key) ? record[key] : undefined;
 }
 
+/**
+ * Prvok poľa – len vlastný. Diera v poli (`[a, , c]`) by inak prečítala `Object.prototype[1]` (prototype pollution),
+ * preto je ako chýbajúca hodnota (undefined) a overenie ju odmietne.
+ * An own array element only; a hole would read the prototype, so it counts as a missing value.
+ */
+export function element(array: readonly unknown[], index: number): unknown {
+  return Object.hasOwn(array, index) ? array[index] : undefined;
+}
+
 /** Obyčajný objekt (ako z JSON.parse), nie pole ani inštancia triedy. / A plain object such as JSON.parse creates. */
 export function asRecord(v: Validator, value: unknown, path: string): InputRecord | undefined {
   if (value === undefined) return v.report(path, 'field.missing');

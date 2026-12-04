@@ -8,13 +8,20 @@ it('exposes the public API', () => {
     'ALLOWED_METHODS',
     'BLOCK_TYPES',
     'CATALOGS',
+    'DAILY_SOURCES',
     'DEFAULT_LANGUAGE',
     'EMPTY_REGISTRY',
+    'ICONS',
     'ISSUE_CODES',
     'LANGUAGES',
     'LIMITS',
     'MARKS',
+    'MOTIFS',
+    'PAGE_ISSUE_CODES',
+    'PAGE_LIMITS',
+    'PAGE_SCHEMA_VERSION',
     'PORTAL_STATUSES',
+    'QUERY_SOURCES',
     'REGISTRY_ISSUE_CODES',
     'REGISTRY_LIMITS',
     'REGISTRY_SCHEMA_VERSION',
@@ -22,7 +29,9 @@ it('exposes the public API', () => {
     'RESERVED_NAMES',
     'RenderError',
     'SCHEMA_VERSION',
+    'SECTION_TYPES',
     'SECURITY_TXT_PATH',
+    'SURFACES',
     'classifyHost',
     'findPortal',
     'isLanguage',
@@ -31,13 +40,26 @@ it('exposes the public API', () => {
     'negotiateLanguage',
     'normalizeHost',
     'parseDocument',
+    'parsePage',
     'parseRegistry',
+    'parseWeb',
     'placeholderNames',
     'portalName',
     'renderDocument',
     'renderPage',
     'routeRequest',
   ]);
+});
+
+it('exports only deeply frozen objects, so nobody can change the rules at runtime', () => {
+  const unfrozen: string[] = [];
+  const visit = (value: unknown, path: string): void => {
+    if (typeof value !== 'object' || value === null) return;
+    if (!Object.isFrozen(value)) unfrozen.push(path);
+    for (const [key, child] of Object.entries(value)) visit(child, `${path}.${key}`);
+  };
+  for (const [name, value] of Object.entries(core)) visit(value, name);
+  assert.deepEqual(unfrozen, []);
 });
 
 it('parses and renders through the public API', () => {

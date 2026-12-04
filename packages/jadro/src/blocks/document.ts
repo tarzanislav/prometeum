@@ -13,7 +13,7 @@ import type { Block, ContentDocument, InlineContent } from './model.ts';
 import { BLOCKS, isBlockType } from './registry.ts';
 import type { BlockDefinition, RenderServices } from './registry.ts';
 import { parseImageSource } from './url.ts';
-import { StopValidation, Validator, asArray, asRecord, checkFields, field, isIdentifier } from './validator.ts';
+import { StopValidation, Validator, asArray, asRecord, checkFields, element, field, isIdentifier } from './validator.ts';
 
 export type ParseResult =
   | { readonly ok: true; readonly document: ContentDocument }
@@ -46,7 +46,7 @@ export function parseDocument(input: unknown): ParseResult {
   const v = new Validator();
   let document: ContentDocument | undefined;
   try {
-    document = readDocument(v, input);
+    document = readDocument(v, input, '');
   } catch (error) {
     // Výnimka zo vstupu (getter, Proxy…) znamená odmietnutie. / Anything thrown while reading the input means reject.
     if (!(error instanceof StopValidation)) v.issues.push(record({ path: '', code: 'document.unreadable' }));
@@ -56,19 +56,32 @@ export function parseDocument(input: unknown): ParseResult {
   return record({ ok: true, document });
 }
 
-function readDocument(v: Validator, input: unknown): ContentDocument | undefined {
-  const fields = input === undefined ? v.report('', 'type.notObject') : asRecord(v, input, '');
+/**
+ * Overí dokument vnorený do väčšieho vstupu (sekcia `text` stránky, ADR-0015) na validátore volajúceho: limity
+ * uzlov, znakov a chýb sú spoločné s celým vstupom a platia priebežne. Cesty chýb začínajú `path`. Výnimky
+ * nezachytáva (rieši ich volajúci). Interné – nie je vo verejnom API jadra.
+ * Validates a document nested in a larger input on the caller's validator, so limits are shared; internal.
+ */
+export function readNestedDocument(v: Validator, input: unknown, path: string): ContentDocument | undefined {
+  const document = readDocument(v, input, path);
+  if (document) VALIDATED.add(document);
+  return document;
+}
+
+function readDocument(v: Validator, input: unknown, path: string): ContentDocument | undefined {
+  const before = v.count;
+  const fields = input === undefined ? v.report(path, 'type.notObject') : asRecord(v, input, path);
   if (!fields) return undefined;
-  checkFields(v, fields, '', DOCUMENT_FIELDS);
+  checkFields(v, fields, path, DOCUMENT_FIELDS);
   const schema = field(fields, 'schema');
   if (schema !== SCHEMA_VERSION) {
     // Inú verziu schémy podľa pravidiel v1 neoverujeme. / Other schema versions are not checked against v1 rules.
-    return v.report('/schema', schema === undefined ? 'field.missing' : 'document.schemaUnsupported');
+    return v.report(`${path}/schema`, schema === undefined ? 'field.missing' : 'document.schemaUnsupported');
   }
   const language = field(fields, 'language');
-  if (!isLanguage(language)) v.report('/language', language === undefined ? 'field.missing' : 'document.languageUnsupported');
-  const blocks = readBlocks(v, field(fields, 'blocks'), '/blocks');
-  if (blocks === undefined || !isLanguage(language) || v.count > 0) return undefined;
+  if (!isLanguage(language)) v.report(`${path}/language`, language === undefined ? 'field.missing' : 'document.languageUnsupported');
+  const blocks = readBlocks(v, field(fields, 'blocks'), `${path}/blocks`);
+  if (blocks === undefined || !isLanguage(language) || v.count !== before) return undefined;
   return record({ schema: SCHEMA_VERSION, language, blocks });
 }
 
@@ -81,7 +94,7 @@ function readBlocks(v: Validator, value: unknown, path: string): readonly Block[
   const ids = new Set<string>();
   const blocks: Block[] = [];
   for (let index = 0; index < length; index += 1) {
-    const block = readBlock(v, items[index], `${path}/${index}`, ids);
+    const block = readBlock(v, element(items, index), `${path}/${index}`, ids);
     if (block) blocks.push(block);
   }
   return v.count === before ? Object.freeze(blocks) : undefined;

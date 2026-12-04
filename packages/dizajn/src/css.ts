@@ -3,13 +3,14 @@
 // constants, so no outside text can ever reach the stylesheet (portal input is numbers only).
 import { formatujOklch, naHex, type Oklch } from './farby.ts';
 import { MIERKY, POHYB, POHYB_ZNIZENY, SKUPINY_TOKENOV } from './skala.ts';
-import { FAREBNE_TOKENY, TEMY, TMAVE, type FarebnyToken, type TemaId, type Temy } from './temy.ts';
+import { FAREBNE_TOKENY, TEMY, jeTmava, type FarebnyToken, type TemaId, type Temy } from './temy.ts';
+import { nemenne } from './zaznam.ts';
 
 /** Poradie vrstiev; rovnaký riadok je na začiatku tokeny.css aj zaklad.css. / Cascade layer order. */
 export const PORADIE_VRSTIEV = '@layer tokeny, zaklad, rozlozenie, komponenty, pomocky;';
 
 /** Režim nútených farieb (Windows – kontrastné motívy): tokeny prevezmú systémové farby. */
-export const SYSTEMOVE_FARBY: Readonly<Record<FarebnyToken, string>> = {
+export const SYSTEMOVE_FARBY: Readonly<Record<FarebnyToken, string>> = nemenne({
   pozadie: 'Canvas',
   plocha: 'Canvas',
   'plocha-tlmena': 'Canvas',
@@ -30,7 +31,7 @@ export const SYSTEMOVE_FARBY: Readonly<Record<FarebnyToken, string>> = {
   'varovanie-plocha': 'Canvas',
   chyba: 'CanvasText',
   'chyba-plocha': 'Canvas',
-};
+});
 
 // Poradie pravidiel tém. Výber atribútom `data-tema` má vyššiu špecifickosť (0,2,0) než `:root`
 // v mediálnych dotazoch, preto vždy vyhrá voľba používateľa; bez atribútu rozhodne systém.
@@ -70,7 +71,7 @@ function pravidlaTem(temy: Temy, format: (farba: Oklch) => string, odsadenie: nu
   const riadky: string[] = [];
   for (const { tema, selektory, media } of PRAVIDLA_TEM) {
     const deklaracie = [
-      `color-scheme: ${TMAVE.has(tema) ? 'dark' : 'light'};`,
+      `color-scheme: ${jeTmava(tema) ? 'dark' : 'light'};`,
       ...FAREBNE_TOKENY.map((token) => `--farba-${token}: ${format(temy[tema][token])};`),
     ];
     riadky.push('', `${' '.repeat(odsadenie)}/* Téma: ${NAZVY_TEM[tema]} */`);

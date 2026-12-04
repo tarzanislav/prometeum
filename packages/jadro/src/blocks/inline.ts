@@ -6,7 +6,7 @@ import { LIMITS, MARKS, record } from './model.ts';
 import type { Inline, InlineContent, LineBreak, Link, LinkInline, Mark, TextSpan } from './model.ts';
 import { isInvisible } from './unicode.ts';
 import { parseHref } from './url.ts';
-import { asArray, asRecord, asText, checkFields, field } from './validator.ts';
+import { asArray, asRecord, asText, checkFields, element, field } from './validator.ts';
 import type { InputRecord, Validator } from './validator.ts';
 
 const TEXT_FIELDS = Object.freeze(['type', 'text', 'marks']);
@@ -42,7 +42,7 @@ function parseFlow<T extends Inline>(
   const before = v.count;
   const nodes: T[] = [];
   for (let index = 0; index < length; index += 1) {
-    const node = parseItem(v, items[index], `${path}/${index}`);
+    const node = parseItem(v, element(items, index), `${path}/${index}`);
     if (node) nodes.push(node);
   }
   if (v.count !== before) return undefined;
@@ -121,7 +121,7 @@ function parseMarks(v: Validator, value: unknown, path: string): readonly Mark[]
   const before = v.count;
   const seen = new Set<Mark>();
   for (let index = 0; index < length; index += 1) {
-    const mark: unknown = items[index];
+    const mark = element(items, index);
     if (!isMark(mark)) v.report(`${path}/${index}`, 'mark.unknown');
     else if (seen.has(mark)) v.report(`${path}/${index}`, 'mark.duplicate');
     else seen.add(mark);

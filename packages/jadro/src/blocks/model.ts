@@ -6,11 +6,11 @@ import type { Language } from '../languages.ts';
 export const SCHEMA_VERSION = 1;
 
 /** Typy blokov v1 (register v registry.ts). / Block types of schema v1. */
-export const BLOCK_TYPES = ['paragraph', 'heading', 'list', 'quote', 'image', 'divider'] as const;
+export const BLOCK_TYPES = Object.freeze(['paragraph', 'heading', 'list', 'quote', 'image', 'divider'] as const);
 export type BlockType = (typeof BLOCK_TYPES)[number];
 
 /** Značky textu v kanonickom poradí (vonkajšia → vnútorná). / Text marks in canonical order, outermost first. */
-export const MARKS = ['bold', 'italic', 'sub', 'sup', 'code'] as const;
+export const MARKS = Object.freeze(['bold', 'italic', 'sub', 'sup', 'code'] as const);
 export type Mark = (typeof MARKS)[number];
 
 /**

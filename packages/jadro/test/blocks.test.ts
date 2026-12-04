@@ -5,7 +5,7 @@ import { describe, it } from 'node:test';
 import { parseDocument } from '../src/blocks/document.ts';
 import { ISSUE_CODES } from '../src/blocks/issues.ts';
 import type { Issue, IssueCode } from '../src/blocks/issues.ts';
-import { BLOCK_TYPES, LIMITS } from '../src/blocks/model.ts';
+import { BLOCK_TYPES, LIMITS, MARKS } from '../src/blocks/model.ts';
 import type { ContentDocument } from '../src/blocks/model.ts';
 import { BLOCKS } from '../src/blocks/registry.ts';
 import { hasOnlyNullPrototypes, plain } from './support/plain.ts';
@@ -160,7 +160,7 @@ describe('parseDocument – valid documents', () => {
         },
       });
     parsed(watch(structuredClone(full), 'doc'));
-    const repeated = [...reads].filter(([key, count]) => count > 1 && !key.endsWith('.length'));
+    const repeated = [...reads].filter(([, count]) => count > 1);
     assert.deepEqual(repeated, []);
   });
 
@@ -179,6 +179,24 @@ describe('parseDocument – valid documents', () => {
     }
   });
 
+  it('treats array holes as missing values, also with a polluted Object.prototype', () => {
+    const polluted = Object.prototype as Json;
+    const cases: [unknown, unknown, Issue][] = [
+      [doc([para('a'), , para('c')]), para('b'), { path: '/blocks/1', code: 'field.missing' }],
+      [one(para('a', [text('x'), , text('z')])), { type: 'link', href: 'https://evil.example', content: [text('klik')] }, { path: '/blocks/0/content/1', code: 'field.missing' }],
+      [one(list([item(), , item()])), item([text('podvrh')]), { path: '/blocks/0/items/1', code: 'field.missing' }],
+      [one(para('a', [text('x', ['bold', , 'italic'])])), 'code', { path: '/blocks/0/content/0/marks/1', code: 'mark.unknown' }],
+    ];
+    for (const [input, injected, expected] of cases) {
+      polluted[1] = injected;
+      try {
+        assert.deepEqual(issuesOf(input), [expected]);
+      } finally {
+        delete polluted[1];
+      }
+    }
+  });
+
   it('never throws, even for hostile objects', () => {
     const revoked = Proxy.revocable({}, {});
     revoked.revoke();
@@ -187,6 +205,12 @@ describe('parseDocument – valid documents', () => {
     for (const input of [revoked.proxy, throwing, lying, doc([revoked.proxy])]) {
       assert.deepEqual(issuesOf(input), [{ path: '', code: 'document.unreadable' }]);
     }
+  });
+
+  it('freezes MARKS and BLOCK_TYPES, so changing an export cannot change validation', () => {
+    assert.throws(() => (MARKS as unknown as string[]).push('underline'), TypeError);
+    assert.throws(() => (BLOCK_TYPES as unknown as string[]).push('html'), TypeError);
+    assert.deepEqual(issuesOf(one(para('a', [text('x', ['underline'])]))), [{ path: '/blocks/0/content/0/marks/0', code: 'mark.unknown' }]);
   });
 
   it('keeps the registry and BLOCK_TYPES in sync', () => {
@@ -327,7 +351,7 @@ const CASES: readonly Case[] = [
   ['blank list item', () => one(list([item([text(' ')])])), [at('/blocks/0/items/0/content', 'content.empty')]],
   [
     'invisible-only paragraph',
-    () => one(para('a', [text('\u200B\u2060\u00AD\u3164\u2800\u115F\u1160\uFFA0\uFE0F\u034F\u180E')])),
+    () => one(para('a', [text('\u200B\u2060\u00AD\u3164\u2800\u115F\u1160\uFFA0\u034F\u180E')])),
     [at('/blocks/0/content', 'content.empty')],
   ],
   ['invisible-only heading', () => one({ id: 'h', type: 'heading', level: 2, content: [text('\u3164'), text('\u2800', ['bold'])] }), [at('/blocks/0/content', 'content.empty')]],
@@ -396,6 +420,53 @@ describe('parseDocument – issues', () => {
       '\u{E0000}', '\u{E0001}', '\u{E0020}', '\u{E0041}', '\u{E007F}']) {
       assert.deepEqual(issuesOf(one(para('a', [text(`x${char}y`)]))), [at('/blocks/0/content/0/text', 'text.forbiddenChar')], JSON.stringify(char));
     }
+  });
+
+  // Spresnenie ADR-0011 (Strážca, M1-5): skryté texty pre AI. / Hidden text for AI: invisible operators and selectors.
+  it('rejects invisible math operators and variation selectors outside emoji', () => {
+    const rejected = [
+      'f\u2061(x)', 'a\u2062b', 'a\u2063b', 'a\u2064b',
+      'Ahoj\u{E0100}\u{E0141}\u{E01EF}', '\u2764\u{E0100}',
+      '\uFE0F', 'Ahoj\uFE0F', 'Ahoj\u200B\uFE00\uFE01\uFE02', '\u2764\uFE00', '\u2764\uFE0F\uFE0F', '\u2764\uFE0E\uFE0F',
+      '1\uFE0F', 'x\u180B', 'x\u180F',
+    ];
+    for (const value of rejected) {
+      assert.deepEqual(issuesOf(one(para('a', [text(value)]))), [at('/blocks/0/content/0/text', 'text.forbiddenChar')], JSON.stringify(value));
+    }
+    assert.deepEqual(issuesOf(one(image({ alt: 'Opis\u2063' }))), [at('/blocks/0/alt', 'text.forbiddenChar')]);
+  });
+
+  // Nález N1 (Strážca, M1-5): nepriradené „predvolene ignorované“ znaky unesú 12 bitov na znak. / Finding N1.
+  it('rejects every invisible range able to carry hidden text, with exact boundaries', () => {
+    const forbidden = [
+      0x2061, 0x2064, 0x2065, 0x206a, 0x206f, 0xfff0, 0xfff8, 0x1d173, 0x1d17a, 0x1bca0, 0x1bca3,
+      0xe0000, 0xe007f, 0xe0080, 0xe00ff, 0xe0100, 0xe01ef, 0xe01f0, 0xe0fff,
+    ];
+    for (const codePoint of forbidden) {
+      const value = `Ahoj${String.fromCodePoint(codePoint)}svet`;
+      assert.deepEqual(issuesOf(one(para('a', [text(value)]))), [at('/blocks/0/content/0/text', 'text.forbiddenChar')], codePoint.toString(16));
+    }
+    // Susedia rozsahov ostávajú povolení. / Neighbours of the ranges stay allowed.
+    for (const codePoint of [0x2060, 0x2070, 0xffef, 0xfff9, 0x1d172, 0x1d17b, 0x1bc9f, 0xe1000]) {
+      assert.equal(parsed(one(para('a', [text(`Ahoj${String.fromCodePoint(codePoint)}svet`)]))).blocks.length, 1, codePoint.toString(16));
+    }
+    // 22 znakov stačí na skrytú vetu (12 bitov na znak). / 22 characters hide a whole sentence.
+    const payload = Array.from({ length: 22 }, (_, index) => String.fromCodePoint(0xe01f0 + index * 97)).join('');
+    assert.deepEqual(issuesOf(one(para('a', [text(`Oznam${payload}`)]))), [at('/blocks/0/content/0/text', 'text.forbiddenChar')]);
+  });
+
+  it('keeps emoji with presentation selectors, keycaps and ZWJ sequences', () => {
+    const allowed = [
+      '\u2764\uFE0F', '\u00A9\uFE0F', '\u2194\uFE0E', '1\uFE0F\u20E3', '#\uFE0F\u20E3',
+      '\u{1F469}\u200D\u{1F467}', '\u{1F3F3}\uFE0F\u200D\u{1F308}', '\u{1F9D1}\u{1F3FD}\u200D\u{1F680}',
+      '\u{1F1F8}\u{1F1F0}', '\u{1F1E8}\u{1F1FF} \u{1F1EC}\u{1F1E7}',
+    ];
+    for (const value of allowed) assert.equal(parsed(one(para('a', [text(`Ahoj ${value}`)]))).blocks.length, 1, JSON.stringify(value));
+  });
+
+  it('counts format characters (Cf) as invisible when checking for blank text', () => {
+    assert.deepEqual(issuesOf(one(para('a', [text('\uFFF9\uFFFA\uFFFB\u0600\u{110BD}')]))), [at('/blocks/0/content', 'content.empty')]);
+    assert.deepEqual(issuesOf(one(image({ alt: '\uFFF9 \u0600' }))), [at('/blocks/0/alt', 'image.altMissing')]);
   });
 
   it('returns frozen issue lists', () => {

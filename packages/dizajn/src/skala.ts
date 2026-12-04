@@ -2,9 +2,10 @@
 // Fonts, fluid type scale, spacing, radii and motion. Sizes are in rem, so they follow the reader's
 // browser settings and the projector scale (`data-mierka`).
 import { cislo } from './farby.ts';
+import { nemenne } from './zaznam.ts';
 
 /** Plynulé veľkosti rastú medzi šírkou okna 360 px (mobil) a 1440 px (PC). */
-export const OKNO = { min: 360, max: 1440 } as const;
+export const OKNO = nemenne({ min: 360, max: 1440 } as const);
 const PX_NA_REM = 16;
 
 const rem = (px: number): string => `${cislo(px / PX_NA_REM)}rem`;
@@ -25,7 +26,7 @@ export function plynulaVelkost(minPx: number, maxPx: number): string {
  * Typografická škála: základ 17 px na mobile a 20 px na PC, pomer 1,2 (malá tercia) → 1,25 (veľká tercia).
  * Najväčší krok sa medzi oknami zväčší najviac 2,5-krát, takže 200 % lupa stále funguje (WCAG 1.4.4).
  */
-export const TYPOGRAFIA = { zaklad: [17, 20], pomer: [1.2, 1.25], kroky: [-1, 0, 1, 2, 3, 4, 5, 6] } as const;
+export const TYPOGRAFIA = nemenne({ zaklad: [17, 20], pomer: [1.2, 1.25], kroky: [-1, 0, 1, 2, 3, 4, 5, 6] } as const);
 
 export function velkostKroku(krok: number): readonly [number, number] {
   const [zakladMin, zakladMax] = TYPOGRAFIA.zaklad;
@@ -36,7 +37,7 @@ export function velkostKroku(krok: number): readonly [number, number] {
 const nazovKroku = (krok: number): string => `typo-${krok < 0 ? `m${-krok}` : krok}`;
 
 /** Násobky základu pre rozostupy `--medzera-1` až `--medzera-9`. / Spacing multipliers. */
-export const MEDZERY = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6] as const;
+export const MEDZERY = nemenne([0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6] as const);
 
 // Generické rodiny sa nepíšu v úvodzovkách. / Generic families stay unquoted.
 const GENERICKE = new Set(['serif', 'sans-serif', 'monospace', 'system-ui', 'ui-monospace', 'ui-serif', 'ui-sans-serif']);
@@ -45,11 +46,11 @@ const GENERICKE = new Set(['serif', 'sans-serif', 'monospace', 'system-ui', 'ui-
  * Zásobníky písiem. Na začiatok `kniha` pribudne knižný serif po výbere vlastníkom (s `@font-face`
  * a metricky prispôsobeným záložným písmom cez `size-adjust`). Font stacks; the book serif is chosen later.
  */
-export const PISMA = {
+export const PISMA = nemenne({
   rozhranie: ['Atkinson Hyperlegible Next', 'Atkinson Hyperlegible', 'system-ui', 'Segoe UI', 'Roboto', 'Noto Sans', 'Helvetica Neue', 'Arial', 'sans-serif'],
   kniha: ['Iowan Old Style', 'Palatino Linotype', 'Palatino', 'Book Antiqua', 'URW Palladio L', 'P052', 'Georgia', 'serif'],
   kod: ['ui-monospace', 'Cascadia Mono', 'Segoe UI Mono', 'Liberation Mono', 'Menlo', 'Consolas', 'monospace'],
-} as const;
+} as const);
 
 export function zasobnikPisma(rodiny: readonly string[]): string {
   return rodiny
@@ -61,11 +62,11 @@ export function zasobnikPisma(rodiny: readonly string[]): string {
 }
 
 /** Mierka koreňa (`data-mierka` na `<html>`): väčšie písmo aj rozostupy, napr. pre projektor. */
-export const MIERKY = { velka: '125%', projektor: '150%' } as const;
+export const MIERKY = nemenne({ velka: '125%', projektor: '150%' } as const);
 
 /** Trvanie pohybu pri `prefers-reduced-motion: reduce` (nie 0, aby udalosti `transitionend` prišli). */
 export const POHYB_ZNIZENY = '0.01ms';
-export const POHYB = { rychly: '120ms', stredny: '200ms', pomaly: '350ms' } as const;
+export const POHYB = nemenne({ rychly: '120ms', stredny: '200ms', pomaly: '350ms' } as const);
 
 export type Token = readonly [nazov: string, hodnota: string];
 export interface SkupinaTokenov {
@@ -74,7 +75,7 @@ export interface SkupinaTokenov {
 }
 
 /** Tokeny nezávislé od témy, v poradí zápisu do CSS. / Theme-independent tokens, in output order. */
-export const SKUPINY_TOKENOV: readonly SkupinaTokenov[] = [
+export const SKUPINY_TOKENOV: readonly SkupinaTokenov[] = nemenne([
   {
     nazov: 'Písma / Fonts',
     tokeny: [
@@ -123,4 +124,4 @@ export const SKUPINY_TOKENOV: readonly SkupinaTokenov[] = [
       ['krivka-vystup', 'cubic-bezier(0.3, 0, 0.8, 0.15)'],
     ],
   },
-];
+]);

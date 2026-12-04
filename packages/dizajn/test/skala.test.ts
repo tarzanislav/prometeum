@@ -56,7 +56,7 @@ describe('typografická škála / type scale', () => {
   });
 
   it('scales the whole page for projectors through the root size', () => {
-    assert.deepEqual(MIERKY, { velka: '125%', projektor: '150%' });
+    assert.deepEqual({ ...MIERKY }, { velka: '125%', projektor: '150%' });
     assert.ok(velkostKroku(0)[1] * 1.5 >= 30);
   });
 });

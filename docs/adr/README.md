@@ -18,6 +18,8 @@ Each significant decision has one short record, written in Slovak with an Englis
 | [0011](0011-blokovy-model-v1.md) | Blokový model obsahu v1 a renderer (schéma, overenie vstupu, escapovanie, typografia) | navrhnuté |
 | [0012](0012-dizajnove-tokeny-v1.md) | Dizajnové tokeny v1 – OKLCH, témy a kontrola kontrastu | navrhnuté |
 | [0013](0013-register-portalov-a-smerovanie.md) | Register portálov a smerovanie verejnej časti (statická brána + Worker pre subdomény; portál, www, 404; hlavičky v kóde) | navrhnuté |
+| [0014](0014-tema-sablony.md) | Téma šablóny ako dáta (enumy a čísla v rozsahoch, povrchy, kategórie, kontrola kontrastu vo všetkých témach; vzor Lýceum) | navrhnuté |
+| [0015](0015-stranka-zo-sekcii.md) | Stránka zo sekcií a údaje webu (register rozložení v1, sloty, lokalizované texty, odkazy a kotvy, hlavička a päta) | navrhnuté |
 
 ## Šablóna
 ```

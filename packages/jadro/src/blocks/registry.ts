@@ -18,7 +18,7 @@ import type {
   QuoteBlock,
 } from './model.ts';
 import { isInvisible } from './unicode.ts';
-import { asArray, asBoolean, asRecord, asText, checkFields, field, isIdentifier } from './validator.ts';
+import { asArray, asBoolean, asRecord, asText, checkFields, element, field, isIdentifier } from './validator.ts';
 import type { InputRecord, Validator } from './validator.ts';
 
 /** Služby, ktoré renderer bloku smie použiť. / Capabilities a block renderer may use. */
@@ -101,7 +101,7 @@ function parseItems(v: Validator, value: unknown, path: string, depth: number): 
   const before = v.count;
   const result: ListItem[] = [];
   for (let index = 0; index < length; index += 1) {
-    const item = parseItem(v, items[index], `${path}/${index}`, depth);
+    const item = parseItem(v, element(items, index), `${path}/${index}`, depth);
     if (item) result.push(item);
   }
   return v.count === before ? Object.freeze(result) : undefined;

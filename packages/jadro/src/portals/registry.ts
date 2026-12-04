@@ -3,6 +3,7 @@
 // Portal registry v1: schema and validation of the printed data file. Names are data, never code; no personal data.
 import { record } from '../blocks/model.ts';
 import { FORBIDDEN_TEXT, HIDDEN_CHARACTER, isInvisible } from '../blocks/unicode.ts';
+import { element } from '../blocks/validator.ts';
 import { LANGUAGES, isLanguage } from '../languages.ts';
 import type { Language } from '../languages.ts';
 import { isReservedName } from './reserved.ts';
@@ -140,7 +141,7 @@ function readRegistry(issues: Issues, input: unknown): PortalRegistry | undefine
   const slugs = new Set<string>();
   const portals: Portal[] = [];
   for (let index = 0; index < length; index += 1) {
-    const portal = readPortal(issues, items[index], `/portals/${index}`, slugs);
+    const portal = readPortal(issues, element(items, index), `/portals/${index}`, slugs);
     if (portal) portals.push(portal);
   }
   return record({ schema: REGISTRY_SCHEMA_VERSION, portals: Object.freeze(portals) });
@@ -187,7 +188,7 @@ function readLanguages(issues: Issues, value: unknown, path: string): readonly L
   const length = value.length;
   if (length === 0 || length > LANGUAGES.length) return issues.report(path, 'portal.languagesInvalid');
   for (let index = 0; index < length; index += 1) {
-    const language: unknown = value[index];
+    const language = element(value, index);
     if (!isLanguage(language) || languages.includes(language)) return issues.report(path, 'portal.languagesInvalid');
     languages.push(language);
   }
