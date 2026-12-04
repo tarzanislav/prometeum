@@ -51,6 +51,17 @@ it('exposes the public API', () => {
   ]);
 });
 
+it('exports only deeply frozen objects, so nobody can change the rules at runtime', () => {
+  const unfrozen: string[] = [];
+  const visit = (value: unknown, path: string): void => {
+    if (typeof value !== 'object' || value === null) return;
+    if (!Object.isFrozen(value)) unfrozen.push(path);
+    for (const [key, child] of Object.entries(value)) visit(child, `${path}.${key}`);
+  };
+  for (const [name, value] of Object.entries(core)) visit(value, name);
+  assert.deepEqual(unfrozen, []);
+});
+
 it('parses and renders through the public API', () => {
   const result: ParseResult = core.parseDocument({
     schema: core.SCHEMA_VERSION,

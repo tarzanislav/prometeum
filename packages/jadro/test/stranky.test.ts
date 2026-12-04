@@ -5,6 +5,7 @@ import { describe, it } from 'node:test';
 import { ISSUE_CODES } from '../src/blocks/issues.ts';
 import { LIMITS } from '../src/blocks/model.ts';
 import { readContext } from '../src/stranky/checker.ts';
+import * as pageModel from '../src/stranky/model.ts';
 import { COLUMN_TYPES, PAGE_ISSUE_CODES, PAGE_LIMITS, SECTION_TYPES, SURFACES } from '../src/stranky/model.ts';
 import type { Page, PageContext, PageIssue, PageIssueCode, Section, SectionType, Web } from '../src/stranky/model.ts';
 import { parsePage, parseWeb } from '../src/stranky/parse.ts';
@@ -251,6 +252,21 @@ describe('parsePage – normalisation and structure', () => {
     }
     assert.ok(COLUMN_TYPES.every((type) => (SECTION_TYPES as readonly string[]).includes(type)));
     assert.ok(!(COLUMN_TYPES as readonly string[]).includes('dvojstlpec'), 'nesting stays one level deep');
+  });
+
+  it('freezes every exported list, so changing an export cannot change validation', () => {
+    for (const [name, value] of Object.entries(pageModel)) {
+      if (typeof value === 'object') assert.ok(Object.isFrozen(value), name);
+    }
+    const attempts: (() => unknown)[] = [
+      () => (COLUMN_TYPES as unknown as string[]).push('uvod'),
+      () => (pageModel.ICONS as unknown as string[]).push('javascript:'),
+      () => (SURFACES as unknown as string[]).push('cervena'),
+      () => (pageModel.QUERY_SOURCES as unknown as string[]).push('heslá'),
+      () => ((PAGE_LIMITS as unknown as Json)['sections'] = 10_000),
+    ];
+    for (const attempt of attempts) assert.throws(attempt, TypeError);
+    assert.deepEqual(pageIssues(pageOf(columns(intro()))), [{ path: '/sekcie/1/hlavny/typ', code: 'section.childTypeInvalid' }]);
   });
 
   it('keeps the surface contract with ADR-0014', () => {

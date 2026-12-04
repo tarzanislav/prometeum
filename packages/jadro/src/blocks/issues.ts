@@ -1,7 +1,7 @@
 // Stabilné kódy chýb – editor ich neskôr preloží. Kód sa nikdy nepremenúva ani znova nepoužije (ADR-0011).
 // Stable issue codes for validation and rendering; the editor will translate them. Never rename or reuse a code.
 
-export const ISSUE_CODES = [
+export const ISSUE_CODES = Object.freeze([
   'document.unreadable',
   'document.tooLarge',
   'document.tooManyIssues',
@@ -39,7 +39,7 @@ export const ISSUE_CODES = [
   'image.sizeInvalid',
   'image.altMissing',
   'image.altWithDecorative',
-] as const;
+] as const);
 
 export type IssueCode = (typeof ISSUE_CODES)[number];
 
@@ -49,13 +49,13 @@ export interface Issue {
   readonly code: IssueCode;
 }
 
-export const RENDER_ERROR_CODES = [
+export const RENDER_ERROR_CODES = Object.freeze([
   'document.notParsed',
   'image.fileUnresolved',
   'image.resolverFailed',
   'image.sourceInvalid',
   'link.hrefInvalid',
-] as const;
+] as const);
 
 export type RenderErrorCode = (typeof RENDER_ERROR_CODES)[number];
 

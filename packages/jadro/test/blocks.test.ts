@@ -5,7 +5,7 @@ import { describe, it } from 'node:test';
 import { parseDocument } from '../src/blocks/document.ts';
 import { ISSUE_CODES } from '../src/blocks/issues.ts';
 import type { Issue, IssueCode } from '../src/blocks/issues.ts';
-import { BLOCK_TYPES, LIMITS } from '../src/blocks/model.ts';
+import { BLOCK_TYPES, LIMITS, MARKS } from '../src/blocks/model.ts';
 import type { ContentDocument } from '../src/blocks/model.ts';
 import { BLOCKS } from '../src/blocks/registry.ts';
 import { hasOnlyNullPrototypes, plain } from './support/plain.ts';
@@ -205,6 +205,12 @@ describe('parseDocument – valid documents', () => {
     for (const input of [revoked.proxy, throwing, lying, doc([revoked.proxy])]) {
       assert.deepEqual(issuesOf(input), [{ path: '', code: 'document.unreadable' }]);
     }
+  });
+
+  it('freezes MARKS and BLOCK_TYPES, so changing an export cannot change validation', () => {
+    assert.throws(() => (MARKS as unknown as string[]).push('underline'), TypeError);
+    assert.throws(() => (BLOCK_TYPES as unknown as string[]).push('html'), TypeError);
+    assert.deepEqual(issuesOf(one(para('a', [text('x', ['underline'])]))), [{ path: '/blocks/0/content/0/marks/0', code: 'mark.unknown' }]);
   });
 
   it('keeps the registry and BLOCK_TYPES in sync', () => {

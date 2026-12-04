@@ -10,7 +10,7 @@ import type { Language } from '../languages.ts';
 export const PAGE_SCHEMA_VERSION = 1;
 
 /** Typy rozložení v1 (register v sections.ts). / Section layout types of schema v1. */
-export const SECTION_TYPES = [
+export const SECTION_TYPES = Object.freeze([
   'uvod',
   'pas-dnes',
   'mriezka',
@@ -23,11 +23,11 @@ export const SECTION_TYPES = [
   'kontakt',
   'vyzva',
   'text',
-] as const;
+] as const);
 export type SectionType = (typeof SECTION_TYPES)[number];
 
 /** Typy, ktoré smú byť stĺpcom v `dvojstlpec`. / Types allowed as a column of `dvojstlpec`. */
-export const COLUMN_TYPES = ['zoznam', 'zvyraznene', 'kalendar', 'text', 'mriezka'] as const;
+export const COLUMN_TYPES = Object.freeze(['zoznam', 'zvyraznene', 'kalendar', 'text', 'mriezka'] as const);
 
 /** Najviac kategórií farieb v téme (ADR-0014). / Maximum number of colour categories in a theme. */
 export const MAX_CATEGORIES = 8;
@@ -37,7 +37,7 @@ export const MAX_CATEGORIES = 8;
  * ako počet kategórií témy. Jadro tému neimportuje; zhodu oboch zoznamov overí integračný test.
  * Surfaces – the contract with the theme. `kat-N` is valid only below the theme's category count.
  */
-export const SURFACES = [
+export const SURFACES = Object.freeze([
   'stranka',
   'plocha',
   'tlmeny',
@@ -53,22 +53,22 @@ export const SURFACES = [
   'kat-5',
   'kat-6',
   'kat-7',
-] as const;
+] as const);
 export type Surface = (typeof SURFACES)[number];
 
-export const FRAMES = ['ziadny', 'okraj', 'horna-ciara', 'dvojita-ciara'] as const;
-export const BACKGROUND_WIDTHS = ['obsah', 'cela'] as const;
-export const SPACINGS = ['maly', 'normalny', 'velky'] as const;
+export const FRAMES = Object.freeze(['ziadny', 'okraj', 'horna-ciara', 'dvojita-ciara'] as const);
+export const BACKGROUND_WIDTHS = Object.freeze(['obsah', 'cela'] as const);
+export const SPACINGS = Object.freeze(['maly', 'normalny', 'velky'] as const);
 /** Písmo sekcie podľa rodín témy. / Section font, named after the theme's families. */
-export const SECTION_FONTS = ['rozhranie', 'kniha', 'kniha-kurziva'] as const;
-export const BUTTON_KINDS = ['hlavne', 'vedlajsie'] as const;
+export const SECTION_FONTS = Object.freeze(['rozhranie', 'kniha', 'kniha-kurziva'] as const);
+export const BUTTON_KINDS = Object.freeze(['hlavne', 'vedlajsie'] as const);
 
 /**
  * Vstavaná sada ikon (aj emblémov). Mená podľa obsahu návrhov knižnice; kresby (SVG s currentColor) dodá
  * vykresľovanie. Používateľ nikdy nedodá SVG, cestu ani adresu.
  * Built-in icon set; users never supply SVG, paths or URLs.
  */
-export const ICONS = [
+export const ICONS = Object.freeze([
   'kalendar',
   'kniha',
   'knihy',
@@ -89,24 +89,24 @@ export const ICONS = [
   'miesto',
   'otaznik',
   'plamen-kniha',
-] as const;
+] as const);
 export type Icon = (typeof ICONS)[number];
 
 /** Vstavané ilustrácie (motívy) výzvy. / Built-in call-to-action illustrations. */
-export const MOTIFS = ['knihy-bublina', 'obalka-list', 'ciapka-kniha', 'pero-papier'] as const;
+export const MOTIFS = Object.freeze(['knihy-bublina', 'obalka-list', 'ciapka-kniha', 'pero-papier'] as const);
 export type Motif = (typeof MOTIFS)[number];
 
 /** Denné údaje platformy pre `pas-dnes`; spôsob tlače určí krok 3. / Daily platform data sources. */
-export const DAILY_SOURCES = ['otazka-dna', 'meniny', 'vyrocie-dna', 'citat-dna'] as const;
+export const DAILY_SOURCES = Object.freeze(['otazka-dna', 'meniny', 'vyrocie-dna', 'citat-dna'] as const);
 export type DailySource = (typeof DAILY_SOURCES)[number];
 
 /** Zdroje dotazov na obsah; vyhodnotí ich tlač cez kontext. / Content query sources, resolved when printing. */
-export const QUERY_SOURCES = ['clanky', 'oznamy', 'udalosti', 'materialy', 'odporucania', 'kniha-mesiaca', 'cisla-casopisu'] as const;
+export const QUERY_SOURCES = Object.freeze(['clanky', 'oznamy', 'udalosti', 'materialy', 'odporucania', 'kniha-mesiaca', 'cisla-casopisu'] as const);
 export type QuerySource = (typeof QUERY_SOURCES)[number];
-export const QUERY_ORDERS = ['najnovsie', 'najstarsie', 'abecedne', 'najblizsie'] as const;
+export const QUERY_ORDERS = Object.freeze(['najnovsie', 'najstarsie', 'abecedne', 'najblizsie'] as const);
 export type QueryOrder = (typeof QUERY_ORDERS)[number];
 
-export const TABLE_COLUMNS = ['nazov', 'typ', 'predmet', 'rocnik', 'velkost', 'subor'] as const;
+export const TABLE_COLUMNS = Object.freeze(['nazov', 'typ', 'predmet', 'rocnik', 'velkost', 'subor'] as const);
 export type TableColumn = (typeof TABLE_COLUMNS)[number];
 
 /** Limity stránky a webu (OWASP A10). Dĺžky v kódových jednotkách UTF-16 po NFC. / Page and site limits. */
