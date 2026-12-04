@@ -342,7 +342,10 @@ function tabulka(s: Stav, section: TableSection, path: string): void {
       else if (column === 'velkost' && material !== undefined) out.text(formatSize(s.jazyk, material.velkost));
       else if (column === 'subor') {
         out.open('a', [cls('tlacidlo-subor'), ...s.linkAttrs(item.odkaz)]);
+        // Na úzkom displeji ostane len formát (ako vedľajší stĺpec). / Narrow screens show only the format.
+        out.open('span', [cls('vedlajsi')]);
         out.text(`${s.say('portal.table.download')} `);
+        out.close('span');
         out.open('span', [cls('vizualne-skryte')]);
         s.plain(`${item.nazov}, `, undefined);
         out.close('span');

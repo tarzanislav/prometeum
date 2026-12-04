@@ -310,9 +310,9 @@ describe('sekcie / sections', () => {
     assert.ok(html.includes('<th class="" scope="col">Název</th>') || html.includes('<th scope="col">Název</th>') || html.includes('Název'));
     assert.ok(html.includes('<td class="vedlajsi">1,2 MB</td>'));
     assert.ok(html.includes('<td class="vedlajsi">1 kB</td>'));
-    assert.ok(html.includes('<a class="tlacidlo-subor" href="https://subory.example/a.pdf" rel="external noopener noreferrer">Stáhnout <span class="vizualne-skryte">[Položka 0], </span>PDF</a>'));
+    assert.ok(html.includes('<a class="tlacidlo-subor" href="https://subory.example/a.pdf" rel="external noopener noreferrer"><span class="vedlajsi">Stáhnout </span><span class="vizualne-skryte">[Položka 0], </span>PDF</a>'));
     assert.ok(html.includes('<tr lang="sk">'));
-    assert.equal(withClass(tags, 'vedlajsi').length, 2 + 2 * 3);
+    assert.equal(withClass(tags, 'vedlajsi').length, 2 + 3 * 3);
     const empty = render([{ typ: 'tabulka', popis: sk('Nič'), stlpce: ['nazov', 'subor'], dotaz: { zdroj: 'materialy' } }], { dotaz: () => [] });
     assert.ok(empty.includes('class="prazdne"'));
   });

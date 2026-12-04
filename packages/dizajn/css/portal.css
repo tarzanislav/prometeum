@@ -1294,6 +1294,15 @@
     .tabulka .vedlajsi {
       display: none;
     }
+
+    .tabulka th,
+    .tabulka td {
+      padding-inline: var(--medzera-2);
+    }
+
+    .tlacidlo-subor {
+      padding-inline: var(--medzera-3);
+    }
   }
 
   /* ——— Kalendár ——— */
