@@ -160,7 +160,7 @@ describe('parseDocument – valid documents', () => {
         },
       });
     parsed(watch(structuredClone(full), 'doc'));
-    const repeated = [...reads].filter(([key, count]) => count > 1 && !key.endsWith('.length'));
+    const repeated = [...reads].filter(([, count]) => count > 1);
     assert.deepEqual(repeated, []);
   });
 

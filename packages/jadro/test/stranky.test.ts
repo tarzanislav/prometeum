@@ -100,13 +100,16 @@ describe('parsePage – the library pages', () => {
     assert.deepEqual(parsedWeb(JSON.parse(JSON.stringify(site))), site);
   });
 
-  it('reads every input property at most once (no time-of-check/time-of-use gap)', () => {
+  it('reads every input property at most once, .length of arrays and the context included', () => {
     for (const input of [...Object.values(strankyKniznice()), webKniznice()]) {
       const reads = new Map<string, number>();
       const proxy = watched(input, reads);
-      if ('sekcie' in input) parsedPage(proxy);
-      else parsedWeb(proxy);
-      assert.deepEqual([...reads].filter(([key, count]) => count > 1 && !key.endsWith('.length')), []);
+      const context = watched({ languages: ['sk', 'cs', 'en'], defaultLanguage: 'sk', categories: 6 }, reads, 'context');
+      if ('sekcie' in input) parsedPage(proxy, context as PageContext);
+      else parsedWeb(proxy, context as PageContext);
+      assert.deepEqual([...reads].filter(([, count]) => count > 1), [], 'no time-of-check/time-of-use gap');
+      assert.ok(reads.has('root.sekcie.length') || reads.has('root.ponuka.length'), 'array lengths are watched');
+      assert.equal(reads.get('context.languages.length'), 1);
     }
   });
 
