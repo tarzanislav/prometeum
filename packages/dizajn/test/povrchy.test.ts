@@ -11,7 +11,7 @@ import {
 import { odvodPovrchy, parseTemaSablony, type TemaSablony } from '../src/sablona.ts';
 import { LYCEUM } from '../src/temy-sablon/lyceum.ts';
 import {
-  AKCENTOVE_TOKENY, FAREBNE_TOKENY, MIN_KONTRAST_VYSOKY, ROLY, TEMY, TEMY_ID, VYSOKY_KONTRAST, ZAKLAD,
+  AKCENTOVE_TOKENY, DVOJICE, FAREBNE_TOKENY, MIN_KONTRAST_VYSOKY, ROLY, TEMY, TEMY_ID, VYSOKY_KONTRAST, ZAKLAD,
   skontrolujTemu, type Tema, type TemaId,
 } from '../src/temy.ts';
 
@@ -67,6 +67,17 @@ describe('Lýceum', () => {
   it('passes every surface × theme × pair without adjustments, focus with margin', () => {
     assert.deepEqual(farby.upravy, []);
     overFarby(farby, 6, 4.5);
+  });
+
+  it('checks focus against the background of the same surface, as the two-colour ring (WCAG C40) needs', () => {
+    // Renderer kreslí obrys `zameranie` s lemom `pozadie` toho istého povrchu (ADR-0014), takže na rodičovskom
+    // povrchu nezáleží. / The ring is drawn with an outer band in the surface's own background colour.
+    assert.ok(DVOJICE.some((d) => d.druh === 'ui' && d.popredie === 'zameranie' && d.pozadie === 'pozadie'));
+    for (const id of TEMY_ID) {
+      for (const [meno, povrch] of Object.entries(farby.temy[id]) as [string, Tema][]) {
+        assert.ok(kontrast(povrch.zameranie, povrch.pozadie) >= (VYSOKY_KONTRAST.has(id) ? 7 : 3), `${id}/${meno}`);
+      }
+    }
   });
 
   it('keeps the page surface equal to the default ADR-0012 themes', () => {
