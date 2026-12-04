@@ -549,7 +549,7 @@ const PAGE_CASES: readonly Case[] = [
   ['image URL instead of a file id', () => pageOf(grid({ polozky: [{ nazov: sk('a'), obrazok: image({ subor: 'https://evil.example/x.png' }) }] })), [at(`${s1}/polozky/0/obrazok/subor`, 'image.fileInvalid')]],
   // Sekcia text / text section
   ['document rules of ADR-0011 apply', () => pageOf(textSection(sk(doc([{ id: 'a', type: 'html' }])))), [at(`${s1}/dokument/sk/blocks/0/type`, 'block.typeUnknown')]],
-  ['unreadable document', () => pageOf(textSection(sk({ schema: 1, language: 'sk', get blocks(): never { throw new Error('x'); } }))), [at(`${s1}/dokument/sk`, 'document.unreadable')]],
+  ['unreadable document', () => pageOf(textSection(sk({ schema: 1, language: 'sk', get blocks(): never { throw new Error('x'); } }))), [at('', 'document.unreadable')]],
   ['document language differs from its key', () => pageOf(textSection({ sk: doc([], 'cs') })), [at(`${s1}/dokument/sk/language`, 'language.mismatch')]],
   [
     'heading ids repeat across text sections',
@@ -581,6 +581,14 @@ describe('parsePage – issues', () => {
       for (const issue of expected) covered.add(issue.code);
     });
   }
+
+  it('applies the page limits while reading documents, across languages', () => {
+    const big = (language: string): Json => doc(Array.from({ length: 30 }, (_, index) => ({ id: `p${index}`, type: 'paragraph', content: [text('x'.repeat(9000))] })), language);
+    let touched = false;
+    const third = new Proxy(big('en'), { get: (target, key, receiver): unknown => { touched = true; return Reflect.get(target, key, receiver); } });
+    assert.deepEqual(pageIssues(pageOf(textSection({ sk: big('sk'), cs: big('cs'), en: third }))), [at('', 'document.tooLarge')]);
+    assert.equal(touched, false, 'the third document must not be read once the limit is exceeded');
+  });
 
   it('stops at the issue limit also inside reused ADR-0011 rules', () => {
     const issues = pageIssues(pageOf(call({ perex: sk(Array.from({ length: 150 }, () => ({ type: 'x' }))) })));

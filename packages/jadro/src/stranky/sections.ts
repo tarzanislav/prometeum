@@ -1,8 +1,8 @@
 // Register rozložení sekcií v1 (ADR-0015): každý typ má na jednom mieste zoznam polí a overenie. Nový typ = nová
 // položka tu, v SECTION_TYPES a v únii Section – bez zmeny `schema`. Register je hlboko zmrazený.
 // Section layout registry v1: fields and validation per type. Adding a type means adding an entry here.
-import { parseDocument } from '../blocks/document.ts';
-import type { ContentDocument, InlineContent, List } from '../blocks/model.ts';
+import { readNestedDocument } from '../blocks/document.ts';
+import type { ContentDocument, List } from '../blocks/model.ts';
 import { field } from '../blocks/validator.ts';
 import type { Checker } from './checker.ts';
 import { BACKGROUND_WIDTHS, COLUMN_TYPES, DAILY_SOURCES, FRAMES, MOTIFS, PAGE_LIMITS, SECTION_FONTS, SPACINGS, TABLE_COLUMNS } from './model.ts';
@@ -252,16 +252,16 @@ const vyzva = define<CallSection>({
   },
 });
 
-const document: Slot<ContentDocument> = (c, value, path) => {
-  const result = parseDocument(value);
-  if (result.ok) return result.document;
-  for (const issue of result.issues) c.report(`${path}${issue.path}`, issue.code);
-  return undefined;
-};
+/**
+ * Dokument ADR-0011 na spoločnom validátore stránky: limity uzlov a znakov platia priebežne pre celú stránku
+ * (aj naprieč jazykmi), takže prekročenie zastaví overovanie hneď. Výnimka zo vstupu = `document.unreadable`.
+ * An ADR-0011 document validated on the page's shared validator; limits apply as it is read.
+ */
+const document: Slot<ContentDocument> = (c, value, path) => c.block((v) => readNestedDocument(v, value, path));
 
 /**
  * Dokumenty sekcie `text`: jazyk dokumentu = kľúč; id nadpisov (kotvy `b-<id>`) sú jedinečné naprieč sekciami
- * `text` na stránke (preklady jednej sekcie ich zdieľajú); veľkosť sa počíta do limitov stránky.
+ * `text` na stránke (preklady jednej sekcie ich zdieľajú).
  * Documents of a text section: language equals the key, heading ids are unique across text sections.
  */
 const documents: Slot<Localized<ContentDocument>> = (c, value, path) => {
@@ -278,44 +278,25 @@ const documents: Slot<Localized<ContentDocument>> = (c, value, path) => {
   return c.count === before ? result : undefined;
 };
 
-/** Prejde overený dokument: veľkosť, odkazy „#…“ a id nadpisov. / Walks a parsed document. */
+/** Prejde overený dokument: odkazy „#…“ a id nadpisov (veľkosť už započítal validátor). / Walks a parsed document. */
 function walkDocument(c: Checker, parsed: ContentDocument, path: string, headings: Map<string, string>): void {
-  let nodes = 0;
-  let characters = 0;
-  const visit = (flow: InlineContent, at: string): void => {
-    visitLinks(c, flow, at);
-    for (const node of flow) {
-      nodes += 1;
-      if (node.type === 'text') characters += node.text.length;
-      if (node.type !== 'link') continue;
-      characters += node.href.length;
-      for (const inner of node.content) {
-        nodes += 1;
-        if (inner.type === 'text') characters += inner.text.length;
-      }
-    }
-  };
   const visitList = (body: List, at: string): void => {
     body.items.forEach((entry, index) => {
-      nodes += 1;
-      visit(entry.content, `${at}/items/${index}/content`);
+      visitLinks(c, entry.content, `${at}/items/${index}/content`);
       if (entry.list) visitList(entry.list, `${at}/items/${index}/list`);
     });
   };
   parsed.blocks.forEach((block, index) => {
     const at = `${path}/blocks/${index}`;
-    nodes += 1;
     if (block.type === 'heading' && !headings.has(block.id)) headings.set(block.id, `${at}/id`);
     if (block.type === 'list') visitList(block, at);
     else if (block.type === 'image') {
-      if ('alt' in block) characters += block.alt.length;
-      if (block.caption) visit(block.caption, `${at}/caption`);
+      if (block.caption) visitLinks(c, block.caption, `${at}/caption`);
     } else if (block.type !== 'divider') {
-      visit(block.content, `${at}/content`);
-      if (block.type === 'quote' && block.source) visit(block.source, `${at}/source`);
+      visitLinks(c, block.content, `${at}/content`);
+      if (block.type === 'quote' && block.source) visitLinks(c, block.source, `${at}/source`);
     }
   });
-  c.size(nodes, characters);
 }
 
 const text = define<TextSection>({
