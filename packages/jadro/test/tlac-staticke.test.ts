@@ -71,7 +71,7 @@ describe('CSP', () => {
   });
 
   it('rejects explicitly banned sources, even inside allowed directives', () => {
-    for (const value of ["'strict-dynamic'", "'unsafe-inline'", "'UNSAFE-EVAL'", "'unsafe-hashes'", 'data:', 'blob:', '*', 'https:', 'cdn.example.org', 'localhost', "'self'*"]) {
+    for (const value of ["'strict-dynamic'", "'unsafe-inline'", "'UNSAFE-EVAL'", "'unsafe-hashes'", "'wasm-unsafe-eval'", 'data:', 'blob:', '*', 'https:', 'cdn.example.org', 'localhost', "'self'*"]) {
       assert.ok(forbiddenCspSource(value), value);
       assert.ok(checkCsp(`default-src 'none'; img-src 'self' ${value}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`).some((e) => e.includes('zakázanú hodnotu')), value);
     }
@@ -135,6 +135,16 @@ describe('static HTML', () => {
       ['<a href="/\\evil.example/">x</a>', 'cudzí zdroj'],
       ['{{ x }}', 'zástupný text'],
       ['<a href="&bogus;">x</a>', 'sa nedá prečítať'],
+      // Strážca N1: číselné odkazy s mnohými číslicami, noscript a ping/cite/longdesc. / Finding N1.
+      ['<a href="&#0000000106;avascript:alert(1)">x</a>', 'srcdoc alebo javascript:'],
+      ['<a href="javascript&#x00000003A;alert(1)">x</a>', 'srcdoc alebo javascript:'],
+      ['<img src="&#0000000047;&#0000000047;e.x/a.png" alt="" width="1" height="1">', 'cudzí zdroj'],
+      ['<img src="&#x0000000002F;&#x0000000002F;e.x/a.png" alt="" width="1" height="1">', 'cudzí zdroj'],
+      ['<noscript><p title="</noscript><img src=x onerror=alert(1)>"></p></noscript>', 'zakázaný prvok'],
+      ['<a href="/" ping="https://e.x/">x</a>', 'cudzí zdroj'],
+      ['<a href="/" ping="/a https://e.x/">x</a>', 'cudzí zdroj'],
+      ['<blockquote cite="https://e.x/"></blockquote>', 'cudzí zdroj'],
+      ['<img src="/a.png" longdesc="//e.x/" alt="" width="1" height="1">', 'cudzí zdroj'],
     ];
     for (const [body, message] of cases) assert.ok(errors(page(body)).some((e) => e.includes(message)), `${body} → ${message}: ${JSON.stringify(errors(page(body)))}`);
   });

@@ -21,8 +21,9 @@ export type TokenizeResult =
   | { readonly ok: true; readonly tokeny: readonly HtmlToken[] }
   | { readonly ok: false; readonly kod: 'html.syntax' | 'html.entity'; readonly pozicia: number };
 
-// Prvky, ktorých obsah prehliadač nečíta ako značky. / Elements whose content is not parsed as markup.
-const RAWTEXT = new Set(['script', 'style', 'xmp', 'iframe', 'noembed', 'noframes']);
+// Prvky, ktorých obsah prehliadač nečíta ako značky (noscript pri zapnutých skriptoch – Strážca N1).
+// Elements whose content is not parsed as markup (noscript with scripting enabled).
+const RAWTEXT = new Set(['script', 'style', 'xmp', 'iframe', 'noembed', 'noframes', 'noscript']);
 const RCDATA = new Set(['title', 'textarea']);
 const STRICT_ENTITIES = new Map([
   ['&amp;', '&'],
@@ -273,7 +274,9 @@ function readTag(html: string, start: number): Tag {
  */
 function decodeLenient(value: string, position: number): string {
   if (!value.includes('&')) return value;
-  return value.replace(/&(#[0-9]{1,8};?|#[xX][0-9a-fA-F]{1,8};?|[A-Za-z][A-Za-z0-9]{0,31};?)/g, (match: string, body: string) => {
+  // Číselné odkazy s ľubovoľným počtom číslic (aj nuly na začiatku) – prehliadač ich dekóduje všetky (Strážca N1).
+  // Numeric references of any length, as browsers decode them; values above U+10FFFF become U+FFFD.
+  return value.replace(/&(#[0-9]+;?|#[xX][0-9a-fA-F]+;?|[A-Za-z][A-Za-z0-9]{0,31};?)/g, (match: string, body: string) => {
     if (body.startsWith('#')) {
       const hex = body[1] === 'x' || body[1] === 'X';
       const code = Number.parseInt(body.slice(hex ? 2 : 1).replace(';', ''), hex ? 16 : 10);

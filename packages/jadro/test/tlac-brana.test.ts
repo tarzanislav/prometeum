@@ -318,6 +318,23 @@ describe('tokenizeHtml()', () => {
     assert.deepEqual(tokenizeHtml('</ p>', true), { ok: false, kod: 'html.syntax', pozicia: 0 });
   });
 
+  // Strážca N1: číselné odkazy s ľubovoľným počtom číslic ako prehliadač; nad U+10FFFF a nula → U+FFFD; noscript
+  // je surový text (prehliadač so skriptmi). / Numeric references of any length; noscript is raw text.
+  it('lenient mode decodes numeric references of any length and reads noscript as raw text', () => {
+    const atribut = (hodnota: string): string | undefined => {
+      const result = tokenizeHtml(`<a href="${hodnota}">`, false);
+      assert.ok(result.ok);
+      const token = result.tokeny[0];
+      return token?.typ === 'zaciatok' ? token.atributy[0]?.[1] : undefined;
+    };
+    assert.equal(atribut('&#0000000106;&#x00000003A;'), 'j:');
+    assert.equal(atribut(`&#${'0'.repeat(1000)}47;`), '/');
+    assert.equal(atribut('&#99999999999;&#x110000;&#0;&#xD800;'), '\uFFFD\uFFFD\uFFFD\uFFFD');
+    const result = tokenizeHtml('<noscript><p title="</noscript><img src=x onerror=alert(1)>"></p></noscript>', false);
+    assert.ok(result.ok);
+    assert.deepEqual(result.tokeny.filter((t) => t.typ === 'zaciatok').map((t) => t.typ === 'zaciatok' && t.meno), ['noscript', 'img']);
+  });
+
   it('lenient mode follows the browser: quotes, comments, RCDATA, bogus tags', () => {
     const tokens = (text: string): unknown[] => {
       const result = tokenizeHtml(text, false);
@@ -347,7 +364,10 @@ describe('tokenizeHtml()', () => {
   });
 
   it('runs in linear time on hostile input (growth ratio, no absolute limit)', () => {
-    const vzory = [(n: number) => '<title>'.repeat(n), (n: number) => '</'.repeat(n), (n: number) => `<a ${'b="c" '.repeat(n)}>`, (n: number) => '&amp;'.repeat(n), (n: number) => '<!--'.repeat(n)];
+    const vzory = [
+      (n: number) => '<title>'.repeat(n), (n: number) => '</'.repeat(n), (n: number) => `<a ${'b="c" '.repeat(n)}>`, (n: number) => '&amp;'.repeat(n), (n: number) => '<!--'.repeat(n),
+      (n: number) => `<a b="&#${'0'.repeat(n)}47;">`, (n: number) => `<a b="${'&#x0000002F;'.repeat(n)}">`, (n: number) => `<noscript>${'</noscrip'.repeat(n)}`,
+    ];
     for (const strict of [true, false]) {
       for (const [index, vzor] of vzory.entries()) {
         const pomer = pomerRastu(vzor, (html) => tokenizeHtml(html, strict), 4000);

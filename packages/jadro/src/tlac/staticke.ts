@@ -100,7 +100,8 @@ const CSP_REQUIRED = Object.freeze(['default-src', 'base-uri', 'form-action', 'f
  */
 export function forbiddenCspSource(value: string): boolean {
   const lower = value.toLowerCase();
-  return lower === "'strict-dynamic'" || lower.startsWith("'unsafe-") || lower.includes('*') || lower.includes(':') || lower.includes('.') || !lower.startsWith("'");
+  // Aj 'wasm-unsafe-eval' (Strážca I9) – biely zoznam ho odmietne tiež, toto je výslovný zákaz. / Explicit ban.
+  return lower === "'strict-dynamic'" || lower.includes('unsafe-') || lower.includes('*') || lower.includes(':') || lower.includes('.') || !lower.startsWith("'");
 }
 
 /** CSP: biely zoznam direktív a hodnôt a výslovné zákazy. / CSP allowlist and explicit bans. */
@@ -168,8 +169,9 @@ export function checkSecurityTxt(text: string, now: number): string[] {
 }
 
 // Prvky, ktoré statická stránka nesmie mať (presmerovanie, rámy, formuláre, vložené SVG, surový text). / Banned elements.
-const STATIC_FORBIDDEN = new Set(['base', 'iframe', 'frame', 'object', 'embed', 'form', 'svg', 'math', 'template', 'xmp', 'noembed', 'noframes', 'plaintext', 'textarea']);
-const URL_ATTRIBUTES = new Set(['src', 'href', 'srcset', 'data', 'poster', 'action', 'formaction', 'xlink:href', 'background']);
+const STATIC_FORBIDDEN = new Set(['base', 'iframe', 'frame', 'object', 'embed', 'form', 'svg', 'math', 'template', 'xmp', 'noembed', 'noframes', 'noscript', 'plaintext', 'textarea']);
+// Atribúty s adresou; ping je zoznam adries oddelených medzerou (Strážca N1). / URL attributes; ping is a list.
+const URL_ATTRIBUTES = new Set(['src', 'href', 'srcset', 'data', 'poster', 'action', 'formaction', 'xlink:href', 'background', 'ping', 'cite', 'longdesc']);
 
 /** Adresa tak, ako ju prečíta prehliadač: bez tabulátorov, nových riadkov a okrajových riadiacich znakov. */
 function urlAsParsed(value: string): string {
@@ -203,7 +205,7 @@ export function checkStaticHtml(rel: string, html: string, assets?: ReadonlySet<
       if (name === 'style') errors.add(`${rel}: obsahuje vložené štýly (CSP ich zablokuje)`);
       if (name === 'srcdoc' || /javascript:/i.test(urlAsParsed(value))) errors.add(`${rel}: obsahuje srcdoc alebo javascript:`);
       if (!URL_ATTRIBUTES.has(name)) continue;
-      const urls = name === 'srcset' ? value.split(',').map((item) => item.trim().split(/\s+/)[0] ?? '') : [value];
+      const urls = name === 'srcset' ? value.split(',').map((item) => item.trim().split(/\s+/)[0] ?? '') : name === 'ping' ? value.split(/\s+/).filter(Boolean) : [value];
       for (const raw of urls) {
         const url = urlAsParsed(raw);
         if (assets && url.startsWith('/assets/') && !assets.has(url)) errors.add(`${rel}: <${meno} ${name}> odkazuje na neexistujúci súbor ${url}`);
