@@ -36,8 +36,11 @@ Prometeum is an open, multilingual educational and cultural portal with its own 
 |---|---|
 | `site/` | the gateway’s coming-soon page (Slovak, Czech, English), `security.txt`, security headers |
 | `packages/jadro/` | the core (“jadro”): languages, UI messages, content blocks and the renderer, the portal registry and routing. Runs on Workers and Node.js, no dependencies |
-| `packages/verejna/` | the public Worker `prometeum-verejna` for `*.prometeum.app`: a portal, the `www` redirect or one generic 404, with security headers on every response; the gateway `prometeum.app` stays static ([ADR-0013](docs/adr/0013-register-portalov-a-smerovanie.md)) |
-| `portaly/register.json` | the portal registry (data, not code), checked against the schema in CI |
+| `packages/dizajn/` | design tokens and themes (OKLCH with contrast checks), base styles and fonts; generates `site/assets/` (`pnpm --filter @prometeum/dizajn run generuj`) ([ADR-0012](docs/adr/0012-dizajnove-tokeny-v1.md), [ADR-0014](docs/adr/0014-tema-sablony.md)) |
+| `packages/tlac/` | the printer: validated portal data → pages that passed the print gate, written as content-addressed objects plus one manifest per portal (the layout of the R2 bucket); `scripts/tlac.ts` prints folder → folder, without network or tokens ([ADR-0016](docs/adr/0016-tlac-do-r2-a-verejne-citanie.md)) |
+| `packages/verejna/` | the public Worker `prometeum-verejna` for `*.prometeum.app`: a portal, the `www` redirect or one generic 404, with security headers on every response. A printed portal is read from the private R2 bucket `prometeum-tlac` – read only, with a cache and a backup copy; the gateway `prometeum.app` stays static ([ADR-0013](docs/adr/0013-register-portalov-a-smerovanie.md), [ADR-0016](docs/adr/0016-tlac-do-r2-a-verejne-citanie.md)) |
+| `portaly/` | the portal registry `register.json` (data, not code), checked against the schema in CI |
+| `ukazky/` | synthetic sample portals (the printer's input format) for CI, tests and previews; no real content |
 | `tsconfig.base.json` | shared strict TypeScript settings (type checking only) |
 | `scripts/` | dependency-free checks run in CI: the coming-soon page (`check-site.mjs`) and repository policy, e.g. no install-time scripts (`check-policy.mjs`) |
 | `docs/adr/` | architecture decision records |

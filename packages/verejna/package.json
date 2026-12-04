@@ -2,7 +2,7 @@
   "name": "@prometeum/verejna",
   "version": "0.0.0",
   "private": true,
-  "description": "Prometeum public Worker: by host it serves the platform gateway, a registered portal or one generic 404. Read-only, no storage bindings.",
+  "description": "Prometeum public Worker: by host it serves the platform gateway, a registered portal or one generic 404. Printed portals are read from R2 (get only, never written).",
   "license": "AGPL-3.0-only",
   "type": "module",
   "dependencies": {
