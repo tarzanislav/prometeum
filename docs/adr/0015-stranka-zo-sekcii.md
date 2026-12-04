@@ -71,5 +71,5 @@
 - Krok 3: tlač dotazov a denných údajov, overenie existencie `{ stranka }`, `resolveFile` (podmienky vyššie) a kresby ikon a motívov.
 - Prísnejšie grafické pravidlá variantov (napr. `ikona-hore` bez ikony)?
 - Preklad kódov chýb do textov editora – spolu s editorom.
-- Rady U+200B, U+200C, U+2060, U+FEFF a výplne Hangul v dlhom texte (skrytý kanál) – samostatná úloha.
+- Rady U+200B, U+200C, U+2060, U+FEFF, U+00AD, U+034F, U+17B4–17B5, U+180E, U+FFF9–FFFB a výplne Hangul v dlhom texte (skrytý kanál) – samostatná úloha.
 - Budúci pomocník AI: pred odovzdaním textu modelu odstrániť `\p{Default_Ignorable_Code_Point}` a `\p{Cf}` okrem ZWJ v emoji.
