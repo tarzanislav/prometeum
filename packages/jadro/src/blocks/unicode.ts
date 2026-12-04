@@ -1,5 +1,7 @@
 // Pravidlá pre Unicode na jednom mieste: zakázané znaky, dlhé rady kombinačných znakov a „neviditeľný“ text.
-// Každý výraz je jedna trieda znakov alebo pevne ohraničené opakovanie – lineárny čas, bez ReDoS.
+// Každý výraz je trieda znakov, pevne ohraničené opakovanie alebo pohľad na jeden susedný znak – lineárny čas.
+// Spresnenie ADR-0011 (Strážca, M1-5): neviditeľné matematické operátory, výbery variantov mimo emoji a \p{Cf}
+// pri kontrole prázdneho textu – zapísané v ADR-0015.
 // Unicode rules in one place: forbidden characters, long combining-mark runs and invisible-only text.
 
 /**
@@ -9,10 +11,19 @@
  */
 export const MAX_COMBINING_RUN = 30;
 
-// Riadiace znaky, znaky obrátenia smeru textu (Trojan Source), nečíselné kódy, oddeľovače riadkov U+2028/U+2029
-// a znaky tag U+E0000–U+E007F (neviditeľný text, napr. skryté pokyny pre AI).
-// Control and bidi characters, noncharacters, line/paragraph separators and Unicode tag characters.
-export const FORBIDDEN_TEXT = /[\p{Cc}\p{Bidi_Control}\p{Noncharacter_Code_Point}\u2028\u2029\u{E0000}-\u{E007F}]/u;
+// Riadiace znaky, znaky obrátenia smeru textu (Trojan Source), nečíselné kódy, oddeľovače riadkov U+2028/U+2029,
+// neviditeľné matematické operátory U+2061–U+2064 a znaky tag U+E0000–U+E007F (neviditeľný text, napr. skryté
+// pokyny pre AI). / Control, bidi, noncharacters, separators, invisible math operators and tag characters.
+const FORBIDDEN_CHARACTERS = '\\p{Cc}\\p{Bidi_Control}\\p{Noncharacter_Code_Point}\\u2028\\u2029\\u2061-\\u2064\\u{E0000}-\\u{E007F}';
+
+// Výber variantu je povolený len ako jeden U+FE0E/U+FE0F hneď po piktograme (srdce U+2764 U+FE0F, © U+00A9 U+FE0F)
+// alebo U+FE0F v klávesovej čiapočke (číslica, # či * + U+FE0F + U+20E3). Ostatné (U+FE00–U+FE0D, VS17–256
+// U+E0100–U+E01EF, mongolské, druhý za sebou) by uniesli skryté bajty.
+// A variation selector only as one FE0E/FE0F right after a pictograph, or FE0F in a keycap sequence.
+const ALLOWED_SELECTOR = '(?<=\\p{Extended_Pictographic})[\\uFE0E\\uFE0F]|(?<=[#*0-9])\\uFE0F(?=\\u20E3)';
+
+/** Zakázaný znak alebo výber variantu mimo emoji. / A forbidden character or a stray variation selector. */
+export const FORBIDDEN_TEXT = new RegExp(`[${FORBIDDEN_CHARACTERS}]|(?!${ALLOWED_SELECTOR})\\p{Variation_Selector}`, 'u');
 
 // Pevne ohraničené opakovanie: pri každej pozícii najviac 31 krokov. / Bounded repetition: at most 31 steps per position.
 const LONG_COMBINING_RUN = new RegExp(`\\p{M}{${MAX_COMBINING_RUN + 1}}`, 'u');
@@ -21,8 +32,9 @@ const LONG_COMBINING_RUN = new RegExp(`\\p{M}{${MAX_COMBINING_RUN + 1}}`, 'u');
 // Braillovho písma U+2800 – samy osebe nič nezobrazia. Zdieľajú ich obe pravidlá nižšie.
 // Default-ignorable code points and the blank Braille pattern render as nothing; shared by both rules below.
 const IGNORABLE = '\\p{Default_Ignorable_Code_Point}\\u2800';
-// Biele znaky a neviditeľné znaky – text len z nich čitateľ nevidí. / Whitespace and invisible characters.
-const INVISIBLE = new RegExp(`[\\s${IGNORABLE}]`, 'gu');
+// Biele, formátovacie (\p{Cf}) a neviditeľné znaky – text len z nich čitateľ nevidí. Pri kontrole prázdneho textu sa
+// nepočítajú; v texte samotnom ostávajú povolené (mäkký rozdeľovník, ZWJ). / Whitespace, format and invisible characters.
+const INVISIBLE = new RegExp(`[\\s\\p{Cf}${IGNORABLE}]`, 'gu');
 
 /**
  * Skrytý znak kdekoľvek v texte: formátovacie znaky \p{Cf} (mäkký rozdeľovník, U+200B–U+200F, U+2060, U+FEFF,
@@ -32,6 +44,18 @@ const INVISIBLE = new RegExp(`[\\s${IGNORABLE}]`, 'gu');
  * portal name; block text still allows them (ZWJ in emoji, soft hyphen).
  */
 export const HIDDEN_CHARACTER = new RegExp(`[\\p{Cf}${IGNORABLE}]`, 'u');
+
+// ZWJ v sekvencii emoji (žena U+1F469 ZWJ dievča U+1F467, dúhová vlajka U+1F3F3 U+FE0F ZWJ U+1F308): pred ním
+// piktogram, odtieň pleti alebo U+FE0F, za ním piktogram.
+// A zero-width joiner inside an emoji sequence.
+const EMOJI_JOINER = '(?<=[\\p{Extended_Pictographic}\\p{Emoji_Modifier}\\uFE0F])\\u200D(?=\\p{Extended_Pictographic})';
+
+/**
+ * Skrytý znak v krátkom texte (nadpis, štítok, alt, názov webu…): ako HIDDEN_CHARACTER, ale ZWJ v emoji a povolený
+ * výber variantu (FORBIDDEN_TEXT ho už preveril) sú v poriadku. Mäkký rozdeľovník, U+200B či U+2060 nie.
+ * A hidden character in a short text: like HIDDEN_CHARACTER, except a ZWJ inside emoji and an allowed selector.
+ */
+export const HIDDEN_IN_SHORT_TEXT = new RegExp(`(?!${EMOJI_JOINER})(?!\\p{Variation_Selector})[\\p{Cf}${IGNORABLE}]`, 'u');
 
 export function hasLongCombiningRun(value: string): boolean {
   return LONG_COMBINING_RUN.test(value);

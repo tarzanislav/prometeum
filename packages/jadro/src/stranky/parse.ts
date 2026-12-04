@@ -10,7 +10,7 @@ import { PAGE_LIMITS, PAGE_SCHEMA_VERSION } from './model.ts';
 import type { Contact, FooterColumn, Logo, Page, PageContext, PageIssue, PageResult, Section, Web, WebContext, WebResult } from './model.ts';
 import { readSection } from './sections.ts';
 import type { SectionMeta } from './sections.ts';
-import { Fields, altText, compact, icon, identifier, integer, label, linkItem, list, object, strictText, title } from './slots.ts';
+import { Fields, altText, compact, icon, identifier, integer, label, linkItem, list, object, plainText, title } from './slots.ts';
 import type { Slot } from './slots.ts';
 
 const PAGE_FIELDS = Object.freeze(['schema', 'sekcie']);
@@ -122,7 +122,7 @@ const email: Slot<string> = (c, value, path) => {
 };
 
 const contact = object<Contact>(['adresa', 'telefon', 'email'], (f) => ({
-  adresa: f.may('adresa', strictText(PAGE_LIMITS.titleLength)),
+  adresa: f.may('adresa', plainText(PAGE_LIMITS.titleLength)),
   telefon: f.may('telefon', phone),
   email: f.may('email', email),
 }));

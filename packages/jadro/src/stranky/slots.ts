@@ -4,7 +4,7 @@
 import { parseContent } from '../blocks/inline.ts';
 import { LIMITS, record } from '../blocks/model.ts';
 import type { InlineContent } from '../blocks/model.ts';
-import { HIDDEN_CHARACTER, isInvisible } from '../blocks/unicode.ts';
+import { HIDDEN_IN_SHORT_TEXT, isInvisible } from '../blocks/unicode.ts';
 import { parseHref } from '../blocks/url.ts';
 import { asArray, asBoolean, asText, element, field, isIdentifier } from '../blocks/validator.ts';
 import type { InputRecord } from '../blocks/validator.ts';
@@ -130,20 +130,17 @@ export function identifier(code: PageIssueCode): Slot<string> {
   return (c, value, path) => (isIdentifier(value) ? value : c.report(path, code));
 }
 
-/** Jednoriadkový text (pravidlá ADR-0011) – neviditeľný text je prázdny. / Single-line text; invisible means empty. */
+/**
+ * Krátky jednoriadkový text (nadpis, štítok, alt, názov, adresa): pravidlá ADR-0011 a navyše bez skrytých
+ * a formátovacích znakov (ako názov portálu) – výnimkou je len ZWJ v emoji. Neviditeľný text je prázdny.
+ * A short single-line text: ADR-0011 rules plus no hidden or format character except a ZWJ inside emoji.
+ */
 export function plainText(max: number, empty: PageIssueCode = 'text.empty'): Slot<string> {
   return (c, value, path) => {
     const text = c.block((v) => asText(v, value, path, max));
-    return text !== undefined && isInvisible(text) ? c.report(path, empty) : text;
-  };
-}
-
-/** Prísny text bez skrytých a formátovacích znakov (ako názov portálu). / Strict text without hidden characters. */
-export function strictText(max: number): Slot<string> {
-  const text = plainText(max);
-  return (c, value, path) => {
-    const result = text(c, value, path);
-    return result !== undefined && HIDDEN_CHARACTER.test(result) ? c.report(path, 'text.forbiddenChar') : result;
+    if (text === undefined) return undefined;
+    if (isInvisible(text)) return c.report(path, empty);
+    return HIDDEN_IN_SHORT_TEXT.test(text) ? c.report(path, 'text.forbiddenChar') : text;
   };
 }
 

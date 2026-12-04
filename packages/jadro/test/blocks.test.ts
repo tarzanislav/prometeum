@@ -351,7 +351,7 @@ const CASES: readonly Case[] = [
   ['blank list item', () => one(list([item([text(' ')])])), [at('/blocks/0/items/0/content', 'content.empty')]],
   [
     'invisible-only paragraph',
-    () => one(para('a', [text('\u200B\u2060\u00AD\u3164\u2800\u115F\u1160\uFFA0\uFE0F\u034F\u180E')])),
+    () => one(para('a', [text('\u200B\u2060\u00AD\u3164\u2800\u115F\u1160\uFFA0\u034F\u180E')])),
     [at('/blocks/0/content', 'content.empty')],
   ],
   ['invisible-only heading', () => one({ id: 'h', type: 'heading', level: 2, content: [text('\u3164'), text('\u2800', ['bold'])] }), [at('/blocks/0/content', 'content.empty')]],
@@ -420,6 +420,33 @@ describe('parseDocument – issues', () => {
       '\u{E0000}', '\u{E0001}', '\u{E0020}', '\u{E0041}', '\u{E007F}']) {
       assert.deepEqual(issuesOf(one(para('a', [text(`x${char}y`)]))), [at('/blocks/0/content/0/text', 'text.forbiddenChar')], JSON.stringify(char));
     }
+  });
+
+  // Spresnenie ADR-0011 (Strážca, M1-5): skryté texty pre AI. / Hidden text for AI: invisible operators and selectors.
+  it('rejects invisible math operators and variation selectors outside emoji', () => {
+    const rejected = [
+      'f\u2061(x)', 'a\u2062b', 'a\u2063b', 'a\u2064b',
+      'Ahoj\u{E0100}\u{E0141}\u{E01EF}', '\u2764\u{E0100}',
+      '\uFE0F', 'Ahoj\uFE0F', 'Ahoj\u200B\uFE00\uFE01\uFE02', '\u2764\uFE00', '\u2764\uFE0F\uFE0F', '\u2764\uFE0E\uFE0F',
+      '1\uFE0F', 'x\u180B', 'x\u180F',
+    ];
+    for (const value of rejected) {
+      assert.deepEqual(issuesOf(one(para('a', [text(value)]))), [at('/blocks/0/content/0/text', 'text.forbiddenChar')], JSON.stringify(value));
+    }
+    assert.deepEqual(issuesOf(one(image({ alt: 'Opis\u2063' }))), [at('/blocks/0/alt', 'text.forbiddenChar')]);
+  });
+
+  it('keeps emoji with presentation selectors, keycaps and ZWJ sequences', () => {
+    const allowed = [
+      '\u2764\uFE0F', '\u00A9\uFE0F', '\u2194\uFE0E', '1\uFE0F\u20E3', '#\uFE0F\u20E3',
+      '\u{1F469}\u200D\u{1F467}', '\u{1F3F3}\uFE0F\u200D\u{1F308}', '\u{1F9D1}\u{1F3FD}\u200D\u{1F680}',
+    ];
+    for (const value of allowed) assert.equal(parsed(one(para('a', [text(`Ahoj ${value}`)]))).blocks.length, 1, JSON.stringify(value));
+  });
+
+  it('counts format characters (Cf) as invisible when checking for blank text', () => {
+    assert.deepEqual(issuesOf(one(para('a', [text('\uFFF9\uFFFA\uFFFB\u0600\u{110BD}')]))), [at('/blocks/0/content', 'content.empty')]);
+    assert.deepEqual(issuesOf(one(image({ alt: '\uFFF9 \u0600' }))), [at('/blocks/0/alt', 'image.altMissing')]);
   });
 
   it('returns frozen issue lists', () => {

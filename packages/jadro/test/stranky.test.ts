@@ -122,7 +122,7 @@ describe('parsePage – normalisation and structure', () => {
   it('normalises texts to NFC, links like ADR-0011 and localized keys to LANGUAGES order', () => {
     const page = parsedPage({
       schema: 1,
-      sekcie: [intro({ nadpis: { en: 'Café', sk: 'Páv' }, tlacidla: [{ odkaz: 'HTTPS://Example.COM/škola', text: sk('x') }] })],
+      sekcie: [intro({ nadpis: { en: 'Cafe\u0301', sk: 'Pa\u0301v' }, tlacidla: [{ odkaz: 'HTTPS://Example.COM/škola', text: sk('x') }] })],
     });
     assert.deepEqual(plain(page.sekcie[0]), {
       typ: 'uvod',
@@ -142,6 +142,12 @@ describe('parsePage – normalisation and structure', () => {
     assert.ok(Object.is(cards.polozky?.[0]?.kategoria, 0));
     assert.deepEqual(parsedPage(JSON.parse(JSON.stringify(page))), page);
     assert.ok(Object.is(readContext({ ...CONTEXT, categories: -0 }, true)?.categories, 0));
+  });
+
+  it('keeps emoji in short texts (presentation selector, keycap, ZWJ sequence)', () => {
+    const nadpis = 'Čítame \u2764\uFE0F 1\uFE0F\u20E3 \u{1F469}\u200D\u{1F467} \u{1F3F3}\uFE0F\u200D\u{1F308}';
+    const page = parsedPage(pageOf(call({ nadpis: sk(nadpis) })));
+    assert.equal(page.sekcie[1]?.nadpis?.sk, nadpis);
   });
 
   it('accepts null-prototype input objects', () => {
@@ -472,11 +478,29 @@ const PAGE_CASES: readonly Case[] = [
   ['missing default language', () => pageOf(call({ nadpis: { cs: 'Ahoj' } })), [at(`${s1}/nadpis/sk`, 'language.defaultMissing')]],
   ['language outside the portal', () => pageOf(call({ nadpis: { sk: 'Ahoj', en: 'Hi' } })), [at(`${s1}/nadpis/en`, 'language.notInPortal')], { ...CONTEXT, languages: ['sk', 'cs'] }],
   ['unknown language key', () => pageOf(call({ nadpis: { sk: 'Ahoj', cz: 'Ahoj', hu: 'Szia' } })), [at(`${s1}/nadpis/cz`, 'field.unknown'), at(`${s1}/nadpis/hu`, 'field.unknown')]],
-  ['blank heading', () => pageOf(call({ nadpis: sk(' ​ㅤ') })), [at(`${s1}/nadpis/sk`, 'text.empty')]],
+  ['blank heading', () => pageOf(call({ nadpis: sk(' \u200B\u3164') })), [at(`${s1}/nadpis/sk`, 'text.empty')]],
   ['heading too long', () => pageOf(call({ nadpis: sk('x'.repeat(PAGE_LIMITS.titleLength + 1)) })), [at(`${s1}/nadpis/sk`, 'text.tooLong')]],
   ['label too long', () => pageOf(call({ nadtitulok: sk('x'.repeat(PAGE_LIMITS.labelLength + 1)) })), [at(`${s1}/nadtitulok/sk`, 'text.tooLong')]],
-  ['line break and bidi in a heading', () => pageOf(call({ nadpis: { sk: 'a\nb', cs: 'gpj.‮exe' } })), [at(`${s1}/nadpis/sk`, 'text.forbiddenChar'), at(`${s1}/nadpis/cs`, 'text.forbiddenChar')]],
-  ['31 combining marks', () => pageOf(call({ nadpis: sk(`x${'́'.repeat(31)}`) })), [at(`${s1}/nadpis/sk`, 'text.combiningRunTooLong')]],
+  ['line break and bidi in a heading', () => pageOf(call({ nadpis: { sk: 'a\nb', cs: 'gpj.\u202Eexe' } })), [at(`${s1}/nadpis/sk`, 'text.forbiddenChar'), at(`${s1}/nadpis/cs`, 'text.forbiddenChar')]],
+  ['31 combining marks', () => pageOf(call({ nadpis: sk(`x${'\u0301'.repeat(31)}`) })), [at(`${s1}/nadpis/sk`, 'text.combiningRunTooLong')]],
+  [
+    'hidden characters in short texts',
+    () => pageOf(call({ nadpis: { sk: 'Kni\u00ADžnica', cs: 'Knihovna\u200B', en: 'Libr\u2060ary' }, nadtitulok: sk('a\u3164b') }), call({ nadpis: sk('Ahoj\u200D'), tlacidla: [{ odkaz: '/', text: sk('\u2800x') }] })),
+    [
+      at(`${s1}/nadpis/sk`, 'text.forbiddenChar'),
+      at(`${s1}/nadpis/cs`, 'text.forbiddenChar'),
+      at(`${s1}/nadpis/en`, 'text.forbiddenChar'),
+      at(`${s1}/nadtitulok/sk`, 'text.forbiddenChar'),
+      at('/sekcie/2/nadpis/sk', 'text.forbiddenChar'),
+      at('/sekcie/2/tlacidla/0/text/sk', 'text.forbiddenChar'),
+    ],
+  ],
+  [
+    'a hidden payload after a short text',
+    () => pageOf(call({ nadpis: sk(`Knižnica\u200B${'\uFE00\uFE01\uFE0F'.repeat(5)}`), nadtitulok: sk('Novinky\u{E0100}\u{E0101}'), perex: sk([text('Ahoj\u2062\u2064')]) })),
+    [at(`${s1}/nadpis/sk`, 'text.forbiddenChar'), at(`${s1}/nadtitulok/sk`, 'text.forbiddenChar'), at(`${s1}/perex/sk/0/text`, 'text.forbiddenChar')],
+  ],
+  ['hidden character in alt text', () => pageOf(grid({ polozky: [{ nazov: sk('a'), obrazok: image({ alt: sk('Opis\u200B') }) }] })), [at(`${s1}/polozky/0/obrazok/alt/sk`, 'text.forbiddenChar')]],
   ['heading is a number', () => pageOf(call({ nadpis: sk(5) })), [at(`${s1}/nadpis/sk`, 'type.notString')]],
   ['blank inline text', () => pageOf(call({ text: sk([text(' ')]) })), [at(`${s1}/text/sk`, 'content.empty')]],
   ['HTML as inline text', () => pageOf(call({ text: sk('<b>x</b>') })), [at(`${s1}/text/sk`, 'type.notArray')]],
@@ -531,7 +555,7 @@ const PAGE_CASES: readonly Case[] = [
       { nazov: sk('a'), obrazok: image({ subor: '../x', sirka: 0, vyska: 1.5 }) },
       { nazov: sk('b'), obrazok: image({ alt: undefined }) },
       { nazov: sk('c'), obrazok: image({ decorative: true }) },
-      { nazov: sk('d'), obrazok: image({ alt: sk('​') }) },
+      { nazov: sk('d'), obrazok: image({ alt: sk('\u200B') }) },
       { nazov: sk('e'), obrazok: { alt: sk('x') } },
     ] })),
     [
@@ -646,7 +670,7 @@ const WEB_CASES: readonly Case[] = [
   ['e-mail as a web address', () => web({ kontakt: { email: 'https://skola.example' } }), [at('/kontakt/email', 'link.schemeNotAllowed')]],
   ['e-mail with parameters', () => web({ kontakt: { email: 'mailto:a@b.sk?subject=x' } }), [at('/kontakt/email', 'link.invalid')]],
   ['e-mail is a number', () => web({ kontakt: { email: 5, telefon: 5 } }), [at('/kontakt/telefon', 'type.notString'), at('/kontakt/email', 'type.notString')]],
-  ['hidden characters in the address', () => web({ kontakt: { adresa: 'Hlavná​ 1' } }), [at('/kontakt/adresa', 'text.forbiddenChar')]],
+  ['hidden characters in the address', () => web({ kontakt: { adresa: 'Hlavná\u200B 1' } }), [at('/kontakt/adresa', 'text.forbiddenChar')]],
   ['unknown contact field', () => web({ kontakt: { meno: '[Meno knihovníčky]' } }), [at('/kontakt/meno', 'field.unknown')]],
   [
     'name in a language outside the portal',
