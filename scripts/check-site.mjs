@@ -2,11 +2,12 @@
 // (packages/jadro/src/tlac/staticke.ts, ADR-0016), tie isté používa brána tlače; tu sa len čítajú súbory.
 // Checks for the static site: security headers, CSP, security.txt, robots.txt, language versions, no scripts.
 // The rules live in the core (shared with the print gate); this script only reads files. Node.js runs .ts directly.
+import { createHash } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  ROBOTS_TXT, checkHeadersFile, checkSecurityTxt, checkStaticHtml, hasHreflang, structureSignature,
+  ROBOTS_TXT, checkAssetName, checkHeadersFile, checkSecurityTxt, checkStaticCss, checkStaticHtml, hasHreflang, structureSignature,
 } from '../packages/jadro/src/index.ts';
 // Hlavičky, ktoré nastavuje Worker (ADR-0013) – jediný zdroj pravdy; _headers sa mu musí rovnať.
 import { SECURITY_HEADERS as WORKER_HEADERS, SECURITY_TXT_CONTENT_TYPE } from '../packages/verejna/src/headers.ts';
@@ -32,8 +33,27 @@ errors.push(...checkHeadersFile(await readFile(join(site, '_headers'), 'utf8'), 
 errors.push(...checkSecurityTxt(await readFile(join(site, '.well-known', 'security.txt'), 'utf8'), Date.now()));
 if ((await readFile(join(site, 'robots.txt'), 'utf8')) !== ROBOTS_TXT) errors.push('robots.txt: líši sa od ROBOTS_TXT v jadre (ADR-0017)');
 
-// 3) HTML: jazykové verzie, žiadne skripty ani cudzie zdroje, rovnaká štruktúra prekladov.
+// 3) Spoločné súbory site/assets/ (ADR-0016, bod 9): ploché mená s hashom obsahu; statické CSS načíta len existujúce
+//    súbory /assets/ s hashom. / Shared assets: flat names with a content hash; static CSS loads only those.
 const files = await listFiles(site);
+const assetsDir = join(site, 'assets');
+const assets = new Set();
+for (const file of files.filter((f) => relative(assetsDir, f).split(/[\\/]/).length === 1 && !relative(assetsDir, f).startsWith('..'))) {
+  assets.add(`/assets/${relative(assetsDir, file)}`);
+}
+for (const file of files.filter((f) => !relative(assetsDir, f).startsWith('..'))) {
+  const rel = relative(assetsDir, file);
+  if (rel.includes('/') || rel.includes('\\')) {
+    errors.push(`assets/${rel}: site/assets/ je plochý zoznam (bez podpriečinkov)`);
+    continue;
+  }
+  const bytes = await readFile(file);
+  const error = checkAssetName(rel, createHash('sha256').update(bytes).digest('hex'));
+  if (error) errors.push(error);
+  if (rel.endsWith('.css')) errors.push(...checkStaticCss(`assets/${rel}`, bytes.toString('utf8'), assets));
+}
+
+// 4) HTML: jazykové verzie, žiadne skripty ani cudzie zdroje, rovnaká štruktúra prekladov, odkazy /assets/ existujú.
 const pages = { sk: 'index.html', cs: join('cs', 'index.html'), en: join('en', 'index.html') };
 const signatures = {};
 const texts = {};
@@ -41,7 +61,7 @@ for (const file of files.filter((f) => f.endsWith('.html'))) {
   const rel = relative(site, file);
   const html = await readFile(file, 'utf8');
   texts[rel] = html;
-  errors.push(...checkStaticHtml(rel, html));
+  errors.push(...checkStaticHtml(rel, html, assets));
   signatures[rel] = structureSignature(html);
 }
 for (const [lang, rel] of Object.entries(pages)) {

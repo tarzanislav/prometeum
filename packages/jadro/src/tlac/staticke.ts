@@ -178,9 +178,10 @@ function urlAsParsed(value: string): string {
 
 /**
  * Pravidlá ručne písanej stránky zo site/: bez skriptov, obsluhy udalostí, vložených štýlov, zakázaných prvkov
- * a cudzích zdrojov; známy `lang`, neprázdny `<title>`, bez zástupného textu. / Rules for a hand-written page.
+ * a cudzích zdrojov; známy `lang`, neprázdny `<title>`, bez zástupného textu. S `assets` musí každá adresa
+ * `/assets/…` viesť na existujúci súbor. / Rules for a hand-written page; with `assets`, /assets/ links must exist.
  */
-export function checkStaticHtml(rel: string, html: string): string[] {
+export function checkStaticHtml(rel: string, html: string, assets?: ReadonlySet<string>): string[] {
   const errors = new Set<string>();
   const result = tokenizeHtml(html, false);
   if (!result.ok) return [`${rel}: HTML sa nedá prečítať (${result.kod} na pozícii ${result.pozicia})`];
@@ -205,6 +206,7 @@ export function checkStaticHtml(rel: string, html: string): string[] {
       const urls = name === 'srcset' ? value.split(',').map((item) => item.trim().split(/\s+/)[0] ?? '') : [value];
       for (const raw of urls) {
         const url = urlAsParsed(raw);
+        if (assets && url.startsWith('/assets/') && !assets.has(url)) errors.add(`${rel}: <${meno} ${name}> odkazuje na neexistujúci súbor ${url}`);
         // Cudzie zdroje sú povolené len ako bežné odkazy <a> (https:, mailto:). / Foreign sources only as links.
         const external = /^(?:[a-z][a-z0-9+.-]*:|\/\/|\\\\|\/\\|\\\/)/i.test(url) && !url.startsWith('https://prometeum.app/');
         if (!external || (meno === 'a' && name === 'href' && /^(https:|mailto:)/i.test(url))) continue;
@@ -244,4 +246,75 @@ export function hasHreflang(html: string, language: string): boolean {
     const get = (name: string): string | undefined => token.atributy.find(([key]) => key === name)?.[1];
     return get('rel') === 'alternate' && get('hreflang') === language && (get('href') ?? '') !== '';
   });
+}
+
+/** Meno spoločného súboru: `meno.<16 hex>.<typ>` (ADR-0016 bod 9). / A shared asset name with a content hash. */
+export const ASSET_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*\.([0-9a-f]{16})\.[a-z0-9]+$/;
+
+/**
+ * Súbor v site/assets/: plochý, meno s hashom obsahu (prvých 16 hex číslic SHA-256, ktoré dodá volajúci).
+ * A file in site/assets/: a flat name carrying the first 16 hex digits of the content's SHA-256.
+ */
+export function checkAssetName(name: string, sha256: string): string | null {
+  const match = ASSET_NAME.exec(name);
+  if (!match) return `assets/${name}: meno nemá tvar meno.<hash>.<typ> (ADR-0016, bod 9)`;
+  return match[1] === sha256.slice(0, 16) ? null : `assets/${name}: hash v mene nesedí s obsahom (ADR-0016, bod 9)`;
+}
+
+const STATIC_CSS_FORBIDDEN = ['@import', 'expression(', 'javascript:', 'image-set(', 'image(', 'src(', 'element(', 'cross-fade(', '-moz-binding'];
+// Vlastnosť IE „behavior“ (nie scroll-behavior). / The IE behavior property, not scroll-behavior.
+const BEHAVIOR = /(?:^|[^a-z0-9-])behavior\s*:/;
+
+/**
+ * Spoločné statické CSS (site/assets/): `url(…)` len na existujúce súbory `/assets/meno.<hash>.<typ>`, žiadne
+ * `@import`, výrazy ani iné načítanie, escape „\“ len v reťazcoch a nikdy „</“. Komentáre sa nečítajú.
+ * Shared static CSS: url() only to existing hashed assets, no other loading, escapes only inside strings.
+ */
+export function checkStaticCss(rel: string, css: string, assets: ReadonlySet<string>): string[] {
+  const errors = new Set<string>();
+  if (css.includes('</')) errors.add(`${rel}: obsahuje „</“`);
+  // Komentáre preč, reťazce si zapamätáme (escape je v nich neškodný). / Drop comments, keep strings aside.
+  let code = '';
+  const strings: string[] = [];
+  for (let i = 0; i < css.length; ) {
+    const char = css.charAt(i);
+    if (char === '/' && css.charAt(i + 1) === '*') {
+      const end = css.indexOf('*/', i + 2);
+      if (end === -1) {
+        errors.add(`${rel}: neukončený komentár`);
+        break;
+      }
+      code += ' ';
+      i = end + 2;
+    } else if (char === '"' || char === "'") {
+      let j = i + 1;
+      while (j < css.length && css.charAt(j) !== char && css.charAt(j) !== '\n') j += css.charAt(j) === '\\' ? 2 : 1;
+      if (css.charAt(j) !== char) {
+        errors.add(`${rel}: neukončený reťazec`);
+        break;
+      }
+      strings.push(css.slice(i + 1, j));
+      code += `"${strings.length - 1}"`;
+      i = j + 1;
+    } else {
+      code += char;
+      i += 1;
+    }
+  }
+  if (code.includes('\\')) errors.add(`${rel}: escape „\\“ mimo reťazca`);
+  const lower = code.toLowerCase();
+  for (const word of STATIC_CSS_FORBIDDEN) if (lower.includes(word)) errors.add(`${rel}: obsahuje zakázané ${word}`);
+  if (BEHAVIOR.test(lower)) errors.add(`${rel}: obsahuje zakázané behavior:`);
+  for (const match of lower.matchAll(/url\(\s*([^)]*?)\s*\)/g)) {
+    const arg = match[1] ?? '';
+    const quoted = /^"(\d+)"$/.exec(arg);
+    const target = quoted ? (strings[Number(quoted[1])] ?? '') : arg;
+    if (!ASSET_NAME.test(target.replace(/^\/assets\//, '')) || !target.startsWith('/assets/') || !assets.has(target)) {
+      errors.add(`${rel}: url() smie viesť len na existujúci súbor /assets/ s hashom`);
+    }
+  }
+  if (/url\(/.test(lower) && lower.split('url(').length - 1 !== [...lower.matchAll(/url\(\s*([^)]*?)\s*\)/g)].length) {
+    errors.add(`${rel}: url() smie viesť len na existujúci súbor /assets/ s hashom`);
+  }
+  return [...errors];
 }

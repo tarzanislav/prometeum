@@ -6,9 +6,10 @@ import { readFile, readdir } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto';
 import {
-  ROBOTS_TXT, checkCsp, checkHeadersFile, checkSecurityTxt, checkStaticHtml, forbiddenCspSource, hasHreflang, parseHeadersFile,
-  structureSignature,
+  ROBOTS_TXT, checkAssetName, checkCsp, checkHeadersFile, checkSecurityTxt, checkStaticCss, checkStaticHtml, forbiddenCspSource,
+  hasHreflang, parseHeadersFile, structureSignature,
 } from '../src/index.ts';
 
 const site = fileURLToPath(new URL('../../../site/', import.meta.url));
@@ -152,6 +153,56 @@ describe('static HTML', () => {
     assert.ok(hasHreflang(page('', head), 'cs'));
     assert.ok(!hasHreflang(page('', head), 'en'), 'only <link rel="alternate"> counts');
     assert.ok(!hasHreflang('<p', 'cs'));
+  });
+});
+
+describe('site/assets/ – hashed names and static CSS (ADR-0016, bod 9)', () => {
+  const sha = (text: string): string => createHash('sha256').update(text).digest('hex');
+  const known = new Set(['/assets/literata.0123456789abcdef.woff2', '/assets/ikona-kniha.fedcba9876543210.svg']);
+
+  it('accepts flat names whose hash is the start of the content SHA-256', () => {
+    assert.equal(checkAssetName(`portal.${sha('x').slice(0, 16)}.css`, sha('x')), null);
+    assert.match(checkAssetName(`portal.${sha('y').slice(0, 16)}.css`, sha('x')) ?? '', /hash v mene nesedí/);
+    for (const name of ['pripravujeme.css', 'Portal.0123456789abcdef.css', 'portal.0123456789ABCDEF.css', 'portal.0123456789abcde.css', 'a--b.0123456789abcdef.css', '.0123456789abcdef.css']) {
+      assert.match(checkAssetName(name, sha('x')) ?? '', /nemá tvar/, name);
+    }
+  });
+
+  it('lets static CSS load only existing hashed assets', () => {
+    const ok = `/* !important url(x) @import */ @font-face { src: url("/assets/literata.0123456789abcdef.woff2") format("woff2"); }
+.i { --ikona: url('/assets/ikona-kniha.fedcba9876543210.svg'); scroll-behavior: smooth; content: "\\a0→ url(x)"; }
+@layer a { @container (min-width: 1px) { b { c: d } } }`;
+    assert.deepEqual(checkStaticCss('a.css', ok, known), []);
+    const bad: [string, RegExp][] = [
+      ['a { b: url(/assets/nic.0123456789abcdef.svg) }', /url\(\) smie viesť/],
+      ['a { b: url("https://cdn.example/x.woff2") }', /url\(\) smie viesť/],
+      ['a { b: url(/assets/literata.woff2) }', /url\(\) smie viesť/],
+      ['a { b: url(data:image/png;base64,AAAA) }', /url\(\) smie viesť/],
+      ['a { b: url(', /url\(\) smie viesť/],
+      ['@import "x.css";', /@import/],
+      ['a { b: u\\72l(x) }', /escape/],
+      ['a { b: image-set("x.png" 1x) }', /image-set/],
+      ['a { behavior: url(x.htc) }', /behavior/],
+      ['a { b: expression(alert(1)) }', /expression/],
+      ['a { content: "</style>" }', /„<\/“/],
+      ['a { b: c } /* bez konca', /neukončený komentár/],
+      ['a { content: "bez konca }', /neukončený reťazec/],
+    ];
+    for (const [css, pattern] of bad) assert.ok(checkStaticCss('a.css', css, known).some((e) => pattern.test(e)), css);
+  });
+
+  it('every file of today’s site/assets/ has a correct hash and every stylesheet passes', async () => {
+    const dir = join(site, 'assets');
+    const names = await readdir(dir);
+    const assets = new Set(names.map((name) => `/assets/${name}`));
+    assert.ok(names.length > 30 && !names.includes('pripravujeme.css'));
+    for (const name of names) {
+      const bytes = await readFile(join(dir, name));
+      assert.equal(checkAssetName(name, createHash('sha256').update(bytes).digest('hex')), null, name);
+      if (name.endsWith('.css')) assert.deepEqual(checkStaticCss(name, bytes.toString('utf8'), assets), [], name);
+    }
+    for (const file of ['index.html', '404.html', 'nedostupne.html']) assert.deepEqual(checkStaticHtml(file, await readFile(join(site, file), 'utf8'), assets), [], file);
+    assert.ok(checkStaticHtml('x.html', '<html lang="sk"><title>x</title><link rel="stylesheet" href="/assets/pripravujeme.css">', assets).some((e) => /neexistujúci súbor/.test(e)));
   });
 });
 

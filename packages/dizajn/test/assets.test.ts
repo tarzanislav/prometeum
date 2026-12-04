@@ -23,9 +23,7 @@ describe('site/assets', () => {
   });
 
   it('names every file meno.<hash>.<typ> by the SHA-256 of its content', async () => {
-    // pripravujeme.css bez hashu ostáva len pre test Workera (C1) – brána už používa meno s hashom; zmaže sa s ním.
-    // The unhashed copy stays only for the Worker test (C1); the gateway already uses the hashed name.
-    for (const meno of subory.filter((s) => s !== 'pripravujeme.css')) {
+    for (const meno of subory) {
       const zhoda = MENO_S_HASHOM.exec(meno);
       assert.ok(zhoda, `${meno}: meno bez hashu`);
       assert.equal(hash16(await readFile(new URL(meno, SITE_ASSETS))), zhoda[2], meno);

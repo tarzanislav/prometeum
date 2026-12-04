@@ -147,9 +147,11 @@ export type { Rozmery } from './tlac/obrazky.ts';
 export { ROBOTS_TXT, ROBOTS_TXT_CONTENT_TYPE, ROBOTS_TXT_PATH } from './tlac/robots.ts';
 export {
   STATIC_SECURITY_HEADERS,
+  checkAssetName,
   checkCsp,
   checkHeadersFile,
   checkSecurityTxt,
+  checkStaticCss,
   checkStaticHtml,
   forbiddenCspSource,
   hasHreflang,
