@@ -112,11 +112,16 @@ export function oneOf<const T extends string>(allowed: readonly T[]): Slot<T> {
 
 export const bool: Slot<boolean> = (c, value, path) => c.block((v) => asBoolean(v, value, path));
 
+/** −0 ako 0: JSON zapíše −0 ako 0, výsledok tak ostane rovnaký aj po ceste cez JSON. / Canonical zero. */
+export function canonical(value: number): number {
+  return value === 0 ? 0 : value;
+}
+
 /** Celé číslo v rozsahu. / A safe integer within the range. */
 export function integer(min: number, max: number, code: PageIssueCode = 'number.invalid'): Slot<number> {
   return (c, value, path) => {
     const valid = typeof value === 'number' && Number.isSafeInteger(value) && value >= min && value <= max;
-    return valid ? value : c.report(path, code);
+    return valid ? canonical(value) : c.report(path, code);
   };
 }
 
@@ -256,7 +261,7 @@ export function options<const T extends string>(allowed: readonly T[], min: numb
 /** Index kategórie témy: 0 ≤ N < počet kategórií. / A theme category index below the category count. */
 export const category: Slot<number> = (c, value, path) => {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) return c.report(path, 'number.invalid');
-  return value < c.context.categories ? value : c.report(path, 'category.outOfRange');
+  return value < c.context.categories ? canonical(value) : c.report(path, 'category.outOfRange');
 };
 
 const surfaceName = oneOf(SURFACES);

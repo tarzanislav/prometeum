@@ -116,7 +116,7 @@ export function readContext(context: unknown, withCategories: boolean): CheckedC
     }
     if (!isLanguage(defaultLanguage) || !list.includes(defaultLanguage)) return undefined;
     const validCategories = typeof categories === 'number' && Number.isSafeInteger(categories) && categories >= 0 && categories <= MAX_CATEGORIES;
-    return validCategories ? Object.freeze({ languages: Object.freeze(list), defaultLanguage, categories }) : undefined;
+    return validCategories ? Object.freeze({ languages: Object.freeze(list), defaultLanguage, categories: categories === 0 ? 0 : categories }) : undefined;
   } catch {
     return undefined;
   }

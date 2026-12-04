@@ -132,6 +132,17 @@ describe('parsePage – normalisation and structure', () => {
     assert.deepEqual(Object.keys(page.sekcie[0]?.nadpis ?? {}), ['sk', 'en']);
   });
 
+  it('stores -0 as 0, so the result survives JSON unchanged', () => {
+    const input = pageOf({ typ: 'kalendar', dotaz: { zdroj: 'udalosti' }, mesiace: -0 }, grid({ polozky: [{ nazov: sk('x'), kategoria: -0 }] }));
+    const page = parsedPage(input);
+    const [, calendar, cards] = page.sekcie;
+    assert.ok(calendar?.typ === 'kalendar' && cards?.typ === 'mriezka');
+    assert.ok(Object.is(calendar.mesiace, 0));
+    assert.ok(Object.is(cards.polozky?.[0]?.kategoria, 0));
+    assert.deepEqual(parsedPage(JSON.parse(JSON.stringify(page))), page);
+    assert.ok(Object.is(readContext({ ...CONTEXT, categories: -0 }, true)?.categories, 0));
+  });
+
   it('accepts null-prototype input objects', () => {
     const bare = Object.assign(Object.create(null) as Json, { schema: 1, sekcie: [Object.assign(Object.create(null) as Json, intro())] });
     assert.equal(parsedPage(bare).sekcie.length, 1);
