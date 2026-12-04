@@ -186,6 +186,18 @@ describe('parametre farieb / colour parameters', () => {
     assert.ok(Object.values(farby.temy.svetla).every((povrch) => povrchVyhovuje(povrch, 'svetla')));
   });
 
+  it('lowers the neutral chroma when a category fails even as grey (case found by the deterministic generator)', () => {
+    const farby = odvodPovrchy(tema({
+      schema: 1, id: 'n2', neutraly: { odtien: 351.66, sytost: 0.037, odtienTextu: 272.65, svetlostTextu: 14 },
+      kategorie: { odtiene: [137.92], sytost: 0.345 },
+    }));
+    assert.deepEqual(kopia(farby.upravy), [
+      { druh: 'sytost', tema: 'tmava', ciel: 'neutraly', z: 0.037, na: 0.033 },
+      { druh: 'sytost', tema: 'tmava', ciel: 'kat-0', z: 0.345, na: 0.104 },
+    ]);
+    overFarby(farby, 1);
+  });
+
   it('returns null when even grey fails (fail-safe)', () => {
     const p: ParametreFarieb = { akcent: { odtien: 42, sytost: 0.17, polarita: 'svetly-text' }, neutraly: null, kategorie: { odtiene: [], sytost: 0 } };
     assert.equal(odvodFarby(p, p.akcent, sRolou('svetly-text', 'tmava', 'akcent', [25, 1])), null);
@@ -264,6 +276,24 @@ describe('vlastnostný test / property test', () => {
       overFarby(odvodPovrchy(t), pocet);
       if (i % 4 === 0) overFarby(odvodPovrchy(t, { odtien: odtien(), sytost: cele(0, 370) / 1000 }), pocet);
     }
+  });
+
+  it('always gives a valid result when the theme with grey neutrals and grey categories passes', () => {
+    let platnych = 0;
+    for (let i = 0; i < 80; i += 1) {
+      const p: ParametreFarieb = {
+        akcent: { odtien: odtien(), sytost: cele(0, 370) / 1000, polarita: nahodne() < 0.5 ? 'svetly-text' : 'tmavy-text' },
+        neutraly: nahodne() < 0.2 ? null : { odtien: odtien(), sytost: cele(20, 40) / 1000, odtienTextu: odtien(), svetlostTextu: cele(10, 30) },
+        kategorie: { odtiene: Array.from({ length: cele(1, MAX_KATEGORII) }, odtien), sytost: cele(0, 370) / 1000 },
+      };
+      const sive: ParametreFarieb = { ...p, neutraly: p.neutraly && { ...p.neutraly, sytost: 0 }, kategorie: { ...p.kategorie, sytost: 0 } };
+      if (!odvodFarby(sive)) continue;
+      platnych += 1;
+      const farby = odvodFarby(p);
+      assert.ok(farby, JSON.stringify(p));
+      overFarby(farby, p.kategorie.odtiene.length);
+    }
+    assert.ok(platnych > 70, `platných ${platnych}`);
   });
 
   it('never needs to reject at the corners of the neutral ranges', () => {

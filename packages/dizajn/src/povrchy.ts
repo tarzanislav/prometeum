@@ -106,18 +106,18 @@ export function povrchVyhovuje(povrch: Tema, id: TemaId): boolean {
   return FAREBNE_TOKENY.every((token) => vGamute(povrch[token])) && skontrolujTemu(povrch, jeVysokyKontrast(id)).length === 0;
 }
 
-function zakladTemy(id: TemaId, polarita: Polarita, neutraly: Neutraly | null, podiel: number): ZakladTemy {
+function zakladTemy(id: TemaId, polarita: Polarita, neutraly: Neutraly | null): ZakladTemy {
   const zaklad = polarita === 'tmavy-text' && id === 'svetla' ? { ...ZAKLAD.svetla, 'akcent-na': TMAVY_TEXT_NA_AKCENTE } : ZAKLAD[id];
   if (!neutraly) return zaklad;
   const vysledok: Record<keyof ZakladTemy, Oklch> = { ...zaklad };
   for (const token of POZADIA_NEUTRALOV) {
     const { l, c } = zaklad[token];
-    vysledok[token] = farba(l * 100, (c * neutraly.sytost * podiel) / SYTOST_POZADIA, neutraly.odtien);
+    vysledok[token] = farba(l * 100, (c * neutraly.sytost) / SYTOST_POZADIA, neutraly.odtien);
   }
-  for (const token of TEXTY_NEUTRALOV) vysledok[token] = farba(zaklad[token].l * 100, zaklad[token].c * podiel, neutraly.odtienTextu);
+  for (const token of TEXTY_NEUTRALOV) vysledok[token] = farba(zaklad[token].l * 100, zaklad[token].c, neutraly.odtienTextu);
   if (!jeTmava(id)) {
     const svetlost = jeVysokyKontrast(id) ? Math.min(neutraly.svetlostTextu, zaklad.text.l * 100) : neutraly.svetlostTextu;
-    vysledok.text = farba(svetlost, zaklad.text.c * podiel, neutraly.odtienTextu);
+    vysledok.text = farba(svetlost, zaklad.text.c, neutraly.odtienTextu);
   }
   return vysledok;
 }
@@ -149,29 +149,8 @@ function povrchyAkcentu(tema: Tema): [Povrch, Tema][] {
 }
 
 interface ZakladVysledku {
-  readonly zaklad: ZakladTemy;
   readonly tema: Tema;
   readonly povrchy: [Povrch, Tema][];
-}
-
-function odvodZaklad(id: TemaId, p: ParametreFarieb, akcent: Akcent, roly: RolyAkcentu, upravy: Uprava[]): ZakladVysledku | null {
-  // Sýtosť neutrálov šablóny sa pri neúspechu znižuje v 10 krokoch až po sivé (pri každom kroku sa znova skúsi
-  // celý rad akcentu); svetlosti a polarita sa nikdy nemenia. / Neutral chroma steps down to grey; lightness never.
-  for (let n = KROKY; n >= (p.neutraly ? 0 : KROKY); n--) {
-    const zaklad = zakladTemy(id, p.akcent.polarita, p.neutraly, n / KROKY);
-    for (let krok = KROKY; krok >= 0; krok--) {
-      const sytost = sytostKroku(akcent.sytost, krok);
-      const tema = odvodTemu(zaklad, roly, { odtien: akcent.odtien, sytost });
-      const povrchy = povrchyAkcentu(tema);
-      if (!povrchy.every(([, povrch]) => povrchVyhovuje(povrch, id))) continue;
-      if (p.neutraly && n < KROKY) {
-        upravy.push(zaznam({ druh: 'sytost', tema: id, ciel: 'neutraly', z: p.neutraly.sytost, na: sytostKroku(p.neutraly.sytost, n) }));
-      }
-      if (krok < KROKY) upravy.push(zaznam({ druh: 'sytost', tema: id, ciel: 'akcent', z: akcent.sytost, na: sytost }));
-      return { zaklad, tema, povrchy };
-    }
-  }
-  return null;
 }
 
 /** Povrch kategórie = povrch `akcent-plocha` témy, ktorej akcent má odtieň kategórie. / A category surface. */
@@ -181,6 +160,45 @@ function odvodKategoriu(id: TemaId, zaklad: ZakladTemy, roly: RolyAkcentu, odtie
     const tema = odvodTemu(zaklad, roly, { odtien, sytost: s });
     const povrch = naPovrchu(tema, tema['akcent-plocha']);
     if (povrchVyhovuje(povrch, id)) return [povrch, s];
+  }
+  return null;
+}
+
+/** Akcent a kategórie nad danými neutrálmi; úpravy pridá len pri úspechu. / Accent and categories over given neutrals. */
+function skusNeutraly(id: TemaId, p: ParametreFarieb, akcent: Akcent, roly: RolyAkcentu, zaklad: ZakladTemy, upravy: Uprava[]): ZakladVysledku | null {
+  for (let krok = KROKY; krok >= 0; krok--) {
+    const sytost = sytostKroku(akcent.sytost, krok);
+    const tema = odvodTemu(zaklad, roly, { odtien: akcent.odtien, sytost });
+    const povrchy = povrchyAkcentu(tema);
+    if (!povrchy.every(([, povrch]) => povrchVyhovuje(povrch, id))) continue;
+    const nove: Uprava[] = krok < KROKY ? [zaznam({ druh: 'sytost', tema: id, ciel: 'akcent', z: akcent.sytost, na: sytost })] : [];
+    for (const [i, odtien] of p.kategorie.odtiene.entries()) {
+      const kategoria = odvodKategoriu(id, zaklad, roly, odtien, p.kategorie.sytost);
+      // Kategória nevyhovie ani sivá: skúsia sa menej sýte neutrály. / Not even grey: try less saturated neutrals.
+      if (!kategoria) return null;
+      const povrch = `kat-${i}` as PovrchKategorie;
+      if (kategoria[1] < p.kategorie.sytost) nove.push(zaznam({ druh: 'sytost', tema: id, ciel: povrch, z: p.kategorie.sytost, na: kategoria[1] }));
+      povrchy.push([povrch, kategoria[0]]);
+    }
+    upravy.push(...nove);
+    return { tema, povrchy };
+  }
+  return null;
+}
+
+function odvodZaklad(id: TemaId, p: ParametreFarieb, akcent: Akcent, roly: RolyAkcentu, upravy: Uprava[]): ZakladVysledku | null {
+  // Sýtosť neutrálov (`neutraly.sytost`) sa pri neúspechu akcentu alebo kategórie znižuje v 10 krokoch až po sivé
+  // pozadia; pri každom kroku sa znova skúsi celý rad akcentu a kategórií. Úprava tak vždy zodpovedá platnej hodnote
+  // parametra. Svetlosti, polarita a odtieň textu sa nemenia. / Neutral chroma steps down to grey backgrounds.
+  const z = p.neutraly?.sytost ?? 0;
+  for (let n = KROKY; n >= (p.neutraly ? 0 : KROKY); n--) {
+    const neutraly = p.neutraly && { ...p.neutraly, sytost: sytostKroku(z, n) };
+    const nove: Uprava[] = [];
+    const vysledok = skusNeutraly(id, p, akcent, roly, zakladTemy(id, p.akcent.polarita, neutraly), nove);
+    if (!vysledok) continue;
+    if (neutraly && n < KROKY) upravy.push(zaznam({ druh: 'sytost', tema: id, ciel: 'neutraly', z, na: neutraly.sytost }));
+    upravy.push(...nove);
+    return vysledok;
   }
   return null;
 }
@@ -200,20 +218,11 @@ export function odvodFarby(p: ParametreFarieb, akcent: Akcent = p.akcent, roly: 
     zaklady.set(id, zaklad);
   }
   const temy: Partial<Record<TemaId, PovrchyTemy>> = {};
-  for (const [id, { zaklad, povrchy }] of zaklady) {
+  for (const [id, { povrchy }] of zaklady) {
     const vsetky = new Map<Povrch, Tema>(povrchy);
     // Plocha tmavej témy prešla jej kontrolou (plocha je medzi PLOCHY), takže tmavý povrch vyhovuje konštrukciou.
     const tmava = (zaklady.get(TMAVY_NAPROTIVOK[id]) as ZakladVysledku).tema;
     vsetky.set('tmavy', naPovrchu(tmava, tmava.plocha));
-    for (const [i, odtien] of p.kategorie.odtiene.entries()) {
-      const kategoria = odvodKategoriu(id, zaklad, rolyTemy[id], odtien, p.kategorie.sytost);
-      if (!kategoria) return null;
-      const povrch = `kat-${i}` as PovrchKategorie;
-      if (kategoria[1] < p.kategorie.sytost) {
-        upravy.push(zaznam({ druh: 'sytost', tema: id, ciel: povrch, z: p.kategorie.sytost, na: kategoria[1] }));
-      }
-      vsetky.set(povrch, kategoria[0]);
-    }
     const tokeny = (povrch: Tema): Tema => zaznam(Object.fromEntries(FAREBNE_TOKENY.map((token) => [token, povrch[token]])) as Tema);
     temy[id] = zaznam(Object.fromEntries(POVRCHY.filter((meno) => vsetky.has(meno)).map((meno) => [meno, tokeny(vsetky.get(meno) as Tema)])));
   }
