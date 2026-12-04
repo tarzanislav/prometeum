@@ -116,7 +116,9 @@ async function zdroje(priecinok: string): Promise<string[]> {
   for (const polozka of await readdir(priecinok, { withFileTypes: true })) {
     const cesta = join(priecinok, polozka.name);
     if (polozka.isDirectory()) vysledok.push(...(await zdroje(cesta)));
-    else if (polozka.name.endsWith('.ts')) vysledok.push(cesta);
+    // `.vzorka` = zámerne zlé výrazy pre test prehliadky; nie sú .ts, aby ich CodeQL nehlásil ako kód projektu.
+    // `.vzorka` = deliberately bad expressions for the sweep test; not .ts, so CodeQL does not report them as project code.
+    else if (polozka.name.endsWith('.ts') || polozka.name.endsWith('.vzorka')) vysledok.push(cesta);
   }
   return vysledok.sort();
 }
