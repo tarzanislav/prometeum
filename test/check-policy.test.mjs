@@ -652,8 +652,9 @@ describe('scripts/check-policy.mjs volá nové kontroly / wiring', () => {
       await edit('wrangler.jsonc', '"send_metrics": false', '"send_metrics": true');
       await edit('.gitattributes', '*.woff2 binary\n', '*.woff2 binary\n*.jsonc filter=podvrh\n');
       git('add', '.gitattributes');
-      // Skript „lab“ je povolený (ADR-0020), iný neznámy skript nie. / "lab" is allowed, any other unknown script is not.
+      // Skripty po balíkoch (L-I2): „lab“ len v laboratóriu, „generuj“ len v dizajne. / Scripts are per package.
       await edit('packages/jadro/package.json', '"scripts": {', '"scripts": {\n    "lab": "node x.mjs",\n    "nasadenie": "node x.mjs",');
+      await edit('package.json', '"scripts": {', '"scripts": {\n    "generuj": "node x.mjs",');
 
       const bad = run();
       assert.equal(bad.status, 1, bad.stdout);
@@ -668,11 +669,13 @@ describe('scripts/check-policy.mjs volá nové kontroly / wiring', () => {
         /- wrangler\.jsonc \(pracovná kópia\): send_metrics musí byť výslovne false/,
         /\.gitattributes:\d+: atribút „filter=podvrh“ nie je povolený/,
         /packages\/jadro\/package\.json: skript „nasadenie“ nie je v zozname povolených/,
+        /packages\/jadro\/package\.json: skript „lab“ nie je v zozname povolených pre tento balík/,
+        /- package\.json: skript „generuj“ nie je v zozname povolených pre tento balík/,
       ]) {
         assert.match(bad.stderr, pattern);
       }
       assert.doesNotMatch(bad.stderr, /verejna\/wrangler\.jsonc \(pracovná kópia\)/);
-      assert.doesNotMatch(bad.stderr, /skript „lab“/);
+      assert.doesNotMatch(bad.stderr, /packages\/(?:laboratorium|dizajn)\/package\.json: skript/);
     } finally {
       await rm(tmp, { recursive: true, force: true });
     }

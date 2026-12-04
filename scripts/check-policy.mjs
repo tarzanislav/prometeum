@@ -53,14 +53,20 @@ for (const f of files) {
 }
 for (const msg of new Set(checkModes(modes))) fail(msg);
 
-// 3) Každý package.json: len vymenované skripty. Ostatné (postinstall, prepare, pnpm:devPreinstall…)
-//    by pnpm mohol spustiť sám pri inštalácii alebo zverejnení. Nový skript = zmena tohto zoznamu (R3).
-const ALLOWED_SCRIPTS = new Set(['check', 'typecheck', 'test', 'dev', 'generuj', 'lab']);
+// 3) Každý package.json: len vymenované skripty, a to po balíkoch (L-I2). Ostatné (postinstall, prepare,
+//    pnpm:devPreinstall…) by pnpm mohol spustiť sám pri inštalácii alebo zverejnení. Nový skript = zmena zoznamu (R3).
+const ALLOWED_SCRIPTS = new Map([
+  ['package.json', ['check', 'typecheck', 'test', 'dev']],
+  ['packages/dizajn/package.json', ['typecheck', 'generuj']],
+  ['packages/laboratorium/package.json', ['typecheck', 'lab']],
+]);
+const PACKAGE_SCRIPTS = ['typecheck'];
 const manifests = files.filter((f) => f.split('/').at(-1) === 'package.json');
 for (const f of manifests) {
   const pkg = JSON.parse(await readFile(join(root, f), 'utf8'));
+  const allowed = ALLOWED_SCRIPTS.get(f) ?? PACKAGE_SCRIPTS;
   for (const script of Object.keys(pkg.scripts ?? {})) {
-    if (!ALLOWED_SCRIPTS.has(script)) fail(`${f}: skript „${script}“ nie je v zozname povolených (scripts/check-policy.mjs)`);
+    if (!allowed.includes(script)) fail(`${f}: skript „${script}“ nie je v zozname povolených pre tento balík (scripts/check-policy.mjs)`);
   }
   if (pkg.pnpm) fail(`${f}: pole „pnpm“ je zakázané – nastavenia patria do pnpm-workspace.yaml`);
 }
