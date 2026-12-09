@@ -91,7 +91,7 @@ Služba mimo Cloudflare, každých 5 minút, upozornenie vlastníkovi:
 
 Google Search Console: doménová vlastnosť overená záznamom TXT (hodnota sa sem nepíše). Kontrola URL knižnice overí, že Googlebot prechádza.
 
-**Kontrola zvonku (T33)** – so súhlasom vlastníka, ≤ 1 požiadavka/s, ≤ 200 požiadaviek; po nasadení kroku 3 a potom štvrťročne: náhodné meno bez odpovede (žiadna odpoveď, NSEC s NXNAME – Status 0 pri DNSSEC), podvrhnutý `Host` na adresu Cloudflaru zóny nespustí Worker, POST a dlhá adresa → 403 z WAF, `?fbclid=` → 200, hlavičky, `robots.txt`, žiadny vložený skript Cloudflaru. Výsledok do denníka.
+**Kontrola zvonku (T33)** – so súhlasom vlastníka, ≤ 1 požiadavka/s, ≤ 200 požiadaviek; po nasadení kroku 3 a potom štvrťročne: náhodné meno bez odpovede (žiadna odpoveď, NSEC s NXNAME – Status 0 pri DNSSEC), podvrhnutý `Host` na adresu Cloudflaru zóny nespustí Worker, POST a dlhá adresa → 403 z WAF, `?fbclid=` → 200, hlavičky, `robots.txt`, žiadny vložený skript Cloudflaru; ďalej (Strážca I5) samostatný priestor `caches.open` (nie `caches.default` ani CDN), kto odpovie na chýbajúci `/assets/…` pri vylučovacom vzore a s akými hlavičkami (nie `immutable` – Strážca N3), či dashboard prijme `len()` a `starts_with()` na Free, CPU studenej požiadavky portálu s veľkým manifestom (metriky Workera, ≤ 50 ms; lokálne T01b). Výsledok do denníka.
 
 ## 9. Postup vlastníka
 

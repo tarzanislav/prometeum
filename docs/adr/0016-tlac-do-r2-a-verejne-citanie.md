@@ -76,3 +76,4 @@ Všetky odmietnuté:
 - Model položiek dotazov (článok, oznam…) a stránka detailu v ADR-0015 chýbajú – doplnok pred tlačou dotazov; dovtedy ukážky s ručnými položkami.
 - Obrázky z nahrávania (`srcset`, formáty) a `sitemap.xml` – M1-6.
 - Volá chýbajúci súbor pri vylučovacom vzore Worker (lokálne áno)? Je `caches.open` samostatný menný priestor? Overí T33.
+- Tlač vo Workeri správy (M1-6, Strážca I7): brána tlače je lineárna, no 1 MiB HTML trvá 100 – 180 ms (Node.js) – rozpočet CPU celej tlače (strop Workera správy, delenie na dávky) určí ADR správy pred prvým zápisom do R2.
