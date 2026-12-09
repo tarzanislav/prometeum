@@ -1,6 +1,6 @@
 // Rýchla sada Laboratória (ADR-0020, bod 8) – beží v `pnpm run test` pri každom PR, ≤ 60 s: skutočný verejný Worker
 // s produkčnou konfiguráciou vo workerd, R2 naplnené tlačou ukážky knižnice, krátke verzie scenárov T00 – T35
-// (T02, T03, T06/T07, T09, T13, T15, T20 – T22 s kritériami; T00, T01, T04, T35 len dym) a veľkosť balíka Workera
+// (T01b, T02, T03, T06/T07, T09, T13, T15, T20 – T22 s kritériami; T00, T01, T04, T35 len dym) a veľkosť balíka Workera
 // voči zaklad.json; overenie identity skutočného workerd (výzva s kľúčom behu). CPU, latencie ani absolútne časy sa tu
 // neposudzujú (súbežné testy, audit S9) – to robí skript `lab`.
 // The fast suite: short scenario variants against the real Worker in workerd, the bundle-size baseline check and the
@@ -23,7 +23,7 @@ const vysledky = new Map<string, VysledokScenara>();
 
 before(async () => {
   prostredie = await spustiProstredie();
-  const behy = await spustiScenare(prostredie, { trvanieMs: 1000, rychlost: 100, subeznost: 64, rychla: true }, ['T00', 'T01', 'T02', 'T03', 'T04', 'T06', 'T07', 'T09', 'T13', 'T21', 'T22', 'T15', 'T20', 'T35']);
+  const behy = await spustiScenare(prostredie, { trvanieMs: 1000, rychlost: 100, subeznost: 64, rychla: true }, ['T00', 'T01', 'T01b', 'T02', 'T03', 'T04', 'T06', 'T07', 'T09', 'T13', 'T21', 'T22', 'T15', 'T20', 'T35']);
   for (const v of behy) vysledky.set(v.id, v);
 });
 
@@ -64,6 +64,7 @@ describe('rýchla sada laboratória vo workerd', { timeout: 90_000 }, () => {
   });
 
   for (const [id, popis] of [
+    ['T01b', 'manifest na hranici limitov (1 000 ciest, 256 KiB)'],
     ['T02', 'náhodné dotazy neobídu cache'],
     ['T03', 'náhodné cesty – 404 portálu bez R2'],
     ['T06', 'obrie URL'],

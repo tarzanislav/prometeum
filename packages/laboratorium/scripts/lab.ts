@@ -44,7 +44,9 @@ function volby(argv: readonly string[]): Volby {
     return x;
   };
   const vsetky = SCENARE.map(([id]) => id);
-  const scenare = (hodnota('--scenare') ?? vsetky.join(',')).split(',').map((id) => id.trim().toUpperCase());
+  // Bez ohľadu na veľkosť písmen (t01b → T01b). / Case-insensitive scenario ids.
+  const kanonicke = (id: string): string => vsetky.find((x) => x.toUpperCase() === id.trim().toUpperCase()) ?? id.trim().toUpperCase();
+  const scenare = (hodnota('--scenare') ?? vsetky.join(',')).split(',').map(kanonicke);
   for (const id of scenare) if (!vsetky.includes(id)) throw new RangeError(`neznámy scenár ${id}`);
   return {
     trvanieMs: cislo('--trvanie', 30, 1, 600) * 1000,

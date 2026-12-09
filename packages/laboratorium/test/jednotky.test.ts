@@ -12,7 +12,9 @@ import { CENNIK, KRITERIUM_JEDNA_IP_USD, maxCpuPreJednuIp, modelT35, nakladZaDen
 import { spustiServerProcesu, zatvorCiel } from '../src/poistka.ts';
 import { literalyRegExp, prehliadkaRegExp, zmerajRast } from '../src/redos.ts';
 import { cistyCpu, t35 } from '../src/scenare.ts';
-import type { Prostredie } from '../src/ciel.ts';
+import { LIMITY_TLACE, parseManifest } from '@prometeum/jadro';
+import { doplnNaLimity, obsahR2, registerLaboratoria } from '../src/ciel.ts';
+import type { Manifest, Prostredie } from '../src/ciel.ts';
 import { citajZaklad, porovnajBalik, porovnajCpu } from '../src/zaklad.ts';
 
 const zatvorit: (() => Promise<void>)[] = [];
@@ -243,5 +245,41 @@ describe('T09 – nástroje', () => {
     assert.equal(vysledok.vyrazov, 2);
     assert.ok(vysledok.podozrive.length > 0);
     assert.ok(vysledok.podozrive.every((p) => p.vyraz === '/^(a+)+$/'), JSON.stringify(vysledok.podozrive));
+  });
+});
+
+describe('T01b – manifest na hranici limitov (Strážca L-I4)', () => {
+  it('portál limity: presne 1 000 ciest, ≤ 256 KiB a nad 99 % limitu; jadro ho prijme', async () => {
+    const register = await registerLaboratoria();
+    const { objekty, manifesty } = await obsahR2(register);
+    const text = new TextDecoder().decode(objekty.get('limity/manifest.json'));
+    assert.equal(manifesty.get('limity'), text);
+    assert.ok(text.length <= LIMITY_TLACE.manifest && text.length > 0.99 * LIMITY_TLACE.manifest, String(text.length));
+    const portal = register.portals.find((x) => x.slug === 'limity');
+    assert.ok(portal);
+    const vysledok = parseManifest(text, { portal, domena: 'prometeum.app' });
+    assert.ok(vysledok.ok, JSON.stringify(vysledok.ok ? null : vysledok.issues.slice(0, 3)));
+    assert.equal(Object.keys(vysledok.manifest.subory).length, LIMITY_TLACE.cesty);
+    for (const cesta of Object.keys(vysledok.manifest.subory)) assert.ok(cesta.length <= LIMITY_TLACE.dlzkaCesty, cesta);
+    // O cestu či bajt viac by už jadro odmietlo. / One path or byte more would be rejected.
+    const navyse = JSON.parse(text) as Manifest;
+    const dlha = Object.keys(navyse.subory).find((cesta) => cesta.startsWith('/hranica-')) as string;
+    delete navyse.subory[dlha];
+    for (const cesta of ['/navyse-a/', '/navyse-b/']) navyse.subory[cesta] = navyse.subory['/'] as Manifest['subory'][string];
+    const priVela = parseManifest(JSON.stringify(navyse), { portal, domena: 'prometeum.app' });
+    assert.ok(!priVela.ok && priVela.issues.some((i) => i.code === 'manifest.tooManyPaths'));
+    const dlhy = parseManifest(`${text}${' '.repeat(LIMITY_TLACE.manifest - text.length + 1)}`, { portal, domena: 'prometeum.app' });
+    assert.ok(!dlhy.ok && dlhy.issues.some((i) => i.code === 'manifest.tooLarge'));
+  });
+
+  it('doplnenie odmietne manifest bez úvodu alebo už plný', () => {
+    const zaklad = (): Manifest => ({ portal: 'x', jazyky: ['sk'], subory: { '/': { hash: 'a'.repeat(64), typ: 'html', velkost: 1 } }, nenajdene: {} });
+    assert.throws(() => doplnNaLimity({ ...zaklad(), subory: {} }), /nedá doplniť/);
+    assert.throws(() => doplnNaLimity(zaklad(), 1), /nedá doplniť/);
+    assert.throws(() => doplnNaLimity(zaklad(), 10, 100), /nad limitom/);
+    const maly = zaklad();
+    doplnNaLimity(maly, 10, 2000);
+    assert.equal(Object.keys(maly.subory).length, 10);
+    assert.ok(JSON.stringify(maly).length <= 2000 && JSON.stringify(maly).length > 1990, String(JSON.stringify(maly).length));
   });
 });
