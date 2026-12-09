@@ -49,6 +49,11 @@ describe('rýchla sada laboratória vo workerd', { timeout: 90_000 }, () => {
     assert.equal((await posli(prostredie.ciel, { hostitel: RIADENIE, cesta: '/identita?vyzva=zla' })).status, 400);
     assert.equal((await posli(prostredie.ciel, { hostitel: RIADENIE, cesta: '/stav' })).status, 403);
     assert.equal((await posli(prostredie.ciel, { hostitel: RIADENIE, cesta: '/stav', hlavicky: { 'X-Laboratorium-Riadenie': '0'.repeat(64) } })).status, 403);
+    // Porovnanie v konštantnom čase (R2-I4): kratší, dlhší či veľkými písmenami zapísaný kľúč neprejde, správny áno.
+    for (const zly of [kluc.slice(0, 63), `${kluc}0`, kluc.toUpperCase(), `${kluc.slice(0, 63)}g`]) {
+      assert.equal((await posli(prostredie.ciel, { hostitel: RIADENIE, cesta: '/stav', hlavicky: { 'X-Laboratorium-Riadenie': zly } })).status, 403, zly);
+    }
+    assert.equal((await posli(prostredie.ciel, { hostitel: RIADENIE, cesta: '/stav', hlavicky: { 'X-Laboratorium-Riadenie': kluc } })).status, 200);
   });
 
   it('workerd, ktorý kľúč behu nepozná (produkčný vstup bez /identita), cieľom nebude', async () => {
