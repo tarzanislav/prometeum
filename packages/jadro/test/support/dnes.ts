@@ -1,0 +1,226 @@
+// Vymyslené záznamy „Dnes v Prometeu“ pre testy (ADR-0019, bod 9) – žiadne skutočné dáta knižnice ani osobné údaje.
+// Stavebnice vracajú obyčajné objekty ako z JSON.parse; `zmena` prepíše či doplní polia.
+// Made-up daily records for tests; builders return plain JSON-like objects, `zmena` overrides fields.
+import assert from 'node:assert/strict';
+import { parseDnes } from '../../src/dnes/parse.ts';
+import type { DnesData } from '../../src/dnes/model.ts';
+import type { Random } from './random.ts';
+
+export type Json = Record<string, unknown>;
+
+/** Vlastný text (publikovaný). / An own, published text. */
+export function text(jazyk: string, hodnota: unknown, zmena: Json = {}): Json {
+  return { jazyk, text: hodnota, stav: 'publikovane', povod: 'vlastny', metoda: 'clovek', ...zmena };
+}
+
+/** Vnútorný text ADR-0011. / ADR-0011 inline content. */
+export const obsah = (hodnota: string): Json[] => [{ type: 'text', text: hodnota }];
+
+/** Údaje prekladu redakcie. / Editorial translation data. */
+export function prekladInfo(z: string, zmena: Json = {}): Json {
+  return { z, prekladatel: 'redakcia', druh: 'doslovny', skratene: false, kontrola: { vysledok: 'bez-chraneneho', datum: '2026-12-01' }, ...zmena };
+}
+
+/** Preklad do jazyka. / A translation. */
+export function preklad(jazyk: string, hodnota: unknown, z = 'sk'): Json {
+  return text(jazyk, hodnota, { povod: 'preklad', metoda: 'ai+clovek', preklad: prekladInfo(z) });
+}
+
+/** Ľudový text zo zápisu vo voľnom diele `dielo`. / A folk text recorded in a free work. */
+export function ludovy(jazyk: string, hodnota: string, dielo = 'zbierka'): Json {
+  return text(jazyk, hodnota, { povod: 'ludova', dielo });
+}
+
+export function datum(rok: number, mesiac?: number, den?: number, zmena: Json = {}): Json {
+  const presnost = den !== undefined ? 'den' : mesiac !== undefined ? 'mesiac' : 'rok';
+  return { rok, ...(mesiac === undefined ? {} : { mesiac }), ...(den === undefined ? {} : { den }), presnost, kalendar: 'gregoriansky', ...zmena };
+}
+
+export function osoba(id: string, zmena: Json = {}): Json {
+  return {
+    id,
+    typ: 'osoba',
+    stav: 'publikovane',
+    mena: [{ jazyk: 'sk', text: `Osoba ${id}` }],
+    kategorie: ['veda'],
+    slovensko: 'ziadna',
+    vaha: 1,
+    politik: false,
+    narodenie: { datum: datum(1900, 3, 15), denVyrocia: { mesiac: 3, den: 15 } },
+    ...zmena,
+  };
+}
+
+export function udalost(id: string, zmena: Json = {}): Json {
+  return {
+    id,
+    typ: 'udalost',
+    stav: 'publikovane',
+    druh: 'historicka',
+    nazov: [text('sk', `Udalosť ${id}`), text('cs', `Událost ${id}`), text('en', `Event ${id}`)],
+    kategorie: ['dejiny'],
+    slovensko: 'ziadna',
+    vaha: 1,
+    datum: datum(1900, 3, 15),
+    denVyrocia: { mesiac: 3, den: 15 },
+    ...zmena,
+  };
+}
+
+/** Voľné dielo (autor zomrel dávno). / A free work. */
+export function dielo(id = 'zbierka', zmena: Json = {}): Json {
+  return { id, typ: 'dielo', stav: 'publikovane', nazov: 'Vymyslená zbierka', pramen: 'Vymyslené vydanie, s. 1', autori: [{ meno: 'Anonym Starý', rokUmrtia: 1850 }], ...zmena };
+}
+
+export function meniny(id: string, mesiac: number, den: number, mena: string[], zmena: Json = {}): Json {
+  return { id, typ: 'meniny', stav: 'publikovane', kalendar: 'sk', mesiac, den, mena, zdroj: 'Vymyslený kalendár', ...zmena };
+}
+
+export function pranostika(id: string, vazby: Json[], zmena: Json = {}): Json {
+  return { id, typ: 'pranostika', stav: 'publikovane', original: ludovy('sk', `Pranostika ${id}`), preklady: [preklad('cs', `Pranostika ${id} cs`), preklad('en', `Saying ${id}`)], vazby, ...zmena };
+}
+
+export function prislovie(id: string, zmena: Json = {}): Json {
+  return { id, typ: 'prislovie', stav: 'publikovane', original: ludovy('sk', `Príslovie ${id}`), preklady: [preklad('cs', `Přísloví ${id}`), preklad('en', `Proverb ${id}`)], ...zmena };
+}
+
+export function rada(id: string, zmena: Json = {}): Json {
+  return {
+    id,
+    typ: 'rada',
+    stav: 'publikovane',
+    tvary: { spravne: [`tvar-${id}`], nespravne: [`chyba-${id}`] },
+    vysvetlenie: [text('sk', obsah(`Rada ${id}`)), preklad('cs', obsah(`Rada ${id} cs`)), preklad('en', obsah(`Tip ${id}`))],
+    ...zmena,
+  };
+}
+
+export function anekdota(id: string, zmena: Json = {}): Json {
+  return { id, typ: 'anekdota', stav: 'publikovane', texty: [text('sk', obsah(`Anekdota ${id}`)), preklad('cs', obsah(`Anekdota ${id} cs`)), preklad('en', obsah(`Anecdote ${id}`))], podla: 'Podľa: Vymyslená kniha, s. 3', ...zmena };
+}
+
+export function citat(id: string, zmena: Json = {}): Json {
+  return {
+    id,
+    typ: 'citat',
+    stav: 'publikovane',
+    original: text('la', `Citatum ${id}`, { povod: 'volne-dielo', dielo: 'zbierka' }),
+    preklady: [preklad('sk', `Citát ${id}`, 'la'), preklad('cs', `Citát ${id} cs`, 'la'), preklad('en', `Quote ${id}`, 'la')],
+    autor: { meno: 'Auctor Fictus' },
+    pramen: 'Vymyslené vydanie, s. 7',
+    ...zmena,
+  };
+}
+
+export function otazka(id: string, zmena: Json = {}): Json {
+  const znenie = (jazyk: string): Json => ({ jazyk, stav: 'publikovane', povod: 'vlastny', metoda: 'clovek', zadanie: `Otázka ${id} ${jazyk}`, odpoved: 'áno', nespravne: ['nie', 'možno'] });
+  return { id, typ: 'otazka', stav: 'publikovane', znenia: [znenie('sk'), znenie('cs'), znenie('en')], ...zmena };
+}
+
+export function obrazok(id: string, zmena: Json = {}): Json {
+  return {
+    id,
+    typ: 'obrazok',
+    stav: 'publikovane',
+    subor: `subor-${id}`,
+    sirka: 800,
+    vyska: 600,
+    alt: [text('sk', 'Kresba'), text('cs', 'Kresba'), text('en', 'Drawing')],
+    autor: 'Neznámy kresliar',
+    licencia: { kod: 'CC0', verzia: '1.0' },
+    zbierka: 'commons',
+    idSuboru: 'File:Vymyslena kresba.jpg',
+    sha1: '0123456789abcdef0123456789abcdef01234567',
+    ...zmena,
+  };
+}
+
+/** Dáta z parseDnes(), ktoré musia prejsť bez chyby. / Parsed data that must pass cleanly. */
+export function data(zaznamy: unknown[], rozpis: unknown[] = []): DnesData {
+  const result = parseDnes({ zaznamy, rozpis });
+  assert.ok(result.ok, JSON.stringify(result));
+  assert.deepEqual(result.issues, [], JSON.stringify(result.issues));
+  return result.data;
+}
+
+const KATEGORIE = ['literatura', 'umenie', 'veda', 'dejiny', 'hudba'];
+const SLOVENSKO = ['slovenska', 'suvis', 'ziadna'];
+const STAVY = ['publikovane', 'publikovane', 'publikovane', 'navrh', 'overene'];
+
+/** Náhodná väzba (vymyslená). / A random binding. */
+export function nahodnaVazba(r: Random): Json {
+  switch (r.int(6)) {
+    case 0:
+      return { typ: 'den', mesiac: 1 + r.int(12), den: 1 + r.int(28), kalendar: r.chance(0.8) ? 'gregoriansky' : 'juliansky' };
+    case 1:
+      return { typ: 'pohyblivy', od: r.pick(['velka-noc', 'advent']), posun: r.int(141) - 70 };
+    case 2:
+      return { typ: 'nty-den', mesiac: 1 + r.int(12), poradie: r.pick([1, 2, 3, 4, 5, -1]), denTyzdna: 1 + r.int(7) };
+    case 3:
+      return { typ: 'mesiac', mesiac: 1 + r.int(12) };
+    case 4:
+      return { typ: 'obdobie', od: { mesiac: 1 + r.int(12), den: 1 + r.int(28) }, do: { mesiac: 1 + r.int(12), den: 1 + r.int(28) } };
+    default:
+      return { typ: 'rocne-obdobie', obdobie: r.pick(['jar', 'leto', 'jesen', 'zima']) };
+  }
+}
+
+/**
+ * Náhodná sada vymyslených záznamov s rôznymi stavmi, dátumami (aj 29. 2. a pred Kr.), väzbami a jazykmi.
+ * A random set of made-up records with mixed statuses, dates, bindings and languages.
+ */
+export function nahodneZaznamy(r: Random, pocet: number): Json[] {
+  const zaznamy: Json[] = [dielo(), dielo('chranene', { autori: [{ meno: 'Autor Mladý', rokUmrtia: 2000 }] })];
+  for (let i = 0; i < pocet; i += 1) {
+    const id = `z${i}`;
+    const stav = r.pick(STAVY);
+    switch (r.int(8)) {
+      case 0:
+      case 1: {
+        const mesiac = 1 + r.int(12);
+        const den = mesiac === 2 && r.chance(0.3) ? 29 : 1 + r.int(28);
+        // 29. 2. len v prestupnom roku juliánskeho kalendára. / 29 Feb only in a Julian leap year.
+        const rok = mesiac === 2 && den === 29 ? 1004 + 4 * r.int(200) : r.chance(0.05) ? -(1 + r.int(500)) : 1000 + r.int(1100);
+        const kalendar = mesiac === 2 && den === 29 ? 'juliansky' : r.chance(0.2) ? 'juliansky' : 'gregoriansky';
+        const vyrocie = { datum: datum(rok, mesiac, den, { kalendar }), denVyrocia: { mesiac, den } };
+        zaznamy.push(
+          r.chance(0.6)
+            ? osoba(id, { stav, narodenie: vyrocie, kategorie: [r.pick(KATEGORIE)], slovensko: r.pick(SLOVENSKO), vaha: 1 + r.int(3) })
+            : udalost(id, { stav, datum: vyrocie.datum, denVyrocia: vyrocie.denVyrocia, kategorie: [r.pick(KATEGORIE)], slovensko: r.pick(SLOVENSKO), vaha: 1 + r.int(3) }),
+        );
+        break;
+      }
+      case 2:
+        zaznamy.push(meniny(id, 1 + r.int(12), 1 + r.int(28), r.chance(0.9) ? [`Meno${i}`] : [], { stav, kalendar: r.pick(['sk', 'cs']), sviatok: [text('sk', 'Sviatok'), text('cs', 'Svátek'), text('en', 'Holiday')] }));
+        break;
+      case 3: {
+        const vazby = Array.from({ length: 1 + r.int(4) }, () => nahodnaVazba(r));
+        const jazyk = r.pick(['sk', 'sk', 'cs', 'de', 'la']);
+        zaznamy.push(pranostika(id, vazby, { stav, original: ludovy(jazyk, `Pranostika ${id}`) }));
+        break;
+      }
+      case 4:
+        zaznamy.push(prislovie(id, { stav, ...(r.chance(0.3) ? { sezona: [nahodnaVazba(r)] } : {}) }));
+        break;
+      case 5:
+        zaznamy.push(r.chance(0.5) ? rada(id, { stav }) : citat(id, { stav, ...(r.chance(0.2) ? { original: text('la', 'X', { povod: 'volne-dielo', dielo: 'chranene' }) } : {}) }));
+        break;
+      case 6:
+        zaznamy.push(anekdota(id, { stav, ...(r.chance(0.3) ? { sezona: [nahodnaVazba(r)] } : {}) }));
+        break;
+      default:
+        zaznamy.push(otazka(id, { stav, ...(r.chance(0.5) ? { vazba: `z${r.int(pocet)}` } : {}) }));
+    }
+  }
+  return zaznamy;
+}
+
+/** Zamieša kópiu poľa (Fisher – Yates). / Shuffles a copy. */
+export function zamiesaj<T>(r: Random, polozky: readonly T[]): T[] {
+  const kopia = [...polozky];
+  for (let i = kopia.length - 1; i > 0; i -= 1) {
+    const j = r.int(i + 1);
+    [kopia[i], kopia[j]] = [kopia[j] as T, kopia[i] as T];
+  }
+  return kopia;
+}

@@ -1,0 +1,348 @@
+// parseDnes() (ADR-0019, bod 5): každý typ záznamu, každý kód chyby, neznáme kľúče, zlé typy, dĺžky, dátumy,
+// jazyky, licencie a stavy; duplicitné id sa vyradia všetky, výsledok nezávisí od poradia. Len vymyslené dáta.
+// Validation of daily records: every record type, every issue code, order independence. Made-up data only.
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { DAILY_ISSUE_CODES, LIMITY_DNES } from '../src/dnes/model.ts';
+import type { DnesResult } from '../src/dnes/model.ts';
+import { jeDnesData, parseDnes } from '../src/dnes/parse.ts';
+import {
+  anekdota,
+  citat,
+  data,
+  datum,
+  dielo,
+  ludovy,
+  meniny,
+  obrazok,
+  obsah,
+  osoba,
+  otazka,
+  preklad,
+  prekladInfo,
+  pranostika,
+  prislovie,
+  rada,
+  text,
+  udalost,
+} from './support/dnes.ts';
+import type { Json } from './support/dnes.ts';
+import { hasOnlyNullPrototypes, plain } from './support/plain.ts';
+
+const VYROBENE = new Set<string>();
+
+/** Chyby jedného záznamu ako „cesta kód“. / Issues of a single record. */
+function chyby(zaznam: unknown): string[] {
+  const result = parseDnes({ zaznamy: [zaznam], rozpis: [] });
+  assert.ok(result.ok, JSON.stringify(result));
+  assert.equal(result.data.zaznamy.length, 0, 'záznam mal byť vynechaný / expected the record to be skipped');
+  for (const issue of result.issues) VYROBENE.add(issue.code);
+  return result.issues.map((issue) => `${issue.path} ${issue.code}`);
+}
+
+function korenoveChyby(result: DnesResult): string[] {
+  assert.equal(result.ok, false);
+  for (const issue of result.issues) VYROBENE.add(issue.code);
+  return result.issues.map((issue) => `${issue.path} ${issue.code}`);
+}
+
+const VSETKY: Json[] = [
+  dielo(),
+  osoba('o1', { qid: 'Q42', povolania: ['Q36180'], popis: [text('sk', obsah('Popis')), preklad('en', obsah('Description'))], obrazok: 'img1', umrtie: { datum: datum(1950, 1, 2), denVyrocia: { mesiac: 1, den: 2 } }, zdroje: ['Vymyslený zdroj, s. 2'] }),
+  udalost('u1', { druh: 'dielo', datum: datum(1700, 2, 18, { kalendar: 'juliansky', neisty: true, alternativa: datum(1700, 2, 19, { kalendar: 'juliansky' }) }), denVyrocia: { mesiac: 3, den: 1 } }),
+  { id: 'p1', typ: 'pamatny-den', stav: 'publikovane', krajina: 'medzinarodny', vazba: { typ: 'nty-den', mesiac: 5, poradie: 2, denTyzdna: 7 }, nazov: [text('sk', 'Deň vymyslený')] },
+  meniny('m1', 12, 24, [], { sviatok: [text('sk', 'Štedrý deň')], platnost: { od: '2000-01-01', do: '2099-12-31' } }),
+  { id: 'n1', typ: 'meno', stav: 'navrh', meno: 'Vymyslena', povod: [text('sk', obsah('Pôvod mena.'))] },
+  { id: 's1', typ: 'svaty', stav: 'publikovane', meno: [text('sk', 'Svätý Vymyslený')], dni: [{ tradicia: 'vseobecna', mesiac: 11, den: 11 }, { tradicia: 'hu', mesiac: 11, den: 12 }] },
+  pranostika('pr1', [{ typ: 'svaty', svaty: 's1' }, { typ: 'pohyblivy', od: 'velka-noc', posun: -46 }, { typ: 'obdobie', od: { mesiac: 12, den: 20 }, do: { mesiac: 1, den: 6 } }, { typ: 'rocne-obdobie', obdobie: 'zima' }], { paralely: ['pr2'] }),
+  pranostika('pr2', [{ typ: 'den', mesiac: 2, den: 29, kalendar: 'juliansky' }, { typ: 'mesiac', mesiac: 2 }]),
+  prislovie('pv1', { sezona: [{ typ: 'mesiac', mesiac: 1 }] }),
+  rada('r1'),
+  anekdota('a1'),
+  citat('c1', { autor: { meno: 'Auctor', qid: 'Q1' }, rok: -50 }),
+  otazka('q1', { vazba: 'o1' }),
+  obrazok('img1', { licencia: { kod: 'CC-BY-SA', verzia: '3.0', port: 'sk' }, nazovDiela: 'Kresba', uvedenie: 'Kresliar, CC BY-SA 3.0', upravene: true }),
+  obrazok('img2', { licencia: { kod: 'PD', zaklad: { druh: 'autor-zomrel', rok: 1900 } } }),
+  obrazok('img3', { licencia: { kod: 'PDM', zaklad: { druh: 'uradne-dielo' } } }),
+  dielo('d2', { autori: [], rokVydania: 1800, prekladatel: { meno: 'Prekladateľ', rokUmrtia: null } }),
+  osoba('o2', { politik: true, schvalenie: 'vlastnik' }),
+  osoba('o3', { stav: 'vyradene', dovod: 'Duplicita' }),
+];
+
+describe('parseDnes() – platné záznamy', () => {
+  it('accepts every record type and returns frozen null-prototype data sorted by id', () => {
+    const result = parseDnes({ zaznamy: VSETKY, rozpis: [{ druh: 'prislovie', jazyk: 'sk', kluc: '2026-12-09', id: 'pv1', pripnute: true }, { druh: 'anekdota', jazyk: 'en', kluc: '2026-W50', id: 'a1', pripnute: false }] });
+    assert.ok(result.ok);
+    assert.deepEqual(result.issues, []);
+    const ids = result.data.zaznamy.map((z) => z.id);
+    assert.deepEqual(ids, [...ids].sort());
+    assert.equal(ids.length, VSETKY.length);
+    assert.ok(hasOnlyNullPrototypes(result.data));
+    assert.ok(Object.isFrozen(result.data) && Object.isFrozen(result.data.zaznamy) && Object.isFrozen(result.data.zaznamy[0]));
+    assert.ok(jeDnesData(result.data));
+    assert.equal(jeDnesData(plain(result.data)), false);
+    assert.equal(jeDnesData(null), false);
+    // Výsledok prejde cez JSON nezmenený a znova overený je rovnaký. / Stable through JSON.
+    const znova = parseDnes(plain(result.data));
+    assert.ok(znova.ok);
+    assert.deepEqual(plain(znova.data), plain(result.data));
+  });
+
+  it('does not depend on the input order', () => {
+    const a = parseDnes({ zaznamy: VSETKY, rozpis: [] });
+    const b = parseDnes({ zaznamy: [...VSETKY].reverse(), rozpis: [] });
+    assert.ok(a.ok && b.ok);
+    assert.deepEqual(plain(a.data), plain(b.data));
+  });
+
+  it('normalises texts to NFC and keeps -0 out', () => {
+    const d = data([pranostika('x', [{ typ: 'pohyblivy', od: 'advent', posun: -0 }], { original: ludovy('sk', 'é') }), dielo()]);
+    const z = d.zaznamy.find((r) => r.id === 'x');
+    assert.ok(z?.typ === 'pranostika');
+    assert.equal(z.original.text, 'é');
+    assert.ok(Object.is((z.vazby[0] as { posun: number }).posun, 0));
+  });
+});
+
+describe('parseDnes() – koreň', () => {
+  it('rejects unreadable roots', () => {
+    assert.deepEqual(korenoveChyby(parseDnes(undefined)), [' type.notObject']);
+    assert.deepEqual(korenoveChyby(parseDnes([])), [' type.notObject']);
+    assert.deepEqual(korenoveChyby(parseDnes({ zaznamy: [] })), ['/rozpis field.missing']);
+    assert.deepEqual(korenoveChyby(parseDnes({ zaznamy: {}, rozpis: [], x: 1 })), ['/x field.unknown', '/zaznamy type.notArray']);
+    assert.deepEqual(korenoveChyby(parseDnes({ zaznamy: new Array(LIMITY_DNES.zaznamy + 1).fill(null), rozpis: [] })), ['/zaznamy daily.tooManyRecords']);
+    assert.deepEqual(korenoveChyby(parseDnes({ zaznamy: [], rozpis: new Array(LIMITY_DNES.rozpis + 1).fill(null) })), ['/rozpis schedule.tooManyEntries']);
+    const zly = new Proxy({}, { ownKeys: () => { throw new Error('x'); } });
+    assert.deepEqual(korenoveChyby(parseDnes(zly)), [' document.unreadable']);
+  });
+
+  it('skips a record whose getters throw', () => {
+    const zaznam = Object.defineProperty({ ...osoba('o') }, 'mena', { enumerable: true, get: () => { throw new Error('x'); } });
+    assert.deepEqual(chyby(zaznam), ['/zaznamy/0 document.unreadable']);
+  });
+
+  it('caps the reported issues', () => {
+    const zle = new Array(200).fill(0).map((_, i) => ({ id: `x${i}`, typ: 'osoba', a: 1, b: 2, c: 3, d: 4, e: 5, f: 6, g: 7 }));
+    const result = parseDnes({ zaznamy: zle, rozpis: [] });
+    assert.ok(result.ok);
+    assert.equal(result.issues.length, LIMITY_DNES.chyby + 1);
+    assert.equal(result.issues.at(-1)?.code, 'document.tooManyIssues');
+    VYROBENE.add('document.tooManyIssues');
+  });
+
+  it('ignores a polluted Object.prototype', () => {
+    const proto = Object.prototype as Record<string, unknown>;
+    proto['politik'] = true;
+    proto['schvalenie'] = 'vlastnik';
+    try {
+      const zaznam = osoba('o');
+      delete zaznam['politik'];
+      assert.deepEqual(chyby(zaznam), ['/zaznamy/0/politik field.missing']);
+    } finally {
+      delete proto['politik'];
+      delete proto['schvalenie'];
+    }
+  });
+});
+
+describe('parseDnes() – chyby záznamov', () => {
+  it('rejects unknown types, keys and bad ids', () => {
+    assert.deepEqual(chyby({ id: 'a', typ: 'x' }), ['/zaznamy/0/typ daily.typeUnknown']);
+    assert.deepEqual(chyby(null), ['/zaznamy/0 type.notObject']);
+    assert.deepEqual(chyby(osoba('ž')), ['/zaznamy/0/id daily.idInvalid']);
+    assert.deepEqual(chyby(osoba('a', { html: '<b>' })), ['/zaznamy/0/html field.unknown']);
+    assert.deepEqual(chyby(osoba('a', { obrazok: 'a b' })), ['/zaznamy/0/obrazok daily.referenceInvalid']);
+    assert.deepEqual(chyby(osoba('a', { qid: 'Q0' })), ['/zaznamy/0/qid daily.qidInvalid']);
+    assert.deepEqual(chyby(osoba('a', { povolania: ['P31'] })), ['/zaznamy/0/povolania/0 daily.qidInvalid']);
+    assert.deepEqual(chyby(osoba('a', { stav: 'hotovo' })), ['/zaznamy/0/stav option.invalid']);
+    assert.deepEqual(chyby(osoba('a', { vaha: 4 })), ['/zaznamy/0/vaha option.invalid']);
+    assert.deepEqual(chyby(osoba('a', { kategorie: [] })), ['/zaznamy/0/kategorie items.countInvalid']);
+    assert.deepEqual(chyby(osoba('a', { kategorie: ['literatúra'] })), ['/zaznamy/0/kategorie/0 option.invalid']);
+  });
+
+  it('drops every record with a duplicate id', () => {
+    const result = parseDnes({ zaznamy: [osoba('a'), udalost('a'), osoba('b')], rozpis: [] });
+    assert.ok(result.ok);
+    assert.deepEqual(result.data.zaznamy.map((z) => z.id), ['b']);
+    assert.deepEqual(result.issues.map((i) => `${i.path} ${i.code}`), ['/zaznamy/0/id daily.idDuplicate', '/zaznamy/1/id daily.idDuplicate']);
+    VYROBENE.add('daily.idDuplicate');
+  });
+
+  it('checks statuses, reasons and politicians', () => {
+    assert.deepEqual(chyby(osoba('a', { stav: 'vyradene' })), ['/zaznamy/0/dovod daily.reasonMissing']);
+    assert.deepEqual(chyby(osoba('a', { dovod: 'x' })), ['/zaznamy/0/dovod daily.reasonNotAllowed']);
+    assert.deepEqual(chyby(osoba('a', { politik: true })), ['/zaznamy/0 daily.politicianNotApproved']);
+    assert.deepEqual(chyby(osoba('a', { schvalenie: 'vlastnik' })), ['/zaznamy/0/schvalenie section.fieldNotAllowed']);
+    assert.deepEqual(chyby(osoba('a', { politik: true, schvalenie: 'redaktor' })), ['/zaznamy/0/schvalenie option.invalid', '/zaznamy/0 daily.politicianNotApproved']);
+    // Návrh žijúceho politika ani zosnulý politik schválenie nepotrebujú. / Drafts and deceased politicians pass.
+    data([osoba('a', { politik: true, stav: 'navrh' }), osoba('b', { politik: true, umrtie: { datum: datum(1950) } })]);
+  });
+
+  it('checks event dates and anniversary days', () => {
+    const narodenie = (d: Json, vyrocie?: Json): Json => osoba('a', { narodenie: { datum: d, ...(vyrocie === undefined ? {} : { denVyrocia: vyrocie }) } });
+    assert.deepEqual(chyby(narodenie(datum(0), undefined)), ['/zaznamy/0/narodenie/datum/rok date.yearZero']);
+    assert.deepEqual(chyby(narodenie(datum(10_000))), ['/zaznamy/0/narodenie/datum/rok date.yearRange']);
+    assert.deepEqual(chyby(narodenie(datum(1900, 2, 29), { mesiac: 2, den: 29 })), ['/zaznamy/0/narodenie/datum/den date.invalid']);
+    assert.deepEqual(chyby(narodenie(datum(-2, 2, 29, { kalendar: 'juliansky' }), { mesiac: 2, den: 29 })), ['/zaznamy/0/narodenie/datum/den date.invalid']);
+    data([narodenie(datum(-1, 2, 29, { kalendar: 'juliansky' }), { mesiac: 2, den: 29 })]);
+    assert.deepEqual(chyby(narodenie(datum(1900, 4, 31), { mesiac: 4, den: 30 })), ['/zaznamy/0/narodenie/datum/den date.invalid']);
+    assert.deepEqual(chyby(narodenie({ ...datum(1900, 3), den: 1, presnost: 'mesiac' })), ['/zaznamy/0/narodenie/datum date.precisionMismatch']);
+    assert.deepEqual(chyby(narodenie({ ...datum(1900), presnost: 'den' })), ['/zaznamy/0/narodenie/datum date.precisionMismatch']);
+    assert.deepEqual(chyby(narodenie({ ...datum(1900, 3), presnost: 'storocie' })), ['/zaznamy/0/narodenie/datum date.precisionMismatch']);
+    assert.deepEqual(chyby(narodenie(datum(1900, 3, 1))), ['/zaznamy/0/narodenie/denVyrocia date.anniversaryMissing']);
+    assert.deepEqual(chyby(narodenie(datum(1900, 3), { mesiac: 3, den: 1 })), ['/zaznamy/0/narodenie/denVyrocia date.anniversaryNotAllowed']);
+    assert.deepEqual(chyby(narodenie(datum(1900, 3, 1), { mesiac: 2, den: 30 })), ['/zaznamy/0/narodenie/denVyrocia/den date.invalid']);
+    assert.deepEqual(chyby(narodenie(datum(1900, 3, 1, { kalendar: 'arabsky' }), { mesiac: 3, den: 1 })), ['/zaznamy/0/narodenie/datum/kalendar option.invalid']);
+    assert.deepEqual(chyby(narodenie(datum(1900, 3, 1, { alternativa: datum(1900, 3, 2, { alternativa: datum(1900, 3, 3) }) }), { mesiac: 3, den: 1 })), ['/zaznamy/0/narodenie/datum/alternativa/alternativa field.unknown']);
+    assert.deepEqual(chyby(udalost('a', { datum: datum(1900, 3), denVyrocia: { mesiac: 3, den: 1 } })), ['/zaznamy/0/denVyrocia date.anniversaryNotAllowed']);
+    assert.deepEqual(chyby(udalost('a', { datum: datum(0, 3, 1) })), ['/zaznamy/0/datum/rok date.yearZero']);
+    assert.deepEqual(chyby(udalost('a', { mesiac: 1 })), ['/zaznamy/0/mesiac field.unknown']);
+  });
+
+  it('checks texts: languages, lengths, hidden characters and origins', () => {
+    const popis = (texty: unknown): Json => osoba('a', { popis: texty });
+    assert.deepEqual(chyby(popis([text('xx', obsah('a'))])), ['/zaznamy/0/popis/0/jazyk daily.textLanguageInvalid']);
+    assert.deepEqual(chyby(popis([text('sk', obsah('a')), text('sk', obsah('b'))])), ['/zaznamy/0/popis/1/jazyk daily.textLanguageDuplicate']);
+    assert.deepEqual(chyby(popis([text('sk', obsah('a'.repeat(LIMITY_DNES.popis + 1)))])), ['/zaznamy/0/popis/0/text text.tooLong']);
+    assert.deepEqual(chyby(popis([text('sk', [{ type: 'link', href: 'https://example.org/', content: obsah('a'.repeat(LIMITY_DNES.popis + 1)) }])])), ['/zaznamy/0/popis/0/text text.tooLong']);
+    data([osoba('b', { popis: [text('sk', [{ type: 'link', href: 'https://example.org/', content: obsah('odkaz') }, { type: 'break' }, { type: 'text', text: 'x' }])] })]);
+    assert.deepEqual(chyby(popis([text('sk', 'retazec')])), ['/zaznamy/0/popis/0/text type.notArray']);
+    assert.deepEqual(chyby(popis([text('sk', obsah('a'), { povod: 'volne-dielo', dielo: 'zbierka' })])), ['/zaznamy/0/popis/0/povod license.notAllowed']);
+    assert.deepEqual(chyby(popis([text('sk', obsah('a'), { metoda: 'ai' })])), ['/zaznamy/0/popis/0/metoda option.invalid']);
+    assert.deepEqual(chyby(osoba('a', { mena: [{ jazyk: 'sk', text: 'Meno​' }] })), ['/zaznamy/0/mena/0/text text.forbiddenChar']);
+    assert.deepEqual(chyby(osoba('a', { mena: [{ jazyk: 'sk', text: 'a‮b' }] })), ['/zaznamy/0/mena/0/text text.forbiddenChar']);
+    assert.deepEqual(chyby(osoba('a', { mena: [{ jazyk: 'sk', text: 'x'.repeat(LIMITY_DNES.meno + 1) }] })), ['/zaznamy/0/mena/0/text text.tooLong']);
+    assert.deepEqual(chyby(osoba('a', { mena: [{ jazyk: 'sk', text: ' ' }] })), ['/zaznamy/0/mena/0/text text.empty']);
+    assert.deepEqual(chyby(osoba('a', { mena: [] })), ['/zaznamy/0/mena items.countInvalid']);
+    assert.deepEqual(chyby(pranostika('a', [{ typ: 'mesiac', mesiac: 1 }], { original: text('sk', 'x'.repeat(LIMITY_DNES.pranostika + 1), { povod: 'ludova', dielo: 'z' }) })), ['/zaznamy/0/original/text text.tooLong']);
+    assert.deepEqual(chyby(rada('a', { vysvetlenie: [text('sk', obsah('x'.repeat(LIMITY_DNES.rada + 1)))] })), ['/zaznamy/0/vysvetlenie/0/text text.tooLong']);
+    assert.deepEqual(chyby(anekdota('a', { texty: [text('sk', obsah('x'.repeat(LIMITY_DNES.anekdota + 1)))] })), ['/zaznamy/0/texty/0/text text.tooLong']);
+    data([anekdota('b', { texty: [text('sk', obsah('x'.repeat(LIMITY_DNES.anekdota)))] })]);
+  });
+
+  it('allows folk and free texts only where the ADR does, with their work and translation data', () => {
+    assert.deepEqual(chyby(pranostika('a', [{ typ: 'mesiac', mesiac: 1 }], { original: text('sk', 'x') })), ['/zaznamy/0/original/povod license.notAllowed']);
+    assert.deepEqual(chyby(citat('a', { original: text('la', 'x', { povod: 'preklad', preklad: prekladInfo('sk') }) })), ['/zaznamy/0/original/povod license.notAllowed']);
+    assert.deepEqual(chyby(anekdota('a', { texty: [text('sk', obsah('x'), { povod: 'ludova', dielo: 'z' })] })), ['/zaznamy/0/texty/0/povod license.notAllowed']);
+    assert.deepEqual(chyby(prislovie('a', { original: text('sk', 'x', { povod: 'ludova' }) })), ['/zaznamy/0/original/dielo license.workMissing']);
+    assert.deepEqual(chyby(prislovie('a', { original: text('sk', 'x', { povod: 'ludova', dielo: 'z', preklad: prekladInfo('cs') }) })), ['/zaznamy/0/original/preklad translation.infoNotAllowed']);
+    assert.deepEqual(chyby(prislovie('a', { preklady: [text('cs', 'x', { povod: 'preklad' })] })), ['/zaznamy/0/preklady/0/preklad translation.infoMissing']);
+    assert.deepEqual(chyby(prislovie('a', { preklady: [text('cs', 'x', { povod: 'preklad', preklad: prekladInfo('cs') })] })), ['/zaznamy/0/preklady/0/preklad/z translation.sameLanguage']);
+    assert.deepEqual(chyby(prislovie('a', { preklady: [text('cs', 'x', { povod: 'preklad', preklad: prekladInfo('sk'), dielo: 'z' })] })), ['/zaznamy/0/preklady/0/dielo section.fieldNotAllowed']);
+    const kontrola = (k: Json): Json => prislovie('a', { preklady: [text('cs', 'x', { povod: 'preklad', preklad: prekladInfo('sk', { kontrola: k }) })] });
+    assert.deepEqual(chyby(kontrola({ vysledok: 'porovnane', datum: '2026-12-01' })), ['/zaznamy/0/preklady/0/preklad/kontrola/s translation.comparisonMissing']);
+    assert.deepEqual(chyby(kontrola({ vysledok: 'bez-chraneneho', datum: '2026-12-01', s: 'x' })), ['/zaznamy/0/preklady/0/preklad/kontrola/s section.fieldNotAllowed']);
+    assert.deepEqual(chyby(kontrola({ vysledok: 'bez-chraneneho', datum: '2026-02-30' })), ['/zaznamy/0/preklady/0/preklad/kontrola/datum date.invalid']);
+    data([dielo(), kontrola({ vysledok: 'porovnane', datum: '2026-12-01', s: 'Vymyslený preklad (1990)' })]);
+    const p = (zmena: Json): Json => prislovie('a', { preklady: [text('cs', 'x', { povod: 'preklad', preklad: prekladInfo('sk', zmena) })] });
+    data([dielo(), p({ prekladatel: { meno: 'Prekladateľka' }, druh: 'volny', sprostredkujuci: { jazyk: 'de', dielo: 'zbierka' }, skratene: true })]);
+    assert.deepEqual(chyby(p({ prekladatel: 'ai' })), ['/zaznamy/0/preklady/0/preklad/prekladatel type.notObject']);
+  });
+
+  it('checks bindings', () => {
+    const v = (vazba: unknown): Json => pranostika('a', [vazba as Json]);
+    assert.deepEqual(chyby(v({ typ: 'x' })), ['/zaznamy/0/vazby/0/typ binding.invalid']);
+    assert.deepEqual(chyby(v({ typ: 'pohyblivy', od: 'velka-noc', posun: 71 })), ['/zaznamy/0/vazby/0/posun binding.offsetRange']);
+    assert.deepEqual(chyby(v({ typ: 'pohyblivy', od: 'velka-noc', posun: 1.5 })), ['/zaznamy/0/vazby/0/posun number.invalid']);
+    assert.deepEqual(chyby(v({ typ: 'pohyblivy', od: 'turice', posun: 1 })), ['/zaznamy/0/vazby/0/od option.invalid']);
+    assert.deepEqual(chyby(v({ typ: 'nty-den', mesiac: 5, poradie: 6, denTyzdna: 7 })), ['/zaznamy/0/vazby/0/poradie binding.invalid']);
+    assert.deepEqual(chyby(v({ typ: 'nty-den', mesiac: 5, poradie: 0, denTyzdna: 8 })), ['/zaznamy/0/vazby/0/poradie binding.invalid', '/zaznamy/0/vazby/0/denTyzdna binding.invalid']);
+    assert.deepEqual(chyby(v({ typ: 'den', mesiac: 2, den: 30, kalendar: 'gregoriansky' })), ['/zaznamy/0/vazby/0/den date.invalid']);
+    assert.deepEqual(chyby(v({ typ: 'den', mesiac: 2, den: 3 })), ['/zaznamy/0/vazby/0/kalendar field.missing']);
+    assert.deepEqual(chyby(v({ typ: 'mesiac', mesiac: 13 })), ['/zaznamy/0/vazby/0/mesiac date.invalid']);
+    assert.deepEqual(chyby(v({ typ: 'obdobie', od: { mesiac: 1, den: 32 }, do: { mesiac: 2 } })), ['/zaznamy/0/vazby/0/od/den date.invalid', '/zaznamy/0/vazby/0/do/den field.missing']);
+    assert.deepEqual(chyby(v({ typ: 'rocne-obdobie', obdobie: 'monzun' })), ['/zaznamy/0/vazby/0/obdobie option.invalid']);
+    assert.deepEqual(chyby(v({ typ: 'svaty', svaty: 'a', mesiac: 1 })), ['/zaznamy/0/vazby/0/mesiac field.unknown']);
+    assert.deepEqual(chyby(v('den')), ['/zaznamy/0/vazby/0 type.notObject']);
+    assert.deepEqual(chyby(pranostika('a', [])), ['/zaznamy/0/vazby items.countInvalid']);
+    assert.deepEqual(chyby(pranostika('a', new Array(5).fill({ typ: 'mesiac', mesiac: 1 }))), ['/zaznamy/0/vazby items.countInvalid']);
+  });
+
+  it('checks name days, memorial days and saints', () => {
+    assert.deepEqual(chyby(meniny('a', 1, 2, [])), ['/zaznamy/0/mena daily.nameDayEmpty']);
+    assert.deepEqual(chyby(meniny('a', 2, 30, ['X'])), ['/zaznamy/0/den date.invalid']);
+    assert.deepEqual(chyby(meniny('a', 1, 2, ['X'], { kalendar: 'de' })), ['/zaznamy/0/kalendar option.invalid']);
+    assert.deepEqual(chyby(meniny('a', 1, 2, ['X'], { platnost: { od: '2020-01-01', do: '2019-01-01' } })), ['/zaznamy/0/platnost daily.validityInvalid']);
+    assert.deepEqual(chyby(meniny('a', 1, 2, ['X'], { zdroj: undefined })), ['/zaznamy/0/zdroj field.missing']);
+    assert.deepEqual(chyby(meniny('a', 1, 2, new Array(11).fill('X'))), ['/zaznamy/0/mena items.countInvalid']);
+    assert.deepEqual(chyby({ id: 'p', typ: 'pamatny-den', stav: 'publikovane', krajina: 'cs', vazba: { typ: 'mesiac', mesiac: 1 }, nazov: [text('sk', 'X')] }), ['/zaznamy/0/krajina option.invalid']);
+    const svaty = (dni: unknown): Json => ({ id: 's', typ: 'svaty', stav: 'publikovane', meno: [text('sk', 'S')], dni });
+    assert.deepEqual(chyby(svaty([{ tradicia: 'sk', mesiac: 1, den: 1 }, { tradicia: 'sk', mesiac: 1, den: 2 }])), ['/zaznamy/0/dni/1/tradicia daily.textLanguageDuplicate']);
+    assert.deepEqual(chyby(svaty([{ tradicia: 'xx', mesiac: 4, den: 31 }])), ['/zaznamy/0/dni/0/den date.invalid', '/zaznamy/0/dni/0/tradicia daily.textLanguageInvalid']);
+  });
+
+  it('checks images and their licences', () => {
+    const l = (licencia: Json, zmena: Json = {}): Json => obrazok('i', { licencia, ...zmena });
+    assert.deepEqual(chyby(l({ kod: 'CC-BY-NC', verzia: '4.0' })), ['/zaznamy/0/licencia/kod license.notAllowed']);
+    assert.deepEqual(chyby(l({ kod: 'GFDL' })), ['/zaznamy/0/licencia/kod license.notAllowed']);
+    assert.deepEqual(chyby(l({ kod: 'CC0' })), ['/zaznamy/0/licencia license.versionInvalid']);
+    assert.deepEqual(chyby(l({ kod: 'CC-BY', verzia: '1.0' })), ['/zaznamy/0/licencia license.versionInvalid']);
+    assert.deepEqual(chyby(l({ kod: 'CC-BY', verzia: '4.0', port: 'sk' })), ['/zaznamy/0/licencia license.versionInvalid']);
+    assert.deepEqual(chyby(l({ kod: 'CC-BY', verzia: '3.5' })), ['/zaznamy/0/licencia/verzia license.versionInvalid']);
+    assert.deepEqual(chyby(l({ kod: 'CC-BY', verzia: '3.0', port: 'SVK' }, { nazovDiela: 'X' })), ['/zaznamy/0/licencia/port license.versionInvalid']);
+    assert.deepEqual(chyby(l({ kod: 'CC-BY-SA', verzia: '2.5' })), ['/zaznamy/0/nazovDiela license.titleMissing']);
+    data([l({ kod: 'CC-BY', verzia: '4.0' })]);
+    assert.deepEqual(chyby(l({ kod: 'PD' })), ['/zaznamy/0/licencia/zaklad license.basisMissing']);
+    assert.deepEqual(chyby(l({ kod: 'PD', verzia: '1.0', zaklad: { druh: 'uradne-dielo' } })), ['/zaznamy/0/licencia license.versionInvalid']);
+    assert.deepEqual(chyby(l({ kod: 'PDM', zaklad: { druh: 'autor-zomrel' } })), ['/zaznamy/0/licencia/zaklad/rok license.basisMissing']);
+    assert.deepEqual(chyby(l({ kod: 'PDM', zaklad: { druh: 'uradne-dielo', rok: 1900 } })), ['/zaznamy/0/licencia/zaklad/rok section.fieldNotAllowed']);
+    assert.deepEqual(chyby(l({ kod: 'PD', zaklad: { druh: 'PD-US' } })), ['/zaznamy/0/licencia/zaklad/druh option.invalid']);
+    assert.deepEqual(chyby(l({ kod: 'CC0', verzia: '1.0', zaklad: { druh: 'uradne-dielo' } })), ['/zaznamy/0/licencia/zaklad license.basisNotAllowed']);
+    assert.deepEqual(chyby(obrazok('i', { sha1: 'ABC' })), ['/zaznamy/0/sha1 daily.hashInvalid']);
+    assert.deepEqual(chyby(obrazok('i', { sirka: 0, vyska: 20_000 })), ['/zaznamy/0/sirka image.sizeInvalid', '/zaznamy/0/vyska image.sizeInvalid']);
+    assert.deepEqual(chyby(obrazok('i', { subor: '../x' })), ['/zaznamy/0/subor image.fileInvalid']);
+    assert.deepEqual(chyby(obrazok('i', { zbierka: 'flickr' })), ['/zaznamy/0/zbierka option.invalid']);
+    assert.deepEqual(chyby(obrazok('i', { alt: [] })), ['/zaznamy/0/alt items.countInvalid']);
+    assert.deepEqual(chyby(obrazok('i', { alt: [text('sk', '')] })), ['/zaznamy/0/alt/0/text image.altMissing']);
+    assert.deepEqual(chyby(obrazok('i', { autor: undefined })), ['/zaznamy/0/autor field.missing']);
+  });
+
+  it('checks works, quotes and questions', () => {
+    assert.deepEqual(chyby(dielo('d', { autori: [{ meno: 'A', rokUmrtia: 0 }] })), ['/zaznamy/0/autori/0/rokUmrtia date.yearZero']);
+    assert.deepEqual(chyby(dielo('d', { autori: [{ meno: 'A' }] })), ['/zaznamy/0/autori/0/rokUmrtia field.missing']);
+    assert.deepEqual(chyby(dielo('d', { autori: new Array(11).fill({ meno: 'A', rokUmrtia: 1 }) })), ['/zaznamy/0/autori items.countInvalid']);
+    assert.deepEqual(chyby(citat('c', { pramen: undefined })), ['/zaznamy/0/pramen field.missing']);
+    assert.deepEqual(chyby(citat('c', { autor: { meno: 'A', qid: 'x' } })), ['/zaznamy/0/autor/qid daily.qidInvalid']);
+    const znenie = { jazyk: 'sk', stav: 'publikovane', povod: 'vlastny', metoda: 'clovek', zadanie: 'Z?', odpoved: 'O' };
+    data([otazka('q', { znenia: [{ ...znenie, vysvetlenie: obsah('Preto.') }] })]);
+    assert.deepEqual(chyby(otazka('q', { znenia: [{ ...znenie, nespravne: ['a'] }] })), ['/zaznamy/0/znenia/0/nespravne items.countInvalid']);
+    assert.deepEqual(chyby(otazka('q', { znenia: [{ ...znenie, povod: 'ludova' }] })), ['/zaznamy/0/znenia/0/povod option.invalid']);
+    assert.deepEqual(chyby(otazka('q', { znenia: [znenie, znenie] })), ['/zaznamy/0/znenia/1/jazyk daily.textLanguageDuplicate']);
+    assert.deepEqual(chyby(rada('r', { tvary: { spravne: [], nespravne: [] } })), ['/zaznamy/0/tvary/spravne items.countInvalid']);
+  });
+});
+
+describe('parseDnes() – rozpis', () => {
+  const polozka = (zmena: Json = {}): Json => ({ druh: 'prislovie', jazyk: 'sk', kluc: '2026-12-09', id: 'p', pripnute: false, ...zmena });
+  const rozpis = (polozky: unknown[]): string[] => {
+    const result = parseDnes({ zaznamy: [], rozpis: polozky });
+    assert.ok(result.ok);
+    for (const issue of result.issues) VYROBENE.add(issue.code);
+    return result.issues.map((issue) => `${issue.path} ${issue.code}`);
+  };
+
+  it('checks keys, kinds and languages', () => {
+    assert.deepEqual(rozpis([polozka(), polozka({ druh: 'anekdota', kluc: '2026-W50' })]), []);
+    assert.deepEqual(rozpis([polozka({ kluc: '2026-W50' })]), ['/rozpis/0/kluc schedule.keyInvalid']);
+    assert.deepEqual(rozpis([polozka({ druh: 'anekdota' })]), ['/rozpis/0/kluc schedule.keyInvalid']);
+    assert.deepEqual(rozpis([polozka({ druh: 'anekdota', kluc: '2025-W53' })]), ['/rozpis/0/kluc schedule.keyInvalid']);
+    assert.deepEqual(rozpis([polozka({ kluc: 20261209 })]), ['/rozpis/0/kluc schedule.keyInvalid']);
+    assert.deepEqual(rozpis([polozka({ jazyk: 'hu' })]), ['/rozpis/0/jazyk option.invalid']);
+    assert.deepEqual(rozpis([polozka({ druh: 'vyrocie' })]), ['/rozpis/0/druh option.invalid']);
+    assert.deepEqual(rozpis([polozka({ id: 'a b', x: 1 })]), ['/rozpis/0/x field.unknown', '/rozpis/0/id daily.referenceInvalid']);
+  });
+
+  it('drops every entry sharing a kind, language and key', () => {
+    const result = parseDnes({ zaznamy: [], rozpis: [polozka(), polozka({ id: 'q' }), polozka({ jazyk: 'cs' })] });
+    assert.ok(result.ok);
+    assert.deepEqual(result.data.rozpis.map((p) => p.jazyk), ['cs']);
+    assert.deepEqual(result.issues.map((i) => `${i.path} ${i.code}`), ['/rozpis/0 schedule.duplicate', '/rozpis/1 schedule.duplicate']);
+    VYROBENE.add('schedule.duplicate');
+  });
+});
+
+describe('parseDnes() – pokrytie kódov', () => {
+  it('produces every daily issue code somewhere in this file', () => {
+    assert.deepEqual(DAILY_ISSUE_CODES.filter((code) => !VYROBENE.has(code)), []);
+  });
+});
