@@ -31,11 +31,12 @@ Analýza v3 (kap. 5) navrhla trvalé Laboratórium, rešerš R4 katalóg T01 –
 - **Kritériá** (R4, ADR-0016): 0 × 5xx; telo = objekt manifestu (SHA-256); 0 čítaní objektov R2 pri teplej cache, náhodnej ceste, dotaze či hostiteľovi a bez platného manifestu; ≤ 2 čítania pri 200 súbežných na studený objekt; limit R2 1,5 s; 503 s `Retry-After`, `no-store` a plnými hlavičkami; čas procesora t(4n)/t(n) ≤ 8 pri 4n = 10⁵ (ako časové testy jadra; rýchla sada bez absolútnych časov). Latencie (cieľ R4 p99 ≤ 50 ms) sú lokálne len informatívne – chvost určuje Miniflare aj pri T00.
 - **T35:** `náklad/deň = R/10⁶ × 0,30 + R × c/10⁶ × 0,02 + R × b/10⁶ × 0,36` USD (Workers Paid a R2 trieda B, množstvá v cene vyčerpané; R požiadavky/deň, c ms CPU, b operácie R2 na požiadavku; `src/naklady.ts`). Kritérium: jedna IP na hranici rate limitu 1 500/10 s (R = 12,96 mil./deň) **≤ 4 USD/deň** – požiadavky samy stoja 3,89 USD, CPU teda smie byť ≤ 0,43 ms; roj 1 000 IP × 10/s zastaví limit výdavkov V3 (20 USD, oneskorenie ≤ 10 min), **upozornenie pri 50 %** dá čas na **ručný blok IP/ASN** pravidlom WAF 3 – 5 (ADR-0017). Do modelu ide najdrahší útok T02 – T04 s c = scenár − T00.
 
-**7. Katalóg.** T01 – T19 z R4 platia s úpravami analýzy v3 (T02 – dotaz nikdy v kľúči; T16 len pri návrhu zapnúť Workers Cache, na skúšobnej doméne; T11 informačný; CPU relatívne k T00), T20 – T35 podľa analýzy v3. Nové: T00 kalibrácia.
+**7. Katalóg.** T01 – T19 z R4 platia s úpravami analýzy v3 (T02 – dotaz nikdy v kľúči; T16 len pri návrhu zapnúť Workers Cache, na skúšobnej doméne; T11 informačný; CPU relatívne k T00), T20 – T35 podľa analýzy v3. Nové: T00 kalibrácia, T01b manifest na hranici limitov tlače (Strážca L-I4).
 
 | Skupina | Scenáre | Rýchla sada | `lab` |
 |---|---|---|---|
 | kalibrácia, zobrazenia | T00, T01 bežné zobrazenia (HTML, CSS témy, obrázky) | dym | 30 – 60 s |
+| limity tlače | T01b manifest 1 000 ciest / 256 KiB: studená požiadavka (manifest z R2) a zobrazenia | áno (bez CPU) | + CPU studenej požiadavky ≤ 50 ms, teplé ≤ 1,2 × T01 |
 | lacné útoky | T02 náhodné dotazy, T03 náhodné cesty, T04 náhodné mená | áno (T04 dym) | 30 – 60 s |
 | vstupy | T06 obrie URL, T07 obrie hlavičky, T09 ReDoS (funkcie cesty a brány tlače, každý literál RegExp v `jadro` a `verejna`), `%`, Unicode, bodky, dlhé mená | áno | áno |
 | R2 a odolnosť | T13 zlúčenie čítaní, T15 výnimka `ASSETS`, T20 výpadok, oneskorenie, odklad, T21 dvaja hostitelia, T22 zlý manifest | áno | + záloha po novej tlači (čaká 60 s) |
