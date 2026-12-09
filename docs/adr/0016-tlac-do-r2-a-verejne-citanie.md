@@ -1,6 +1,6 @@
 # ADR-0016: Tlač do R2 a verejné čítanie
 *English: Gate-checked printing writes content-addressed objects and a per-portal manifest to a private EU bucket; the public Worker only reads them (keys never from the request, per-host Cache API, ≤ 24 h copy or 503, language in the path); the first production write comes from the admin in M1-6.*
-- Stav: navrhnuté, čiastočne nahrádza ADR-0013 (časť 1: bez väzby na úložisko, `run_worker_first: true`; časť 3: jazyk podľa prehliadača) · Dátum: 2026-12-04 · Schválil: vlastník (zlúčením PR)
+- Stav: navrhnuté, čiastočne nahrádza ADR-0013 (časť 1: bez väzby na úložisko, `run_worker_first: true`; časť 3: jazyk podľa prehliadača), čiastočne nahradené [ADR-0019](0019-dnes-v-prometeu.md) (body 2, 5 – 7: varianty dňa) · Dátum: 2026-12-04 · Schválil: vlastník (zlúčením PR)
 
 ## Kontext
 Krok 3 míľnika M1-5 má stránky z modelu ADR-0014/0015 vytlačiť (ADR-0002) a podávať z R2. Analýza v3 (P0-1 – P0-5, P0-7): Workers Cache nemá v kľúči hostiteľa (Z1), R2 malo výpadky (Z3), nonce s `'strict-dynamic'` XSS nezastavili (Z14), väzba R2 nemá režim len na čítanie a statické súbory s vylučovacím vzorom sú zadarmo (Z16). Správa (M1-6) ešte nie je, agenti nemajú prístup do Cloudflare ani tokeny, do repozitára nesmú tajomstvá ani obsah knižnice. Vlastník: bucket `prometeum-tlac` (EU, súkromný), Workers Paid s krokom 3. Trieda R3.
