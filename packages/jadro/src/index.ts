@@ -181,3 +181,40 @@ export type {
   VstupIssueCode,
   VstupResult,
 } from './tlac/vstup.ts';
+// Dnes v Prometeu (ADR-0019): model, overenie, výber dňa a bratislavský deň. / Today in Prometeum.
+export {
+  DAILY_ISSUE_CODES,
+  JAZYKY_TEXTOV,
+  LIMITY_DNES,
+  NAHLASENIA_VYBERU,
+  PRAVIDLA_VYBERU,
+  TYPY_ZAZNAMOV,
+} from './dnes/model.ts';
+export type {
+  AnekdotaDna,
+  CitatDna,
+  DailyIssueCode,
+  DatumUdalosti,
+  DenneUdaje,
+  DnesData,
+  DnesIssue,
+  DnesResult,
+  JazykTextu,
+  MeninyDna,
+  Nahlasenie,
+  ObrazokDna,
+  OtazkaDna,
+  PamatnyDenDna,
+  PolozkaRozpisu,
+  PranostikaDna,
+  PrislovieDna,
+  RadaDna,
+  TextZaznamu,
+  Vazba,
+  VybranyText,
+  VyrocieDna,
+  Zaznam,
+} from './dnes/model.ts';
+export { parseDnes } from './dnes/parse.ts';
+export { vyberDna } from './dnes/vyber.ts';
+export { bratislavskyDen, pravidloDnaVyrocia } from './dnes/kalendar.ts';
