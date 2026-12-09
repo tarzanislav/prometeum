@@ -23,6 +23,7 @@ import {
   posli,
   posliSurovo,
   spustiServerProcesu,
+  suhlasZOriginMain,
   zatvorCiel,
 } from '../src/poistka.ts';
 import type { Ciel, Preklad } from '../src/poistka.ts';
@@ -389,6 +390,27 @@ describe('živý režim (V8) – bez súhlasu vlastníka sa nespustí', () => {
     await odmietne(() => overZivyRezim({ zivy: true, suhlasZMain: suhlas({ rychlost: MAX_ZIVA_RYCHLOST + 1 }), teraz, ciele }), 'zivy.privelaRychlost');
     await odmietne(() => overZivyRezim({ zivy: true, suhlasZMain: suhlas({ ciele: ['kniznica.prometeum.app'] }), teraz, ciele }), 'zivy.cielMimoZoznamu');
     assert.deepEqual(overZivyRezim({ zivy: true, suhlasZMain: suhlas(), teraz, ciele }).ciele, ['skuska.example']);
+  });
+
+  it('súhlas sa číta z origin/main po fetch, nie z lokálnej main; zlyhanie = odmietnutie (Strážca L-I1)', () => {
+    const volania: (readonly string[])[] = [];
+    const text = suhlas();
+    const git = (argumenty: readonly string[]): string => {
+      volania.push(argumenty);
+      return argumenty[0] === 'show' ? text : '';
+    };
+    assert.equal(suhlasZOriginMain(git), text);
+    assert.deepEqual(volania, [
+      ['fetch', '--quiet', '--no-tags', 'origin', '+refs/heads/main:refs/remotes/origin/main'],
+      ['show', 'refs/remotes/origin/main:packages/laboratorium/suhlas.json'],
+    ]);
+    // Bez siete (fetch zlyhá) sa súhlas nečíta ani z poslednej známej kópie. / No network: no consent at all.
+    const bezSiete = (argumenty: readonly string[]): string => {
+      if (argumenty[0] === 'fetch') throw new Error('bez siete');
+      return text;
+    };
+    assert.equal(suhlasZOriginMain(bezSiete), null);
+    assert.equal(suhlasZOriginMain((argumenty) => (argumenty[0] === 'show' ? (() => { throw new Error('súbor chýba'); })() : '')), null);
   });
 });
 

@@ -500,6 +500,24 @@ function citajSuhlas(text: string): Suhlas {
   return { testy, ciele, od, do: doDna, rychlost, poziadavky };
 }
 
+/** Súbor súhlasu so živým testom vo vetve main. / The live-test consent file in main. */
+export const SUBOR_SUHLASU = 'packages/laboratorium/suhlas.json';
+
+/**
+ * Súhlas so živým testom z `main` na GitHube: najprv `git fetch` vetvy main do `refs/remotes/origin/main`, potom
+ * `git show` z nej – nie z lokálnej `main` ani z pracovného stromu, ktoré vie zmeniť ktorýkoľvek proces na stroji
+ * (Strážca L-I1). Zlyhanie (bez siete, bez súboru) = null, teda odmietnutie. `git` spúšťa volajúci (scripts/lab.ts).
+ * The consent from main on GitHub (fetch, then show from origin/main); any failure means null (refusal).
+ */
+export function suhlasZOriginMain(git: (argumenty: readonly string[]) => string): string | null {
+  try {
+    git(['fetch', '--quiet', '--no-tags', 'origin', '+refs/heads/main:refs/remotes/origin/main']);
+    return git(['show', `refs/remotes/origin/main:${SUBOR_SUHLASU}`]);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Overí živý režim: prepínač, súhlas z main, jeho platnosť (≤ 7 dní, dnes v rozsahu), strop rýchlosti a ciele zo
  * zoznamu ZIVE_CIELE. Vráti súhlas – živé odosielanie však tento krok ešte nemá (príde s prvým cieľom). / Checks live mode.

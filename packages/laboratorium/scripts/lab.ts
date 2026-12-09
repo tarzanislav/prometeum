@@ -3,7 +3,7 @@
 //        [--scenare T00,T01,…] [--vystup subor.json] [--navrh-zakladu] [--zivy]
 // Spustí lokálny cieľ (workerd + R2 s tlačou), všetky scenáre, zmeria balík Workera a porovná so zaklad.json
 // (zhoršenie CPU či balíka o > 10 % = chyba). Výsledky ako JSON (predvolene na štandardný výstup), súhrn na stderr.
-// Živý režim: bez prepínača, súhlasu vlastníka v main a cieľa v ZIVE_CIELE sa nespustí – a tento krok cieľ nemá.
+// Živý režim: bez prepínača, súhlasu vlastníka v main (origin/main po fetch) a cieľa v ZIVE_CIELE sa nespustí – a tento krok cieľ nemá.
 // The Laboratory load run: local target, all scenarios, bundle size and the baseline comparison; JSON output.
 import { execFileSync } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { spustiProstredie, velkostBalika } from '../src/ciel.ts';
-import { ChybaPoistky, overZivyRezim } from '../src/poistka.ts';
+import { ChybaPoistky, overZivyRezim, suhlasZOriginMain } from '../src/poistka.ts';
 import { SCENARE, cistyCpu, spustiScenare } from '../src/scenare.ts';
 import type { VysledokScenara } from '../src/scenare.ts';
 import { citajZaklad, porovnajBalik, porovnajCpu } from '../src/zaklad.ts';
@@ -57,13 +57,9 @@ function volby(argv: readonly string[]): Volby {
   };
 }
 
-/** Súhlas so živým testom z vetvy main (zlúčil ho vlastník), bez siete. / The consent file from main. */
+/** Súhlas so živým testom z origin/main po fetch (zlúčil ho vlastník; L-I1). / The consent file from origin/main. */
 function suhlasZMain(): string | null {
-  try {
-    return execFileSync('git', ['show', 'main:packages/laboratorium/suhlas.json'], { cwd: KOREN, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
-  } catch {
-    return null;
-  }
+  return suhlasZOriginMain((argumenty) => execFileSync('git', [...argumenty], { cwd: KOREN, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }));
 }
 
 function suhrn(vysledok: VysledokScenara): string {
