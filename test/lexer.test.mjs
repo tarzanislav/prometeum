@@ -58,6 +58,43 @@ describe('scripts/lexer.mjs – komentáre / comments', () => {
     assert.equal(bezKomentarov('x = /a/gi.test(s) / 2 // k'), 'x = /a/gi.test(s) / 2 ');
   });
 
+  it('predponové ++/-- a kľúčové slová (default…) čakajú operand – „/“ začína regex (Strážca R2-N1)', () => {
+    // Obchádzky z 2. kola: JavaScript tu vidí regex /[/*]/ a eval spustí; lexer nesmie „/*“ v triede brať ako komentár.
+    zostane("export const n = ++/[/*]/.lastIndex; export const x = eval('1'); /* */", "eval('1')");
+    zostane("export const n = --/[/*]/.lastIndex; export const x = eval('1'); /* */", "eval('1')");
+    zostane("export default /[/*]/; export const x = eval('1'); /* */", "eval('1')");
+    zostane("x = a\n++/[/*]/.lastIndex; eval('1'); /* */", "eval('1')");
+    zostane("x = a /*\n*/ ++/[/*]/.lastIndex; eval('1'); /* */", "eval('1')");
+    zostane("x = y + ++/[/*]/.lastIndex; eval('1'); /* */", "eval('1')");
+    for (const slovo of ['case', 'else', 'do', 'in', 'of', 'void', 'yield', 'await', 'export', 'extends', 'throw', 'typeof']) {
+      zostane(`${slovo} /[/*]/; eval('1'); /* */`, "eval('1')");
+    }
+    // Príponové ++ na tom istom riadku je hodnota – „/“ delí. Výklad „regex“ by tu text neponechal: regex „/ 1 + '/“
+    // by skončil v reťazci a „/*“ v ďalšom reťazci by skryl eval. / Postfix keeps division; a regex here would hide eval.
+    zostane("const n = a++ / 1 + '/'; const s = '/*'; eval(1); const t = '*/';", 'eval(1)');
+    zostane("const n = a-- / 1 + '/'; const s = '/*'; eval(1); const t = '*/';", 'eval(1)');
+    zostane("const n = (a)++ / 1 + '/'; const s = '/*'; eval(1); const t = '*/';", 'eval(1)');
+    // Hodnoty this, super, null, true, false a meno za bodkou delia. / Value keywords and property names divide.
+    assert.equal(bezKomentarov('x = this / 2 // k'), 'x = this / 2 ');
+    assert.equal(bezKomentarov('x = o.default / 2 // k'), 'x = o.default / 2 ');
+    assert.equal(bezKomentarov('x = true / 2 // k'), 'x = true / 2 ');
+  });
+
+  it('escape \\u v menách sa rozvinie; v reťazcoch ostane; neplatný je chyba (Strážca R2-N1)', () => {
+    zostane("\\u0065val('1');", "eval('1')");
+    zostane("\\u{65}v\\u0061l('1');", "eval('1')");
+    zostane('x.\\u0069nnerHTML = y;', 'x.innerHTML');
+    zostane('new \\u0046unction("1");', 'new Function(');
+    zostane('const s = "\\u0065val";', '"\\u0065val"');
+    // Rozvinuté kľúčové slovo platí ako kľúčové slovo – „/“ za ním začína regex. / An escaped keyword is a keyword.
+    zostane("typ\\u0065of /[/*]/; eval('1'); /* */", "eval('1')");
+    assert.equal(bezKomentarov('\\u0065val(1); // k', { rozvinutMena: false }), '\\u0065val(1); ');
+    assert.equal(bezKomentarov('#\\u0061 = 1;'), '#a = 1;');
+    for (const text of ['\\u00', '\\u{110000}x', '\\x41b', 'a\\u0028b', '\\u{}', 'a\\']) {
+      assert.throws(() => bezKomentarov(text), (e) => e instanceof ChybaLexera && /neplatný escape v mene/.test(e.message), text);
+    }
+  });
+
   it('neukončené konštrukcie sú chyba / anything unterminated throws', () => {
     for (const [text, sprava] of [
       ['a /* b', /neukončený komentár \(riadok 1\)/],
@@ -92,6 +129,7 @@ describe('scripts/lexer.mjs – komentáre / comments', () => {
       (n) => `${'a / b / '.repeat(n)}c`,
       (n) => '/* x */'.repeat(n),
       (n) => `x = ${'(('.repeat(n)}1${'))'.repeat(n)}`,
+      (n) => `${'\\u0061'.repeat(n)} = ${'a++ / '.repeat(n)}1`,
     ]) {
       const pomer = pomerRastu(vytvor, bezKomentarov, 5000);
       assert.ok(pomer < LINEARNE, `${vytvor(1)}: ${pomer.toFixed(2)}`);

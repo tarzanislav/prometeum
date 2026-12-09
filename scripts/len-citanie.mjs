@@ -23,8 +23,9 @@ const VSADE = [
   [/\bcloudflare:/, 'modul cloudflare:… – väzby (aj globálne env) len cez env v src/index.ts'],
   [/\bimport\s*\(|\brequire\s*\(/, 'dynamický import() či require() – len statické importy'],
   [/\bglobalThis\s*(?:\?\.\s*)?\[/, 'globalThis[…] – meno by sa dalo poskladať'],
-  [/\\(?:u|x|\r|\n|\u2028|\u2029)/, 'escape \\u, \\x či pokračovanie riadka – mohli by skryť meno (napr. cloudflare:)'],
 ];
+// Escape hľadáme v kóde s ponechanými escape v menách – v rozvinutom by `\u0065nv` bolo už len `env`. / Kept escapes.
+const ESCAPE = [/\\(?:u|x|\r|\n|\u2028|\u2029)/, 'escape \\u, \\x či pokračovanie riadka – mohli by skryť meno (napr. cloudflare:)'];
 const VO_VSTUPE = [
   [/\.\s*put\b|\[\s*['"`]put['"`]\s*\]/, 'put() vo vstupnom bode – R2 sa zo verejného Workera nezapisuje'],
   [/\.\s*delete\b|\[\s*['"`]delete['"`]\s*\]/, 'delete() vo vstupnom bode – R2 sa zo verejného Workera nemaže'],
@@ -39,8 +40,10 @@ export function checkLenCitanie(subory, balik) {
   for (const { path, text } of subory) {
     if (!path.startsWith(VEREJNA_SRC)) continue;
     let kod;
+    let sEscape;
     try {
       kod = bezKomentarov(text);
+      sEscape = bezKomentarov(text, { rozvinutMena: false });
     } catch (e) {
       chyby.push(`${path}: kód sa nedá rozložiť – ${e.message} (ADR-0016, bod 8)`);
       continue;
@@ -49,6 +52,7 @@ export function checkLenCitanie(subory, balik) {
     for (const [vzor, popis] of [...VSADE, ...(vstup ? VO_VSTUPE : [])]) {
       if (vzor.test(kod)) chyby.push(`${path}: ${popis} (ADR-0016, bod 8)`);
     }
+    if (ESCAPE[0].test(sEscape)) chyby.push(`${path}: ${ESCAPE[1]} (ADR-0016, bod 8)`);
     for (const m of kod.matchAll(/ZVEREJNENE/g)) {
       const ok = vstup && kod.startsWith('env.ZVEREJNENE.get(', m.index - 4);
       if (!ok) chyby.push(`${path}: väzba ZVEREJNENE len ako env.ZVEREJNENE.get(…) v src/index.ts (ADR-0016, bod 8)`);

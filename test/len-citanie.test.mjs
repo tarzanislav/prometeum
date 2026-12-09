@@ -88,6 +88,17 @@ describe('verejný Worker z R2 len číta / read-only R2 (T34)', () => {
     assert.ok(globalne.some((e) => /modul cloudflare:/.test(e)), JSON.stringify(globalne));
   });
 
+  // Obchádzky 2. kola (R2-N1): regex po ++/-- či default s „/*“ v triede by lexer bral ako komentár a skryl zápis.
+  it('obchádzky R2-N1: ++/[/*]/, --, default a escape v mene neskryjú zápis do R2', () => {
+    for (const trik of ['export const n = ++/[/*]/.lastIndex;', 'export const n = --/[/*]/.lastIndex;', 'export default /[/*]/;']) {
+      const chyby = index(replace(INDEX, 'export default', `${trik}\nvoid env.ZVEREJNENE.put("k", "x"); /* */\nexport default`));
+      assert.ok(chyby.some((e) => /len ako env\.ZVEREJNENE\.get/.test(e)), `${trik}: ${JSON.stringify(chyby)}`);
+    }
+    // Rozvinuté meno nájde pravidlo väzby, ponechané escape pravidlo escape. / Both the unescaped name and the escape.
+    const chyby = index(replace(INDEX, 'env.ZVEREJNENE.get(kluc)', 'env.ZVEREJNEN\\u0045.put(kluc, "x")'));
+    assert.ok(chyby.some((e) => /len ako env\.ZVEREJNENE\.get/.test(e)) && chyby.some((e) => /escape/.test(e)), JSON.stringify(chyby));
+  });
+
   it('vo verejna/src ani laboratórium, dynamický import, globalThis[…] či escape (S2, L-I3)', () => {
     for (const [text, sprava] of [
       ["import { spustiProstredie } from '@prometeum/laboratorium';", /import laboratória/],

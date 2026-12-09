@@ -663,6 +663,14 @@ describe('scripts/check-policy.mjs volá nové kontroly / wiring', () => {
       // Skripty po balíkoch (L-I2): „lab“ len v laboratóriu, „generuj“ len v dizajne. / Scripts are per package.
       await edit('packages/jadro/package.json', '"scripts": {', '"scripts": {\n    "lab": "node x.mjs",\n    "nasadenie": "node x.mjs",');
       await edit('package.json', '"scripts": {', '"scripts": {\n    "generuj": "node x.mjs",');
+      // Obchádzky lexera z 2. kola (R2-N1): eval za regexom s „/*“ po ++, -- a default a eval cez escape v mene.
+      const obchadzky = {
+        pp: "export const n = ++/[/*]/.lastIndex; export const x = eval('1'); /* */\n",
+        mm: "export const n = --/[/*]/.lastIndex; export const x = eval('1'); /* */\n",
+        default: "export default /[/*]/; export const x = eval('1'); /* */\n",
+        escape: "export const x = \\u0065val('1');\n",
+      };
+      for (const [meno, text] of Object.entries(obchadzky)) await writeFile(join(tmp, 'packages', 'jadro', 'src', `obchadzka-${meno}.ts`), text);
 
       const bad = run();
       assert.equal(bad.status, 1, bad.stdout);
@@ -679,6 +687,10 @@ describe('scripts/check-policy.mjs volá nové kontroly / wiring', () => {
         /packages\/jadro\/package\.json: skript „nasadenie“ nie je v zozname povolených/,
         /packages\/jadro\/package\.json: skript „lab“ nie je v zozname povolených pre tento balík/,
         /- package\.json: skript „generuj“ nie je v zozname povolených pre tento balík/,
+        /obchadzka-pp\.ts: zakázané API/,
+        /obchadzka-mm\.ts: zakázané API/,
+        /obchadzka-default\.ts: zakázané API/,
+        /obchadzka-escape\.ts: zakázané API/,
       ]) {
         assert.match(bad.stderr, pattern);
       }
