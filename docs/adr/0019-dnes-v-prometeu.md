@@ -32,7 +32,7 @@ Verejný Worker po `resolvePath` vezme `dni[dnes][cesta]`, inak základný varia
 
 **4. Výber v jadre** (`packages/jadro/src/dnes/`, čistý ECMAScript) pre deň D (rok R) a jazyk: rovnaký vstup = rovnaký výstup bez ohľadu na poradie vstupu, zhody rozhodne `fnv1a(id + D)`.
 - **Výročia:** udalosti s dňom výročia D (29. 2. v neprestupnom roku 28. 2.), n = R − rok (pred Kr. o 1 menej), len n ≥ 1 (rok ≥ R sa vynechá a nahlási). Skóre = okrúhlosť ako najvyššia zhoda, nie súčet (n násobok 100 → 8, 50 → 6, 25 → 4, 10 → 3, 5 → 1) + Slovensko (4 / 2 / 0) + váha (0 / 2 / 4) + literatúra či umenie 2; najviac 2 z jednej hlavnej kategórie, kým sú iné; vždy 3 najlepšie, 4. a 5. len so skóre ≥ 6; násobok 10 či 25 je **zvýraznený** („200. výročie narodenia“); pri menej ako 3 doplnok z D ± 3 dni s ich dátumom.
-- **Meniny a pamätné dni** podľa kalendára jazyka (sk a en → sk, cs → cs; hu, pl neskôr) platného k D, k tomu medzinárodné dni; deň bez mena → názov sviatku.
+- **Meniny a pamätné dni** podľa kalendára jazyka (sk a en → sk, cs → cs; hu, pl s jazykovými verziami) platného k D – kalendáre sk, cs, hu a pl schválil vlastník 9. 12.; zdroj každého kalendára sa pred importom overí a uloží v `meniny.zdroj`, k tomu medzinárodné dni; deň bez mena → názov sviatku.
 - **Pranostiky:** (a) väzby na D (deň, svätý, pohyblivý, n-tý deň), najviac 6; (b) pri menej ako 3 pribudne najbližšia minulá a budúca denná s ich dňom („pred 3 dňami“); (c) potom obdobie, mesiac a ročné obdobie do 3. Prednosť má národ jazyka stránky, ostatné po jednej a len s prekladom; väzby sa riešia pre R − 1 … R + 1.
 - **Rotácia** (príslovie a rada dňa, anekdota týždňa; `rozpis`): nový deň dostane najdlhšie nezobrazený záznam (sezónny má prednosť, ak sa 30 dní neukázal); začatý deň či týždeň sa nemení (len vyradený záznam nahradí ďalší), budúce sa pri tlači prepočítajú, pripnutie má prednosť.
 - **Veľká noc:** gregoriánsky computus (Meeus/Jones/Butcher, 1583 – 9999); advent = prvá nedeľa od 27. 11.
@@ -74,7 +74,6 @@ Verejný Worker po `resolvePath` vezme `dni[dnes][cesta]`, inak základný varia
 
 ## Otvorené otázky
 - Licencia našich textov a prekladov (CC BY-SA 4.0, CC BY 4.0, CC0) – určí aj, či dáta dostane režim B (ADR-0007).
-- Záväzné kalendáre menín sk, cs, hu, pl a ich zdroje.
 - Otázka dňa a citát dňa (`pas-dnes`) – zdroj a pravidlá.
 
 ## Na neskôr
