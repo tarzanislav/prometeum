@@ -23,11 +23,12 @@ import {
   posli,
   posliSurovo,
   spustiServerProcesu,
-  spustiWorkerd,
   zatvorCiel,
 } from '../src/poistka.ts';
-import type { Ciel, PodvrhServera, Preklad } from '../src/poistka.ts';
+import type { Ciel, Preklad } from '../src/poistka.ts';
 import { rozober } from './support/importy.ts';
+import { overPodvrh } from './support/podvrh.ts';
+import type { PodvrhServera } from './support/podvrh.ts';
 
 const servery: Server[] = [];
 after(async () => {
@@ -121,15 +122,13 @@ function podvrh(url: string, ine: Omit<PodvrhServera, 'vytvor'> = {}): { podvrh:
   return { podvrh: { ...ine, vytvor }, zatvorenia: () => zatvorenia };
 }
 
-/** Konfigurácia pre podvrh – workerd sa s podvrhom nespúšťa. / Unused with a forged server. */
-const KONFIGURACIA = { koren: '/neexistuje', konfiguracia: {} } as const;
 const VYZVA = /^\/identita\?vyzva=[0-9a-f]{64}$/;
 
 describe('ciele – len servery, ktoré poistka spustila a overila', () => {
   it('podvrh s listen() na cudzí lokálny server: ciel.neoverenyServer; na Linuxe záznamník nedostane nič', async () => {
     const z = await zaznamnik((_req, res) => res.end('0'.repeat(64)));
     const p = podvrh(`http://127.0.0.1:${z.port}/`);
-    await odmietne(() => spustiWorkerd(KONFIGURACIA, p.podvrh), 'ciel.neoverenyServer');
+    await odmietne(() => overPodvrh(p.podvrh), 'ciel.neoverenyServer');
     assert.equal(p.zatvorenia(), 1, 'neoverený server sa zavrie');
     if (process.platform === 'linux') {
       // Socket záznamníka patrí tomuto procesu, nie potomkovi – kontrola /proc ho odmietne skôr než výzvu.
@@ -139,7 +138,7 @@ describe('ciele – len servery, ktoré poistka spustila a overila', () => {
       assert.ok(z.prijate.length <= 1 && z.prijate.every((x) => VYZVA.test(x.cesta)), JSON.stringify(z.prijate));
     }
     // Ani meno, ktoré vedie na loopback, nepomôže. / A loopback name does not help either.
-    await odmietne(() => spustiWorkerd(KONFIGURACIA, podvrh(`http://localhost:${z.port}/`).podvrh), 'ciel.neoverenyServer');
+    await odmietne(() => overPodvrh(podvrh(`http://localhost:${z.port}/`).podvrh), 'ciel.neoverenyServer');
   });
 
   it('aj keď kontrola /proc prejde, záznamník dostane len jednu výzvu bez kľúča a zlá, neskorá či presmerovaná odpoveď neprejde', async () => {
@@ -161,7 +160,7 @@ describe('ciele – len servery, ktoré poistka spustila a overila', () => {
     for (const [nazov, odpoved] of odpovede) {
       const z = await zaznamnik(odpoved);
       const p = podvrh(`http://127.0.0.1:${z.port}/`, { vlastnikSocketu: () => Promise.resolve(true), limitMs: 200 });
-      await assert.rejects(() => spustiWorkerd(KONFIGURACIA, p.podvrh), (error: unknown) => error instanceof ChybaPoistky && error.kod === 'ciel.neoverenyServer', nazov);
+      await assert.rejects(() => overPodvrh(p.podvrh), (error: unknown) => error instanceof ChybaPoistky && error.kod === 'ciel.neoverenyServer', nazov);
       assert.equal(p.zatvorenia(), 1, nazov);
       assert.equal(z.prijate.length, 1, nazov);
       const [vyzva] = z.prijate;
@@ -188,14 +187,14 @@ describe('ciele – len servery, ktoré poistka spustila a overila', () => {
     ];
     for (const [url, kod] of pripady) {
       const p = podvrh(url);
-      await odmietne(() => spustiWorkerd(KONFIGURACIA, p.podvrh), kod);
+      await odmietne(() => overPodvrh(p.podvrh), kod);
       assert.equal(p.zatvorenia(), 1, url);
     }
     // Port, na ktorom nikto nepočúva: /proc nenájde socket, výzva sa nespojí. / Nobody listens on the port.
     const { ciel, server: s } = await spustiServerProcesu((_req, res) => res.end());
     await new Promise((resolve) => s.close(resolve));
     zatvorCiel(ciel);
-    await odmietne(() => spustiWorkerd(KONFIGURACIA, podvrh(`http://127.0.0.1:${ciel.port}/`).podvrh), 'ciel.neoverenyServer');
+    await odmietne(() => overPodvrh(podvrh(`http://127.0.0.1:${ciel.port}/`).podvrh), 'ciel.neoverenyServer');
   });
 
   it('server, ktorý nevie spustiť listen(), sa zavrie a cieľ nevznikne', async () => {
@@ -209,8 +208,16 @@ describe('ciele – len servery, ktoré poistka spustila a overila', () => {
         },
       }),
     };
-    await assert.rejects(() => spustiWorkerd(KONFIGURACIA, zly), /port obsadený/);
+    await assert.rejects(() => overPodvrh(zly), /port obsadený/);
     assert.equal(zatvoreny, true);
+  });
+
+  it('produkčné spustiWorkerd podvrh neprijíma – podvrh je len v testovacom module (Strážca R2-I3)', async () => {
+    const poistka: Record<string, unknown> = await import('../src/poistka.ts');
+    assert.equal((poistka['spustiWorkerd'] as (...a: unknown[]) => unknown).length, 1);
+    assert.equal(Object.hasOwn(poistka, 'PodvrhServera'), false);
+    const zdroj = await readFile(fileURLToPath(new URL('../src/poistka.ts', import.meta.url)), 'utf8');
+    assert.doesNotMatch(zdroj, /podvrh\??:|ciel\.podvrh/);
   });
 
   it('podvrhnutý či zatvorený cieľ neprejde', async () => {
