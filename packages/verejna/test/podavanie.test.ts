@@ -648,9 +648,12 @@ describe('T17 – every kind of response carries the full set of security header
 
 describe('T18 – repeated views do not call the Worker', () => {
   it('pages may be reused for 60 s, objects forever; shared files never reach the Worker', async () => {
-    const page = await p.get(`${KNIZNICA}/`);
+    // T18 skúša hlavičky, nie čas: po 1 000 odpovediach T17 príde zber pamäte (scavenge 20 – 30 ms) a prvé čítanie R2
+    // by občas prekročilo testový limit 40 ms (503). / Headers, not timing: a GC pause after T17 could exceed 40 ms.
+    const pomaly = { tlac: { ...p.context().tlac!, limitR2: 1000 } };
+    const page = await p.get(`${KNIZNICA}/`, {}, pomaly);
     assert.match(page.headers.get('Cache-Control') ?? '', /max-age=60/);
-    const css = await p.get(`${KNIZNICA}${p.kniznica.css}`);
+    const css = await p.get(`${KNIZNICA}${p.kniznica.css}`, {}, pomaly);
     assert.match(css.headers.get('Cache-Control') ?? '', /immutable/);
   });
 });
