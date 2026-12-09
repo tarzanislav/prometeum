@@ -581,6 +581,11 @@ describe('pnpm-workspace.yaml (V1)', () => {
       [replace(BASE, 'engineStrict: true', 'engineStrict:\u00a0true'), /U\+00A0/],
     ];
     for (const [text, pattern] of cases) fails(text, pattern);
+    // Vzory balíkov len presne 'packages/*' (R2-I1). / Only the exact 'packages/*' pattern.
+    for (const vzor of ['../mimo/*', '**', 'packages/**', 'packages/../../x', 'site/*', 'packages/*/x', 'packages/jadro']) {
+      fails(replace(BASE, "  - 'packages/*'", `  - '${vzor}'`), /packages smie obsahovať len riadok „  - 'packages\/\*'“/, vzor);
+      fails(replace(BASE, "  - 'packages/*'", `  - 'packages/*'\n  - '${vzor}'`), /packages smie obsahovať len riadok/, `${vzor} navyše`);
+    }
     expectError(checkPnpmWorkspace(Buffer.from([0x61, 0x3a, 0xff])), /nie je platné UTF-8/, 'UTF-8');
     expectError(checkPnpmWorkspace('x: 1\n', 'a.yaml'), /^a\.yaml:1: neznámy kľúč/, 'meno súboru');
   });

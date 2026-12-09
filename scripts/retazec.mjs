@@ -591,7 +591,8 @@ const WORKSPACE_KEYS = new Map([
   ['engineStrict', BOOLEAN],
   ['allowBuilds', 'mapa'],
 ]);
-const WORKSPACE_PACKAGE = /^ {2}- '[a-z0-9*][a-z0-9*/_.-]*'$/;
+// Balíky workspace len `packages/*` – nie `..` (projekt mimo repozitára) ani `**` (ľubovoľný priečinok) (R2-I1).
+const WORKSPACE_PACKAGE = /^ {2}- 'packages\/\*'$/;
 const WORKSPACE_BUILD = /^ {2}(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*: false$/;
 
 export function checkPnpmWorkspace(input, file = 'pnpm-workspace.yaml') {
@@ -613,7 +614,7 @@ export function checkPnpmWorkspace(input, file = 'pnpm-workspace.yaml') {
     if (line.startsWith(' ')) {
       if (block === 'zoznam' && WORKSPACE_PACKAGE.test(line)) continue;
       if (block === 'mapa' && WORKSPACE_BUILD.test(line)) continue;
-      if (block === 'zoznam') fail(no, "packages smie obsahovať len riadky „  - '<vzor>'“");
+      if (block === 'zoznam') fail(no, "packages smie obsahovať len riadok „  - 'packages/*'“");
       else if (block === 'mapa') fail(no, 'allowBuilds smie obsahovať len riadky „  <balík>: false“');
       else fail(no, 'nerozpoznaný odsadený riadok');
       continue;
