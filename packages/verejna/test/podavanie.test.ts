@@ -551,6 +551,66 @@ describe('bodies from the Cache API are streamed with a length check (Laboratór
       await assert.rejects(response.text());
     }
   });
+
+  // Strážca R2-N2: poškodený záznam sa zmaže, ďalšia požiadavka je 200 z R2 a záznam je opravený.
+  it('a damaged entry is deleted after the failed stream – the next request reads R2 and repairs it (R2-N2)', async () => {
+    const telo = p.kniznica.tela.get('/novinky/');
+    await p.get(NOVINKY);
+    const z = zaznam();
+    for (const bajty of [z.bajty.slice(0, 10), new Uint8Array([...z.bajty, 0x20])]) {
+      p.kes.zaznamy.set(NOVINKY, { ...z, bajty });
+      const prace: Promise<unknown>[] = [];
+      const zmena = { tlac: { ...p.context().tlac!, waitUntil: (praca: Promise<unknown>) => void prace.push(praca) } };
+      const prva = await p.get(NOVINKY, {}, zmena);
+      await assert.rejects(prva.text());
+      assert.equal(prace.length, 1, 'zmazanie ide cez waitUntil');
+      await Promise.all(prace);
+      assert.equal(p.kes.zaznamy.has(NOVINKY), false);
+      const reads = p.r2.celkom;
+      const druha = await p.get(NOVINKY);
+      assert.equal(druha.status, 200);
+      assert.equal(await druha.text(), telo);
+      assert.equal(p.r2.celkom, reads + 1);
+      assert.deepEqual(zaznam().bajty, z.bajty, 'záznam je opravený');
+      const tretia = await p.get(NOVINKY);
+      assert.equal(await tretia.text(), telo);
+      assert.equal(p.r2.celkom, reads + 1, 'ďalšie už z cache');
+    }
+    assert.ok((console.error as unknown as { mock: { calls: { arguments: unknown[] }[] } }).mock.calls.some((c) => c.arguments[0] === 'tlac: cache.sizeMismatch'));
+  });
+
+  it('a damaged backup copy is deleted too, and a failing delete or a client abort is harmless', async () => {
+    await p.get(NOVINKY);
+    const z = zaznam();
+    // Záloha pri výpadku R2: iná dĺžka tela → prúd sa preruší a záznam zmizne. / A damaged backup.
+    p.kes.zaznamy.set(NOVINKY, { ...z, hlavicky: z.hlavicky.map(([m, v]): [string, string] => [m, m === 'etag' ? '"stara"' : v]), bajty: z.bajty.slice(0, 5) });
+    p.r2.vypadok = true;
+    const zaloha = await p.get(NOVINKY);
+    assert.equal(zaloha.headers.get('Cache-Control'), 'no-store');
+    await assert.rejects(zaloha.text());
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(p.kes.zaznamy.has(NOVINKY), false);
+    p.r2.vypadok = false;
+    p.hodiny.posun(60_001);
+    await p.get(NOVINKY);
+    // Zlyhané zmazanie sa len zaloguje. / A failed delete is only logged.
+    p.kes.zaznamy.set(NOVINKY, { ...zaznam(), bajty: z.bajty.slice(0, 5) });
+    const povodnyDelete = p.kes.delete.bind(p.kes);
+    p.kes.delete = () => Promise.reject(new Error('cache down'));
+    const zla = await p.get(NOVINKY);
+    await assert.rejects(zla.text());
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.ok((console.error as unknown as { mock: { calls: { arguments: unknown[] }[] } }).mock.calls.some((c) => c.arguments[0] === 'tlac: cache.deleteFailed'));
+    p.kes.delete = povodnyDelete;
+    // Klient, ktorý spojenie zruší, zdravý záznam nezmaže. / A client abort never deletes a healthy entry.
+    p.kes.zaznamy.set(NOVINKY, z);
+    const deletov = p.kes.deletov;
+    const zrusena = await p.get(NOVINKY);
+    await zrusena.body?.cancel();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(p.kes.deletov, deletov);
+    assert.equal(p.kes.zaznamy.has(NOVINKY), true);
+  });
 });
 
 describe('T17 – every kind of response carries the full set of security headers', () => {
