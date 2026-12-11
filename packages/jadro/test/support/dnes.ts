@@ -41,7 +41,7 @@ export function osoba(id: string, zmena: Json = {}): Json {
     id,
     typ: 'osoba',
     stav: 'publikovane',
-    mena: [{ jazyk: 'sk', text: `Osoba ${id}` }],
+    mena: [{ jazyk: 'sk', text: `Osoba ${id}` }, { jazyk: 'cs', text: `Osoba ${id}` }, { jazyk: 'en', text: `Person ${id}` }],
     kategorie: ['veda'],
     slovensko: 'ziadna',
     vaha: 1,

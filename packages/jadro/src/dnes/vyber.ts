@@ -328,9 +328,12 @@ function vyrociaDna(ix: Index, d: Den, jazyk: Language, nahlasenia: Nahlasenie[]
         if (posun === 0) nahlasenia.push(record({ id: k.zaznam.id, kod: 'vyrocie.rokNeskor' as const }));
         continue;
       }
-      // Udalosť potrebuje publikovaný názov v jazyku stránky (bod 8). / Events need a title in the page language.
+      // Udalosť potrebuje publikovaný názov a osoba meno v jazyku stránky (bod 8, N7) – nikdy zmes jazykov.
+      // Events need a published title and people a name in the page language.
       const nazov = k.zaznam.typ === 'udalost' ? vJazyku(ix, k.zaznam.nazov, jazyk, den.rok) : undefined;
       if (k.zaznam.typ === 'udalost' && nazov === undefined) continue;
+      const meno = k.zaznam.typ === 'osoba' ? k.zaznam.mena.find((m) => m.jazyk === jazyk)?.text : undefined;
+      if (k.zaznam.typ === 'osoba' && meno === undefined) continue;
       const popis = vJazyku(ix, k.zaznam.popis, jazyk, den.rok);
       const obr = obrazok(ix, k.zaznam.obrazok, jazyk, den.rok);
       vysledok.push(
@@ -343,6 +346,7 @@ function vyrociaDna(ix: Index, d: Den, jazyk: Language, nahlasenia: Nahlasenie[]
           zvyraznene: n % 10 === 0 || n % 25 === 0,
           datum: iso(den),
           posun,
+          ...(meno === undefined ? {} : { meno }),
           ...(nazov === undefined ? {} : { nazov }),
           ...(popis === undefined ? {} : { popis }),
           ...(obr === undefined ? {} : { obrazok: obr }),

@@ -239,6 +239,37 @@ describe('parseDnes() – chyby záznamov', () => {
     data([anekdota('b', { texty: [text('sk', obsah('x'.repeat(LIMITY_DNES.anekdota)))] })]);
   });
 
+  // Nález J-S3 (a): skryté znaky v dlhých textoch (skrytý kanál v textoch z AI a Wikidata). / Hidden characters.
+  it('rejects hidden characters in long texts but keeps the soft hyphen and emoji joiners', () => {
+    const popis = (hodnota: string): Json => osoba('a', { popis: [text('sk', [{ type: 'text', text: 'a' }, { type: 'link', href: 'https://example.org/', content: obsah(hodnota) }])] });
+    const skryte = ['\u200B', '\u2060', '\uFEFF', '\u034F', '\u180E', '\u17B4', '\u115F', '\u1160', '\u3164', '\uFFA0', '\u200C', '\uFFF9', '\u2800', '\u200B'.repeat(64)];
+    for (const znak of skryte) {
+      assert.deepEqual(chyby(osoba('a', { popis: [text('sk', obsah(`Popis${znak}x`))] })), ['/zaznamy/0/popis/0/text/0/text text.forbiddenChar'], JSON.stringify(znak));
+      assert.deepEqual(chyby(popis(`x${znak}`)), ['/zaznamy/0/popis/0/text/1/content/0/text text.forbiddenChar']);
+    }
+    assert.deepEqual(chyby(rada('r', { vysvetlenie: [text('sk', obsah('Rada\u200B'))] })), ['/zaznamy/0/vysvetlenie/0/text/0/text text.forbiddenChar']);
+    assert.deepEqual(chyby(anekdota('n', { texty: [text('sk', obsah('Anekdota\u2060'))] })), ['/zaznamy/0/texty/0/text/0/text text.forbiddenChar']);
+    assert.deepEqual(chyby({ id: 'n', typ: 'meno', stav: 'navrh', meno: 'Meno', povod: [text('sk', obsah('Pôvod\uFEFF'))] }), ['/zaznamy/0/povod/0/text/0/text text.forbiddenChar']);
+    assert.deepEqual(chyby(otazka('q', { znenia: [{ jazyk: 'sk', stav: 'publikovane', povod: 'vlastny', metoda: 'clovek', zadanie: 'Z?', odpoved: 'O', vysvetlenie: obsah('Preto\u3164') }] })), ['/zaznamy/0/znenia/0/vysvetlenie/0/text text.forbiddenChar']);
+    // Mäkký rozdeľovník, ZWJ v emoji a výber variantu po piktograme ostávajú. / Allowed ones.
+    data([osoba('b', { popis: [text('sk', obsah('roz\u00ADde\u00ADľov\u00ADník \u{1F469}\u200D\u{1F467} \u2764\uFE0F'))] })]);
+  });
+
+  // Nález J-S3 (b): písma sprava doľava až s <bdi>. / Right-to-left scripts only once <bdi> exists.
+  it('rejects right-to-left scripts in every text and name', () => {
+    const rtl = ['\u05D0', '\u0627', '\u0710', '\u0780', '\u07CA', '\u0800', '\u0840', '\uFB50', '\uFE70', '\u{10C80}', '\u{1E900}', '\u{10D40}', '\u08A0'];
+    for (const znak of rtl) {
+      assert.deepEqual(chyby(osoba('a', { mena: [{ jazyk: 'sk', text: `Meno ${znak}` }] })), ['/zaznamy/0/mena/0/text daily.scriptNotAllowed'], JSON.stringify(znak));
+      assert.deepEqual(chyby(osoba('a', { popis: [text('sk', obsah(`Popis ${znak}`))] })), ['/zaznamy/0/popis/0/text/0/text daily.scriptNotAllowed']);
+    }
+    assert.deepEqual(chyby(pranostika('a', [{ typ: 'mesiac', mesiac: 1 }], { original: ludovy('la', '\u05E9\u05DC\u05D5\u05DD') })), ['/zaznamy/0/original/text daily.scriptNotAllowed']);
+    assert.deepEqual(chyby(udalost('a', { nazov: [text('sk', 'Udalosť \u0645')] })), ['/zaznamy/0/nazov/0/text daily.scriptNotAllowed']);
+    assert.deepEqual(chyby(obrazok('i', { autor: '\u05D3\u05D5\u05D3' })), ['/zaznamy/0/autor daily.scriptNotAllowed']);
+    assert.deepEqual(chyby(osoba('a', { popis: [text('sk', [{ type: 'link', href: 'https://example.org/', content: obsah('\u0627') }])] })), ['/zaznamy/0/popis/0/text/0/content/0/text daily.scriptNotAllowed']);
+    // Latinka, cyrilika, gréčtina a emoji prejdú. / Left-to-right scripts pass.
+    data([osoba('b', { mena: [{ jazyk: 'uk', text: 'Тарас' }, { jazyk: 'sk', text: 'Žofia Ωmega' }] })]);
+  });
+
   it('allows folk and free texts only where the ADR does, with their work and translation data', () => {
     assert.deepEqual(chyby(pranostika('a', [{ typ: 'mesiac', mesiac: 1 }], { original: text('sk', 'x') })), ['/zaznamy/0/original/povod license.notAllowed']);
     assert.deepEqual(chyby(citat('a', { original: text('la', 'x', { povod: 'preklad', preklad: prekladInfo('sk') }) })), ['/zaznamy/0/original/povod license.notAllowed']);

@@ -144,6 +144,19 @@ describe('vyberDna() – výročia', () => {
     assert.equal(en.vyrocia[0]?.popis, undefined);
   });
 
+  // Nález J-S3 (c): osoba bez mena v jazyku stránky by zmiešala jazyky. / A person needs a name in the page language.
+  it('takes a person only with a name in the page language and carries that name', () => {
+    const d = data([
+      narodeny('uk', 1900, 3, 15, { mena: [{ jazyk: 'uk', text: 'Особа' }] }),
+      narodeny('sk', 1901, 3, 15, { mena: [{ jazyk: 'sk', text: 'Jana Vymyslená' }] }),
+      narodeny('vsetky', 1902, 3, 15, { mena: [{ jazyk: 'sk', text: 'Ján Vymyslený' }, { jazyk: 'cs', text: 'Jan Vymyšlený' }, { jazyk: 'en', text: 'John Madeup' }] }),
+    ]);
+    const mena = (jazyk: 'sk' | 'cs' | 'en'): string[] => vyberDna('2026-03-15', jazyk, d).vyrocia.filter((v) => v.posun === 0).map((v) => `${v.id}:${v.meno}`).sort();
+    assert.deepEqual(mena('sk'), ['sk:Jana Vymyslená', 'vsetky:Ján Vymyslený']);
+    assert.deepEqual(mena('cs'), ['vsetky:Jan Vymyšlený']);
+    assert.deepEqual(mena('en'), ['vsetky:John Madeup']);
+  });
+
   it('adds an image only with a licence valid in year R and an alt text in the language', () => {
     const d = data([
       narodeny('a', 1900, 3, 15, { obrazok: 'cc0' }),

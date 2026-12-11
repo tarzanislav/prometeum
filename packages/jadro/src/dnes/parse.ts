@@ -6,10 +6,12 @@
 import { parseContent } from '../blocks/inline.ts';
 import { LIMITS, record } from '../blocks/model.ts';
 import type { InlineContent } from '../blocks/model.ts';
+import { HIDDEN_IN_LONG_TEXT } from '../blocks/unicode.ts';
 import { StopValidation, asArray, element, field, isIdentifier } from '../blocks/validator.ts';
 import { isLanguage } from '../languages.ts';
 import { Checker, readContext } from '../stranky/checker.ts';
 import type { CheckedContext } from '../stranky/checker.ts';
+import type { PageIssueCode } from '../stranky/model.ts';
 import { Fields, bool, compact, list, oneOf, plainText } from '../stranky/slots.ts';
 import type { Slot } from '../stranky/slots.ts';
 import { citajDen, dniMesiaca, pondelokTyzdna } from './kalendar.ts';
@@ -88,6 +90,23 @@ function cislo(min: number, max: number, code: DnesIssue['code']): Slot<number> 
   return test(code, (value): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= min && value <= max);
 }
 
+// Písma sprava doľava (ADR-0019, N7): kým renderer nemá <bdi>, ich znaky sa odmietnu v každom texte a mene. Rozsahy
+// s predvoleným smerom R a AL podľa DerivedBidiClass – aj nepriradené body, ktoré prehliadač vykreslí sprava doľava:
+// hebrejčina, arabčina, sýrčina, thaana, N'Ko, samaritánčina, mandejčina (U+0590–U+08FF), prezentačné tvary
+// (U+FB1D–U+FDFF, U+FE70–U+FEFF), staré písma (U+10800–U+10FFF) a mende, adlam, arabské matematické (U+1E800–U+1EFFF).
+// Znaky obrátenia smeru (RLM, RLO…) odmietne už FORBIDDEN_TEXT. Jedna trieda znakov – lineárny čas.
+// Right-to-left scripts are rejected until the renderer isolates them with <bdi>.
+const SPRAVA_DOLAVA = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF\u{10800}-\u{10FFF}\u{1E800}-\u{1EFFF}]/u;
+
+/** Krátky text ADR-0011 bez skrytých znakov a bez písma sprava doľava. / A short text without right-to-left scripts. */
+function riadok(max: number, empty?: PageIssueCode): Slot<string> {
+  const read = plainText(max, empty);
+  return (c, value, path) => {
+    const hodnota = read(c, value, path);
+    return hodnota !== undefined && SPRAVA_DOLAVA.test(hodnota) ? chyba(c, path, 'daily.scriptNotAllowed') : hodnota;
+  };
+}
+
 const QID = /^Q[1-9][0-9]{0,11}$/;
 const SHA1 = /^[0-9a-f]{40}$/;
 const PORT = /^[a-z]{2}$/;
@@ -100,15 +119,28 @@ const datumDna = test('date.invalid', (value): value is string => citajDen(value
 const mesiac = cislo(1, 12, 'date.invalid');
 const stav = oneOf(STAVY);
 const metoda = oneOf(METODY);
-const meno = plainText(LIMITY_DNES.meno);
-const nazov = plainText(LIMITY_DNES.nazov);
-const zdroj = plainText(LIMITY_DNES.zdroj);
+const meno = riadok(LIMITY_DNES.meno);
+const nazov = riadok(LIMITY_DNES.nazov);
+const zdroj = riadok(LIMITY_DNES.zdroj);
 
-/** Vnútorný text ADR-0011 s limitom znakov úsekov. / ADR-0011 inline content with a character limit. */
+/**
+ * Vnútorný text ADR-0011 s limitom znakov úsekov; navyše (N7) bez skrytých znakov okrem mäkkého rozdeľovníka
+ * a ZWJ v emoji a bez písma sprava doľava. / ADR-0011 inline content, no hidden characters, no right-to-left scripts.
+ */
 function vnutorny(max: number): Slot<InlineContent> {
   return (c, value, path) => {
     const content = c.block((v) => parseContent(v, value, path));
     if (content === undefined) return undefined;
+    const before = c.count;
+    const over = (uzly: InlineContent, cesta: string): void =>
+      uzly.forEach((uzol, index) => {
+        if (uzol.type === 'link') over(uzol.content, `${cesta}/${index}/content`);
+        if (uzol.type !== 'text') return;
+        if (HIDDEN_IN_LONG_TEXT.test(uzol.text)) c.report(`${cesta}/${index}/text`, 'text.forbiddenChar');
+        else if (SPRAVA_DOLAVA.test(uzol.text)) chyba(c, `${cesta}/${index}/text`, 'daily.scriptNotAllowed');
+      });
+    over(content, path);
+    if (c.count !== before) return undefined;
     return dlzka(content) > max ? c.report(path, 'text.tooLong') : content;
   };
 }
@@ -251,7 +283,7 @@ function texty<T extends { readonly jazyk: string }>(slot: Slot<T>, min = 1): Sl
   };
 }
 
-const kratky = (max: number, povody: readonly Povod[] = VLASTNE): Slot<readonly TextZaznamu[]> => texty(text(plainText(max), povody));
+const kratky = (max: number, povody: readonly Povod[] = VLASTNE): Slot<readonly TextZaznamu[]> => texty(text(riadok(max), povody));
 const dlhy = (max: number, povody: readonly Povod[] = VLASTNE, min = 1): Slot<readonly TextZaznamu<InlineContent>[]> =>
   texty(text(vnutorny(max), povody), min);
 
@@ -438,8 +470,8 @@ const PREKLAD_TEXTU: readonly Povod[] = ['preklad', 'volne-dielo'];
 const pranostika: Citac = (f, c, path) => ({
   ...spolocne(f, c, path),
   typ: 'pranostika',
-  original: f.need('original', text(plainText(LIMITY_DNES.pranostika), ORIGINAL_LUDOVY)),
-  preklady: f.may('preklady', texty(text(plainText(LIMITY_DNES.pranostika), PREKLAD_TEXTU), 0)),
+  original: f.need('original', text(riadok(LIMITY_DNES.pranostika), ORIGINAL_LUDOVY)),
+  preklady: f.may('preklady', texty(text(riadok(LIMITY_DNES.pranostika), PREKLAD_TEXTU), 0)),
   vazby: f.need('vazby', vazby(1)),
   paralely: f.may('paralely', odkazy),
 });
@@ -447,8 +479,8 @@ const pranostika: Citac = (f, c, path) => ({
 const prislovie: Citac = (f, c, path) => ({
   ...spolocne(f, c, path),
   typ: 'prislovie',
-  original: f.need('original', text(plainText(LIMITY_DNES.prislovie), ORIGINAL_LUDOVY)),
-  preklady: f.may('preklady', texty(text(plainText(LIMITY_DNES.prislovie), PREKLAD_TEXTU), 0)),
+  original: f.need('original', text(riadok(LIMITY_DNES.prislovie), ORIGINAL_LUDOVY)),
+  preklady: f.may('preklady', texty(text(riadok(LIMITY_DNES.prislovie), PREKLAD_TEXTU), 0)),
   sezona: f.may('sezona', vazby(0)),
   paralely: f.may('paralely', odkazy),
 });
@@ -485,15 +517,15 @@ const autorCitatu = objekt<{ readonly meno: string; readonly qid?: string }>(['m
 const citat: Citac = (f, c, path) => ({
   ...spolocne(f, c, path),
   typ: 'citat',
-  original: f.need('original', text(plainText(LIMITY_DNES.citat), ORIGINAL_LUDOVY)),
-  preklady: f.may('preklady', texty(text(plainText(LIMITY_DNES.citat), PREKLAD_TEXTU), 0)),
+  original: f.need('original', text(riadok(LIMITY_DNES.citat), ORIGINAL_LUDOVY)),
+  preklady: f.may('preklady', texty(text(riadok(LIMITY_DNES.citat), PREKLAD_TEXTU), 0)),
   autor: f.need('autor', autorCitatu),
   pramen: f.need('pramen', nazov),
   rok: f.may('rok', rok),
   sezona: f.may('sezona', vazby(0)),
 });
 
-const kratkaOtazka = plainText(LIMITY_DNES.otazka);
+const kratkaOtazka = riadok(LIMITY_DNES.otazka);
 const znenie = objekt<ZnenieOtazky>(['jazyk', 'stav', 'povod', 'metoda', 'zadanie', 'odpoved', 'nespravne', 'vysvetlenie'], (f) => ({
   jazyk: f.need('jazyk', jazykTextu),
   stav: f.need('stav', stav),
@@ -556,11 +588,11 @@ const obrazok: Citac = (f, c, path) => {
     subor: f.need('subor', test('image.fileInvalid', isIdentifier)),
     sirka: f.need('sirka', rozmer),
     vyska: f.need('vyska', rozmer),
-    alt: f.need('alt', texty(text(plainText(LIMITS.altLength, 'image.altMissing'), VLASTNE))),
+    alt: f.need('alt', texty(text(riadok(LIMITS.altLength, 'image.altMissing'), VLASTNE))),
     autor: f.need('autor', meno),
     licencia: l,
     zbierka: f.need('zbierka', oneOf(ZBIERKY)),
-    idSuboru: f.need('idSuboru', plainText(ID_SUBORU)),
+    idSuboru: f.need('idSuboru', riadok(ID_SUBORU)),
     sha1: f.need('sha1', sha1),
     uvedenie: f.may('uvedenie', nazov),
     nazovDiela,

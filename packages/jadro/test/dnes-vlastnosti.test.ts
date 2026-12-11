@@ -69,7 +69,8 @@ function over(u: DenneUdaje, d: DnesData): void {
     assert.equal(v.zvyraznene, v.n % 10 === 0 || v.n % 25 === 0);
     if (i >= 3) assert.ok(v.skore >= 6 && v.posun === 0);
     if (i > 0 && v.posun === 0) assert.equal(u.vyrocia[i - 1]?.posun, 0);
-    if (v.nazov) assert.equal(v.nazov.jazyk, u.jazyk);
+    if (v.zaznam.typ === 'osoba') assert.equal(v.meno, v.zaznam.mena.find((m) => m.jazyk === u.jazyk)?.text);
+    else assert.equal(v.nazov?.jazyk, u.jazyk);
     if (v.popis) assert.equal(v.popis.jazyk, u.jazyk);
   });
   // Pranostiky: najviac 6, cudzí národ najviac raz, vždy text v jazyku stránky. / Weather lore.

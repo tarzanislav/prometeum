@@ -502,6 +502,7 @@ export const DAILY_ISSUE_CODES = Object.freeze([
   'daily.validityInvalid',
   'daily.politicianNotApproved',
   'daily.hashInvalid',
+  'daily.scriptNotAllowed',
   'date.yearZero',
   'date.yearRange',
   'date.invalid',
@@ -580,6 +581,8 @@ export interface VyrocieDna {
   readonly datum: string;
   /** posun od D v dňoch (0 = dnes) / offset from D in days */
   readonly posun: number;
+  /** meno osoby v jazyku stránky (osoba bez neho do výberu nejde) / the person's name in the page language */
+  readonly meno?: string;
   readonly nazov?: VybranyText;
   readonly popis?: VybranyText<InlineContent>;
   /** obrázok s licenciou platnou v roku R a alt v jazyku stránky / an image valid in year R with alt text */
