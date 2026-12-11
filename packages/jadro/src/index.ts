@@ -218,5 +218,5 @@ export type {
   Zaznam,
 } from './dnes/model.ts';
 export { parseDnes } from './dnes/parse.ts';
-export { vyberDna } from './dnes/vyber.ts';
+export { vyberDna, vyberOkno } from './dnes/vyber.ts';
 export { bratislavskyDen, pravidloDnaVyrocia } from './dnes/kalendar.ts';

@@ -5,7 +5,7 @@ import { describe, it } from 'node:test';
 import type { DenneUdaje } from '../src/dnes/model.ts';
 import { iso, jdn, zJdn } from '../src/dnes/kalendar.ts';
 import { parseDnes } from '../src/dnes/parse.ts';
-import { jeDenneUdaje, okruhlost, poradieVyrocia, vyberDna } from '../src/dnes/vyber.ts';
+import { jeDenneUdaje, okruhlost, poradieVyrocia, vyberDna, vyberOkno } from '../src/dnes/vyber.ts';
 import {
   anekdota,
   citat,
@@ -374,5 +374,63 @@ describe('vyberDna() – rotácia', () => {
     assert.equal(u.citat?.preklad, undefined);
     assert.equal(vyberDna('2026-12-09', 'en', d).prislovie?.preklad?.text, 'Proverb p');
     assert.equal(vyberDna('2026-12-09', 'en', data([dielo(), dielo('d2', { autori: [], rokVydania: 1980 }), prislovie('p', { original: ludovy('sk', 'P', 'd2') })])).prislovie, null);
+  });
+});
+
+// Nález J-S2: nezmrazené dni okna tlače nesmú dostať ten istý záznam. / Unfrozen window days must not repeat.
+describe('vyberOkno()', () => {
+  const zaznamy = (): Json[] => {
+    const z: Json[] = [dielo()];
+    for (let i = 0; i < 20; i += 1) z.push(prislovie(`p${i}`), rada(`r${i}`), citat(`c${i}`), otazka(`q${i}`));
+    for (let i = 0; i < 4; i += 1) z.push(anekdota(`a${i}`));
+    return z;
+  };
+
+  it('does not repeat unfrozen days while there are enough candidates', () => {
+    const d = data(zaznamy());
+    for (const jazyk of ['sk', 'cs', 'en'] as const) {
+      const okno = vyberOkno('2026-12-09', 15, jazyk, d);
+      assert.equal(okno.length, 15);
+      assert.ok(Object.isFrozen(okno));
+      assert.deepEqual(okno.map((u) => u.datum), Array.from({ length: 15 }, (_, i) => iso(zJdn(jdn(2026, 12, 9) + i))));
+      for (const druh of ['prislovie', 'rada', 'citat', 'otazka'] as const) assert.equal(new Set(okno.map((u) => u[druh]?.id)).size, 15, druh);
+      // Anekdota: jedna na ISO týždeň, iná v každom z troch týždňov okna. / One anecdote per week, a new one each week.
+      const tyzdne = new Map(okno.map((u) => [u.anekdota?.tyzden, u.anekdota?.id]));
+      assert.equal(tyzdne.size, 3);
+      assert.equal(new Set(tyzdne.values()).size, 3);
+      assert.ok(okno.every((u) => jeDenneUdaje(u, u.datum, jazyk)));
+      assert.deepEqual(plain(okno[0]), plain(vyberDna('2026-12-09', jazyk, d)));
+    }
+  });
+
+  it('keeps frozen days and counts them as shown', () => {
+    const rozpis = [
+      { druh: 'prislovie', jazyk: 'sk', kluc: '2026-12-09', id: 'p7', pripnute: false },
+      { druh: 'prislovie', jazyk: 'sk', kluc: '2026-12-10', id: 'p3', pripnute: false },
+      { druh: 'prislovie', jazyk: 'sk', kluc: '2026-12-20', id: 'p3', pripnute: true },
+    ];
+    const okno = vyberOkno('2026-12-09', 15, 'sk', data(zaznamy(), rozpis));
+    const ids = okno.map((u) => u.prislovie?.id);
+    assert.equal(ids[0], 'p7');
+    assert.equal(ids[1], 'p3');
+    assert.equal(ids[11], 'p3');
+    assert.equal(new Set(ids).size, 14);
+  });
+
+  it('repeats only after every candidate was shown', () => {
+    const okno = vyberOkno('2026-12-09', 7, 'sk', data([dielo(), prislovie('a'), prislovie('b'), prislovie('c')]));
+    const ids = okno.map((u) => u.prislovie?.id);
+    assert.equal(new Set(ids.slice(0, 3)).size, 3);
+    assert.deepEqual(ids.slice(3), [...ids.slice(0, 3), ids[0]]);
+  });
+
+  it('accepts only parseDnes() data, real days, page languages and 1 to 15 days', () => {
+    const d = data([]);
+    assert.throws(() => vyberOkno('2026-12-09', 15, 'sk', plain(d)), TypeError);
+    assert.throws(() => vyberOkno('2026-02-29', 15, 'sk', d), TypeError);
+    assert.throws(() => vyberOkno('2026-12-09', 15, 'hu' as never, d), TypeError);
+    for (const pocet of [0, 16, 1.5, Number.NaN]) assert.throws(() => vyberOkno('2026-12-09', pocet, 'sk', d), TypeError);
+    assert.throws(() => vyberOkno('9999-12-30', 3, 'sk', d), TypeError);
+    assert.equal(vyberOkno('9999-12-30', 2, 'sk', d).length, 2);
   });
 });

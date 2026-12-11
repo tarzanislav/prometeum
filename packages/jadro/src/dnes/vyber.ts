@@ -487,6 +487,21 @@ function pranostikyDna(ix: Index, d: Den, jazyk: Language): PranostikaDna[] {
 
 // --- Rotácia / Rotation ---
 
+/**
+ * Predbežné výbery skorších dní okna tlače (len v pamäti, nie v D1): druh + jazyk → id → kľúče.
+ * The window's earlier picks, kept in memory only: kind + language → id → keys.
+ */
+type Predbezne = Map<string, Map<string, string[]>>;
+
+function zapamataj(predbezne: Predbezne, druh: DruhRotacie, jazyk: Language, kluc: string, id: string | undefined): void {
+  if (id === undefined) return;
+  const skupina = predbezne.get(`${druh} ${jazyk}`) ?? new Map<string, string[]>();
+  const kluce = skupina.get(id) ?? [];
+  kluce.push(kluc);
+  skupina.set(id, kluce);
+  predbezne.set(`${druh} ${jazyk}`, skupina);
+}
+
 interface KandidatRotacie {
   readonly id: string;
   readonly sezonny: boolean;
@@ -500,6 +515,7 @@ interface KandidatRotacie {
  */
 function rotacia(
   ix: Index,
+  predbezne: Predbezne,
   druh: DruhRotacie,
   jazyk: Language,
   kluc: string,
@@ -515,27 +531,31 @@ function rotacia(
     // Vyradený či neplatný záznam nahradí ďalší. / A retired or invalid record is replaced.
     nahlasenia.push(record({ id: zapis.id, kod: 'rozpis.neplatny' as const }));
   }
-  const historia = ix.historia.get(`${druh} ${jazyk}`);
+  const skupina = `${druh} ${jazyk}`;
+  const historie = [ix.historia.get(skupina), predbezne.get(skupina)];
   const cisloZaciatku = jdn(zaciatok.rok, zaciatok.mesiac, zaciatok.den);
-  // Posledné zobrazenie pred týmto dňom či týždňom (nikdy = −∞). / Last showing before this period.
+  // Posledné zobrazenie pred týmto dňom či týždňom (nikdy = −∞), aj predbežné výbery skorších dní okna.
+  // Last showing before this period, including the window's earlier, not yet stored picks.
   const posledne = new Map<string, number>();
   for (const k of kandidati) {
     let posledny = Number.NEGATIVE_INFINITY;
-    for (const kl of historia?.get(k.id) ?? []) {
-      if (kl >= kluc) continue;
-      // Kľúče overil parseDnes(). / Keys were validated by parseDnes().
-      const den = (druh === 'anekdota' ? pondelokTyzdna(kl) : citajDen(kl)) as Den;
-      posledny = Math.max(posledny, jdn(den.rok, den.mesiac, den.den));
+    for (const historia of historie) {
+      for (const kl of historia?.get(k.id) ?? []) {
+        if (kl >= kluc) continue;
+        // Kľúče overil parseDnes() alebo vznikli z overeného dňa. / Keys come from parseDnes() or a checked day.
+        const den = (druh === 'anekdota' ? pondelokTyzdna(kl) : citajDen(kl)) as Den;
+        posledny = Math.max(posledny, jdn(den.rok, den.mesiac, den.den));
+      }
     }
     posledne.set(k.id, posledny);
   }
   const naposledy = (id: string): number => posledne.get(id) as number;
   const viazane = kandidati.filter((k) => prednostne.has(k.id));
   const sezonne = kandidati.filter((k) => k.sezonny && cisloZaciatku - naposledy(k.id) > PRAVIDLA_VYBERU.sezona);
-  const skupina = viazane.length > 0 ? viazane : sezonne.length > 0 ? sezonne : kandidati;
+  const vyber = viazane.length > 0 ? viazane : sezonne.length > 0 ? sezonne : kandidati;
   const den = iso(zaciatok);
   // −∞ − (−∞) je NaN: rozhodne fnv1a. / Never-shown ties fall through to FNV-1a.
-  return [...skupina].sort((a, b) => naposledy(a.id) - naposledy(b.id) || porovnajId(a.id, b.id, den))[0]?.id;
+  return [...vyber].sort((a, b) => naposledy(a.id) - naposledy(b.id) || porovnajId(a.id, b.id, den))[0]?.id;
 }
 
 /** Sezónny v deň D, pri týždni v ktorýkoľvek jeho deň. / Seasonal on D, or on any day of the week. */
@@ -558,7 +578,32 @@ export function vyberDna(datum: string, jazyk: Language, data: DnesData): DenneU
   const d = citajDen(datum);
   if (d === undefined) throw new TypeError('vyberDna: invalid day');
   if (!isLanguage(jazyk)) throw new TypeError('vyberDna: invalid language');
+  return vyber(index(data), d, jazyk, new Map());
+}
+
+/**
+ * Vyberie okno tlače: `pocet` dní (1 – 15) od dňa `od` po poradí. Výber skoršieho dňa okna sa pri ďalších dňoch
+ * počíta ako zobrazený (len v pamäti), takže nezmrazené dni sa neopakujú, kým je dosť kandidátov (J-S2).
+ * Zmrazené a pripnuté dni z rozpisu platia ako vo vyberDna(). Každý deň je registrovaný pre `checkContext`.
+ * Picks the print window day by day; earlier picks count as shown for later days, so unfrozen days do not repeat.
+ */
+export function vyberOkno(od: string, pocet: number, jazyk: Language, data: DnesData): readonly DenneUdaje[] {
+  if (!jeDnesData(data)) throw new TypeError('vyberOkno: data must come from parseDnes()');
+  const d = citajDen(od);
+  if (d === undefined) throw new TypeError('vyberOkno: invalid day');
+  if (!isLanguage(jazyk)) throw new TypeError('vyberOkno: invalid language');
+  if (!Number.isSafeInteger(pocet) || pocet < 1 || pocet > PRAVIDLA_VYBERU.okno) throw new TypeError('vyberOkno: invalid count');
+  const zaciatok = jdn(d.rok, d.mesiac, d.den);
+  if (zJdn(zaciatok + pocet - 1).rok > ROKY_DNA.do) throw new TypeError('vyberOkno: invalid day');
   const ix = index(data);
+  const predbezne: Predbezne = new Map();
+  const dni: DenneUdaje[] = [];
+  for (let i = 0; i < pocet; i += 1) dni.push(vyber(ix, zJdn(zaciatok + i), jazyk, predbezne));
+  return Object.freeze(dni);
+}
+
+/** Výber jedného dňa; zapíše jeho rotácie do `predbezne`. / One day's selection; records its picks. */
+function vyber(ix: Index, d: Den, jazyk: Language, predbezne: Predbezne): DenneUdaje {
   const rok = d.rok;
   const nahlasenia: Nahlasenie[] = [];
   const narod = NAROD_JAZYKA[jazyk];
@@ -574,21 +619,21 @@ export function vyberDna(datum: string, jazyk: Language, data: DnesData): DenneU
     const texty = originalAPreklad(ix, p, jazyk, rok);
     if (texty !== undefined) prislovia.set(p.id, record({ id: p.id, ...texty }) as PrislovieDna);
   }
-  const prislovieId = rotacia(ix, 'prislovie', jazyk, dnes, d, kandidatiRotacie(ix, zoznam<Prislovie>(ix, 'prislovie'), prislovia, d, 1, (p) => p.original.jazyk), nahlasenia);
+  const prislovieId = rotacia(ix, predbezne, 'prislovie', jazyk, dnes, d, kandidatiRotacie(ix, zoznam<Prislovie>(ix, 'prislovie'), prislovia, d, 1, (p) => p.original.jazyk), nahlasenia);
 
   const rady = new Map<string, RadaDna>();
   for (const r of zoznam<Extract<Zaznam, { typ: 'rada' }>>(ix, 'rada')) {
     const vysvetlenie = vJazyku(ix, r.vysvetlenie, jazyk, rok);
     if (vysvetlenie !== undefined) rady.set(r.id, record({ id: r.id, tvary: r.tvary, vysvetlenie }));
   }
-  const radaId = rotacia(ix, 'rada', jazyk, dnes, d, kandidatiRotacie(ix, zoznam<Extract<Zaznam, { typ: 'rada' }>>(ix, 'rada'), rady, d, 1, () => narod), nahlasenia);
+  const radaId = rotacia(ix, predbezne, 'rada', jazyk, dnes, d, kandidatiRotacie(ix, zoznam<Extract<Zaznam, { typ: 'rada' }>>(ix, 'rada'), rady, d, 1, () => narod), nahlasenia);
 
   const citaty = new Map<string, CitatDna>();
   for (const c of zoznam<Extract<Zaznam, { typ: 'citat' }>>(ix, 'citat')) {
     const texty = originalAPreklad(ix, c, jazyk, rok);
     if (texty !== undefined) citaty.set(c.id, record({ id: c.id, zaznam: c, ...texty }) as CitatDna);
   }
-  const citatId = rotacia(ix, 'citat', jazyk, dnes, d, kandidatiRotacie(ix, zoznam<Extract<Zaznam, { typ: 'citat' }>>(ix, 'citat'), citaty, d, 1, (c) => c.original.jazyk), nahlasenia);
+  const citatId = rotacia(ix, predbezne, 'citat', jazyk, dnes, d, kandidatiRotacie(ix, zoznam<Extract<Zaznam, { typ: 'citat' }>>(ix, 'citat'), citaty, d, 1, (c) => c.original.jazyk), nahlasenia);
 
   const tyzden = isoTyzden(d);
   const anekdoty = new Map<string, AnekdotaDna>();
@@ -598,6 +643,7 @@ export function vyberDna(datum: string, jazyk: Language, data: DnesData): DenneU
   }
   const anekdotaId = rotacia(
     ix,
+    predbezne,
     'anekdota',
     jazyk,
     tyzden.kluc,
@@ -619,6 +665,7 @@ export function vyberDna(datum: string, jazyk: Language, data: DnesData): DenneU
   }
   const otazkaId = rotacia(
     ix,
+    predbezne,
     'otazka',
     jazyk,
     dnes,
@@ -627,6 +674,12 @@ export function vyberDna(datum: string, jazyk: Language, data: DnesData): DenneU
     nahlasenia,
     viazane,
   );
+
+  zapamataj(predbezne, 'prislovie', jazyk, dnes, prislovieId);
+  zapamataj(predbezne, 'rada', jazyk, dnes, radaId);
+  zapamataj(predbezne, 'citat', jazyk, dnes, citatId);
+  zapamataj(predbezne, 'otazka', jazyk, dnes, otazkaId);
+  zapamataj(predbezne, 'anekdota', jazyk, tyzden.kluc, anekdotaId);
 
   const vybrat = <T>(mapa: ReadonlyMap<string, T>, id: string | undefined): T | null => (id === undefined ? null : (mapa.get(id) ?? null));
   const udaje: DenneUdaje = record({

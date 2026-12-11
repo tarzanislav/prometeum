@@ -161,6 +161,8 @@ export const PRAVIDLA_VYBERU = Object.freeze({
   sezona: 30,
   /** voľné dielo: autori zomreli najneskôr v roku R − 71 / public domain after death year + 70 */
   volneDielo: 71,
+  /** okno tlače: dnes + 14 dní (bod 3) / the print window: today + 14 days */
+  okno: 15,
 });
 
 /** Kategórie s bonusom 2 (literatúra či umenie). / Categories with a bonus of 2. */
