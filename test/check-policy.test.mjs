@@ -676,6 +676,18 @@ describe('scripts/check-policy.mjs volá nové kontroly / wiring', () => {
         escape: "export const x = \\u0065val('1');\n",
       };
       for (const [meno, text] of Object.entries(obchadzky)) await writeFile(join(tmp, 'packages', 'jadro', 'src', `obchadzka-${meno}.ts`), text);
+      // Obchádzky 3. kola (R3-N1): každá skončí „zakázané API“, alebo „kód sa nedá rozložiť“ (nejasné „/“).
+      const spojka = "; export const s = '//*'; eval('1'); export const u = '*/'; export const r = /'/;\n";
+      const r3 = [
+        ['r3-1.ts', `const a: any = JSON.parse('{}');\nexport const x = { ...a } / 1${spojka}`],
+        ['r3-2.ts', `const n = Number('2');\nexport const x = n! / 1${spojka}`],
+        ['r3-3.ts', `const of = Number('3');\nexport const x = of / 1${spojka}`],
+        ['r3-4.ts', "export async function f(): Promise<void> {\n  for await (const x of [1]) /[/*]/.test(String(x)); eval('1'); /* */\n}\n"],
+        ['r3-5.ts', `export const x = 5 as const / 1${spojka}`],
+        ['r3-6.ts', "#!/*\neval('1');\n// */\nexport const x = 1;\n"],
+        ['r3-7.cjs', "<!-- /*\neval('1');\n--> */\nmodule.exports = 1;\n"],
+      ];
+      for (const [meno, text] of r3) await writeFile(join(tmp, 'packages', 'jadro', 'src', `obchadzka-${meno}`), text);
 
       const bad = run();
       assert.equal(bad.status, 1, bad.stdout);
@@ -696,6 +708,8 @@ describe('scripts/check-policy.mjs volá nové kontroly / wiring', () => {
         /obchadzka-mm\.ts: zakázané API/,
         /obchadzka-default\.ts: zakázané API/,
         /obchadzka-escape\.ts: zakázané API/,
+        ...[1, 2, 3, 4, 5, 6].map((n) => new RegExp(`obchadzka-r3-${n}\\.ts: (?:zakázané API|kód sa nedá rozložiť)`)),
+        /obchadzka-r3-7\.cjs: kód sa nedá rozložiť – komentár HTML/,
       ]) {
         assert.match(bad.stderr, pattern);
       }
