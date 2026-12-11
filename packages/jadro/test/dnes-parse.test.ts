@@ -246,8 +246,8 @@ describe('parseDnes() – chyby záznamov', () => {
     data([osoba('d', { popis: [text('sk', [{ type: 'link', href: dlha.slice(0, -1), content: obsah('o') }])] })]);
     assert.deepEqual(chyby(popis([text('sk', obsah('a'), { povod: 'volne-dielo', dielo: 'zbierka' })])), ['/zaznamy/0/popis/0/povod license.notAllowed']);
     assert.deepEqual(chyby(popis([text('sk', obsah('a'), { metoda: 'ai' })])), ['/zaznamy/0/popis/0/metoda option.invalid']);
-    assert.deepEqual(chyby(osoba('a', { mena: [{ jazyk: 'sk', text: 'Meno​' }] })), ['/zaznamy/0/mena/0/text text.forbiddenChar']);
-    assert.deepEqual(chyby(osoba('a', { mena: [{ jazyk: 'sk', text: 'a‮b' }] })), ['/zaznamy/0/mena/0/text text.forbiddenChar']);
+    assert.deepEqual(chyby(osoba('a', { mena: [{ jazyk: 'sk', text: 'Meno\u200B' }] })), ['/zaznamy/0/mena/0/text text.forbiddenChar']);
+    assert.deepEqual(chyby(osoba('a', { mena: [{ jazyk: 'sk', text: 'a\u202Eb' }] })), ['/zaznamy/0/mena/0/text text.forbiddenChar']);
     assert.deepEqual(chyby(osoba('a', { mena: [{ jazyk: 'sk', text: 'x'.repeat(LIMITY_DNES.meno + 1) }] })), ['/zaznamy/0/mena/0/text text.tooLong']);
     assert.deepEqual(chyby(osoba('a', { mena: [{ jazyk: 'sk', text: ' ' }] })), ['/zaznamy/0/mena/0/text text.empty']);
     assert.deepEqual(chyby(osoba('a', { mena: [] })), ['/zaznamy/0/mena items.countInvalid']);
