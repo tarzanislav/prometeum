@@ -98,8 +98,8 @@ export const DRUHY_ROTACIE = Object.freeze(['prislovie', 'rada', 'citat', 'otazk
 export type DruhRotacie = (typeof DRUHY_ROTACIE)[number];
 
 /**
- * Limity (OWASP A10). Dĺžky v kódových jednotkách UTF-16 po NFC; pri vnútornom texte súčet znakov úsekov.
- * Limits; lengths in UTF-16 code units after NFC, for inline content the sum of its text spans.
+ * Limity (OWASP A10). Dĺžky v kódových jednotkách UTF-16 po NFC; pri vnútornom texte súčet znakov úsekov a adries
+ * odkazov. / Limits; lengths in UTF-16 code units after NFC, for inline content the sum of its text spans and links.
  */
 export const LIMITY_DNES = Object.freeze({
   /** nahlásené chyby (ďalšie sa len spočítajú do posledného kódu) / reported issues */
@@ -125,6 +125,8 @@ export const LIMITY_DNES = Object.freeze({
   autori: 10,
   vazby: 4,
   paralely: 10,
+  /** odkazy v jednom vnútornom texte (adresy sa rátajú do jeho limitu) / links per inline text */
+  odkazy: 5,
   /** posun pohyblivého dňa od Veľkej noci či adventu / offset of a movable day */
   posun: 70,
 });
@@ -542,6 +544,7 @@ export const DAILY_ISSUE_CODES = Object.freeze([
   'daily.politicianUndeclared',
   'daily.hashInvalid',
   'daily.scriptNotAllowed',
+  'daily.tooManyLinks',
   'date.yearZero',
   'date.yearRange',
   'date.invalid',

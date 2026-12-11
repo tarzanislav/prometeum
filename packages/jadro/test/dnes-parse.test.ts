@@ -234,6 +234,16 @@ describe('parseDnes() – chyby záznamov', () => {
     assert.deepEqual(chyby(popis([text('sk', [{ type: 'link', href: 'https://example.org/', content: obsah('a'.repeat(LIMITY_DNES.popis + 1)) }])])), ['/zaznamy/0/popis/0/text text.tooLong']);
     data([osoba('b', { popis: [text('sk', [{ type: 'link', href: 'https://example.org/', content: obsah('odkaz') }, { type: 'break' }, { type: 'text', text: 'x' }])] })]);
     assert.deepEqual(chyby(popis([text('sk', 'retazec')])), ['/zaznamy/0/popis/0/text type.notArray']);
+    // Nález J-N9: len absolútne https, najviac 5 odkazov, adresy sa rátajú do limitu. / Links in daily texts.
+    const odkaz = (href: string): Json => ({ type: 'link', href, content: obsah('o') });
+    for (const href of ['/kontakt', '#s-uvod', 'mailto:a@example.org', 'http://example.org/']) {
+      assert.deepEqual(chyby(popis([text('sk', [odkaz(href)])])), ['/zaznamy/0/popis/0/text/0/href link.schemeNotAllowed'], href);
+    }
+    assert.deepEqual(chyby(popis([text('sk', new Array(6).fill(odkaz('https://example.org/')))])), ['/zaznamy/0/popis/0/text daily.tooManyLinks']);
+    data([osoba('c', { popis: [text('sk', new Array(5).fill(odkaz('https://example.org/')))] })]);
+    const dlha = `https://example.org/${'a'.repeat(LIMITY_DNES.popis - 20)}`;
+    assert.deepEqual(chyby(popis([text('sk', [odkaz(dlha)])])), ['/zaznamy/0/popis/0/text text.tooLong']);
+    data([osoba('d', { popis: [text('sk', [{ type: 'link', href: dlha.slice(0, -1), content: obsah('o') }])] })]);
     assert.deepEqual(chyby(popis([text('sk', obsah('a'), { povod: 'volne-dielo', dielo: 'zbierka' })])), ['/zaznamy/0/popis/0/povod license.notAllowed']);
     assert.deepEqual(chyby(popis([text('sk', obsah('a'), { metoda: 'ai' })])), ['/zaznamy/0/popis/0/metoda option.invalid']);
     assert.deepEqual(chyby(osoba('a', { mena: [{ jazyk: 'sk', text: 'Meno​' }] })), ['/zaznamy/0/mena/0/text text.forbiddenChar']);

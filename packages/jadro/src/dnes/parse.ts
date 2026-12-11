@@ -126,17 +126,24 @@ const nazov = riadok(LIMITY_DNES.nazov);
 const zdroj = riadok(LIMITY_DNES.zdroj);
 
 /**
- * Vnútorný text ADR-0011 s limitom znakov úsekov; navyše (N7) bez skrytých znakov okrem mäkkého rozdeľovníka
- * a ZWJ v emoji a bez písma sprava doľava. / ADR-0011 inline content, no hidden characters, no right-to-left scripts.
+ * Vnútorný text ADR-0011 s limitom znakov úsekov aj adries; navyše (N7) bez skrytých znakov okrem mäkkého
+ * rozdeľovníka a ZWJ v emoji a bez písma sprava doľava. Dáta sú spoločné pre všetky portály, preto odkazy len
+ * absolútne `https://` (relatívny odkaz či kotva by na každom portáli znamenali niečo iné) a najviac 5 (J-N9).
+ * ADR-0011 inline content; no hidden characters, no right-to-left scripts, at most five absolute https links.
  */
 function vnutorny(max: number): Slot<InlineContent> {
   return (c, value, path) => {
     const content = c.block((v) => parseContent(v, value, path));
     if (content === undefined) return undefined;
     const before = c.count;
+    const odkazy = content.filter((uzol) => uzol.type === 'link').length;
+    if (odkazy > LIMITY_DNES.odkazy) chyba(c, path, 'daily.tooManyLinks');
     const over = (uzly: InlineContent, cesta: string): void =>
       uzly.forEach((uzol, index) => {
-        if (uzol.type === 'link') over(uzol.content, `${cesta}/${index}/content`);
+        if (uzol.type === 'link') {
+          if (!uzol.href.startsWith('https://')) c.report(`${cesta}/${index}/href`, 'link.schemeNotAllowed');
+          over(uzol.content, `${cesta}/${index}/content`);
+        }
         if (uzol.type !== 'text') return;
         if (HIDDEN_IN_LONG_TEXT.test(uzol.text)) c.report(`${cesta}/${index}/text`, 'text.forbiddenChar');
         else if (SPRAVA_DOLAVA.test(uzol.text)) chyba(c, `${cesta}/${index}/text`, 'daily.scriptNotAllowed');
@@ -149,7 +156,8 @@ function vnutorny(max: number): Slot<InlineContent> {
 
 function dlzka(content: InlineContent): number {
   let total = 0;
-  for (const node of content) total += node.type === 'text' ? node.text.length : node.type === 'link' ? dlzka(node.content) : 0;
+  // Adresa odkazu sa ráta do limitu (J-N9). / Link addresses count towards the limit.
+  for (const node of content) total += node.type === 'text' ? node.text.length : node.type === 'link' ? node.href.length + dlzka(node.content) : 0;
   return total;
 }
 
