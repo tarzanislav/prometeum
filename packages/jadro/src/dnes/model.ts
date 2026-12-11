@@ -553,6 +553,7 @@ export const DAILY_ISSUE_CODES = Object.freeze([
   'translation.infoMissing',
   'translation.infoNotAllowed',
   'translation.sameLanguage',
+  'translation.languageMismatch',
   'translation.comparisonMissing',
   'schedule.tooManyEntries',
   'schedule.keyInvalid',

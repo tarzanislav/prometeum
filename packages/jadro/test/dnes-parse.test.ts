@@ -285,6 +285,14 @@ describe('parseDnes() – chyby záznamov', () => {
     assert.deepEqual(chyby(prislovie('a', { original: text('sk', 'x', { povod: 'ludova', dielo: 'z', preklad: prekladInfo('cs') }) })), ['/zaznamy/0/original/preklad translation.infoNotAllowed']);
     assert.deepEqual(chyby(prislovie('a', { preklady: [text('cs', 'x', { povod: 'preklad' })] })), ['/zaznamy/0/preklady/0/preklad translation.infoMissing']);
     assert.deepEqual(chyby(prislovie('a', { preklady: [text('cs', 'x', { povod: 'preklad', preklad: prekladInfo('cs') })] })), ['/zaznamy/0/preklady/0/preklad/z translation.sameLanguage']);
+    // Nález J-N6: preklad z jazyka originálu, sprostredkujúci jazyk iný ako oba. / Source and relay languages.
+    assert.deepEqual(chyby(citat('a', { preklady: [preklad('sk', 'x', 'de')] })), ['/zaznamy/0/preklady/0/preklad/z translation.languageMismatch']);
+    assert.deepEqual(chyby(pranostika('a', [{ typ: 'mesiac', mesiac: 1 }], { original: ludovy('de', 'x'), preklady: [preklad('sk', 'x', 'la')] })), ['/zaznamy/0/preklady/0/preklad/z translation.languageMismatch']);
+    const relay = (jazyk: string): Json => prislovie('a', { preklady: [text('cs', 'x', { povod: 'preklad', preklad: prekladInfo('sk', { sprostredkujuci: { jazyk, dielo: 'zbierka' } }) })] });
+    assert.deepEqual(chyby(relay('sk')), ['/zaznamy/0/preklady/0/preklad/sprostredkujuci/jazyk translation.languageMismatch']);
+    assert.deepEqual(chyby(relay('cs')), ['/zaznamy/0/preklady/0/preklad/sprostredkujuci/jazyk translation.languageMismatch']);
+    assert.deepEqual(chyby(rada('r', { vysvetlenie: [text('sk', obsah('x')), text('en', obsah('x'), { povod: 'preklad', preklad: prekladInfo('sk', { sprostredkujuci: { jazyk: 'en', dielo: 'zbierka' } }) })] })), ['/zaznamy/0/vysvetlenie/1/preklad/sprostredkujuci/jazyk translation.languageMismatch']);
+    data([dielo(), relay('de')]);
     assert.deepEqual(chyby(prislovie('a', { preklady: [text('cs', 'x', { povod: 'preklad', preklad: prekladInfo('sk'), dielo: 'z' })] })), ['/zaznamy/0/preklady/0/dielo section.fieldNotAllowed']);
     const kontrola = (k: Json): Json => prislovie('a', { preklady: [text('cs', 'x', { povod: 'preklad', preklad: prekladInfo('sk', { kontrola: k }) })] });
     assert.deepEqual(chyby(kontrola({ vysledok: 'porovnane', datum: '2026-12-01' })), ['/zaznamy/0/preklady/0/preklad/kontrola/s translation.comparisonMissing']);

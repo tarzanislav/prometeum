@@ -266,6 +266,9 @@ function text<T>(obsah: Slot<T>, povody: readonly Povod[]): Slot<TextZaznamu<T>>
     if (povod !== 'preklad' && f.has('preklad')) chyba(c, `${path}/preklad`, 'translation.infoNotAllowed');
     const p = povod === 'preklad' ? f.may('preklad', preklad) : undefined;
     if (p !== undefined && jazyk !== undefined && p.z === jazyk) chyba(c, `${path}/preklad/z`, 'translation.sameLanguage');
+    // Sprostredkujúci jazyk nie je jazyk originálu ani prekladu (J-N6). / A relay language differs from both.
+    const relay = p?.sprostredkujuci?.jazyk;
+    if (relay !== undefined && (relay === p?.z || relay === jazyk)) chyba(c, `${path}/preklad/sprostredkujuci/jazyk`, 'translation.languageMismatch');
     return { jazyk, text: hodnota, stav: s, povod, metoda: m, dielo, preklad: p };
   });
 }
@@ -468,11 +471,23 @@ const svaty: Citac = (f, c, path) => {
 const ORIGINAL_LUDOVY: readonly Povod[] = ['ludova', 'volne-dielo'];
 const PREKLAD_TEXTU: readonly Povod[] = ['preklad', 'volne-dielo'];
 
+/**
+ * Originál a preklady: preklad sa robí z jazyka originálu (J-N6) – inak by formulka „Z latinčiny preložila…“ bola
+ * nepravdivá. / The original and its translations; a translation is made from the original's language.
+ */
+function originalAPreklady(f: Fields, c: Checker, path: string, max: number): { original: TextZaznamu | undefined; preklady: readonly TextZaznamu[] | undefined } {
+  const original = f.need('original', text(riadok(max), ORIGINAL_LUDOVY));
+  const preklady = f.may('preklady', texty(text(riadok(max), PREKLAD_TEXTU), 0));
+  preklady?.forEach((p, index) => {
+    if (original !== undefined && p.preklad !== undefined && p.preklad.z !== original.jazyk) chyba(c, `${path}/preklady/${index}/preklad/z`, 'translation.languageMismatch');
+  });
+  return { original, preklady };
+}
+
 const pranostika: Citac = (f, c, path) => ({
   ...spolocne(f, c, path),
   typ: 'pranostika',
-  original: f.need('original', text(riadok(LIMITY_DNES.pranostika), ORIGINAL_LUDOVY)),
-  preklady: f.may('preklady', texty(text(riadok(LIMITY_DNES.pranostika), PREKLAD_TEXTU), 0)),
+  ...originalAPreklady(f, c, path, LIMITY_DNES.pranostika),
   vazby: f.need('vazby', vazby(1)),
   paralely: f.may('paralely', odkazy),
 });
@@ -480,8 +495,7 @@ const pranostika: Citac = (f, c, path) => ({
 const prislovie: Citac = (f, c, path) => ({
   ...spolocne(f, c, path),
   typ: 'prislovie',
-  original: f.need('original', text(riadok(LIMITY_DNES.prislovie), ORIGINAL_LUDOVY)),
-  preklady: f.may('preklady', texty(text(riadok(LIMITY_DNES.prislovie), PREKLAD_TEXTU), 0)),
+  ...originalAPreklady(f, c, path, LIMITY_DNES.prislovie),
   sezona: f.may('sezona', vazby(0)),
   paralely: f.may('paralely', odkazy),
 });
@@ -518,8 +532,7 @@ const autorCitatu = objekt<{ readonly meno: string; readonly qid?: string }>(['m
 const citat: Citac = (f, c, path) => ({
   ...spolocne(f, c, path),
   typ: 'citat',
-  original: f.need('original', text(riadok(LIMITY_DNES.citat), ORIGINAL_LUDOVY)),
-  preklady: f.may('preklady', texty(text(riadok(LIMITY_DNES.citat), PREKLAD_TEXTU), 0)),
+  ...originalAPreklady(f, c, path, LIMITY_DNES.citat),
   autor: f.need('autor', autorCitatu),
   pramen: f.need('pramen', nazov),
   rok: f.may('rok', rok),

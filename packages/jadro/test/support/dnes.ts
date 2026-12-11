@@ -76,8 +76,12 @@ export function meniny(id: string, mesiac: number, den: number, mena: string[], 
   return { id, typ: 'meniny', stav: 'publikovane', kalendar: 'sk', mesiac, den, mena, zdroj: 'Vymyslený kalendár', ...zmena };
 }
 
+/** Pranostika; predvolené preklady sú z jazyka originálu do ostatných jazykov stránky. / Default translations. */
 export function pranostika(id: string, vazby: Json[], zmena: Json = {}): Json {
-  return { id, typ: 'pranostika', stav: 'publikovane', original: ludovy('sk', `Pranostika ${id}`), preklady: [preklad('cs', `Pranostika ${id} cs`), preklad('en', `Saying ${id}`)], vazby, ...zmena };
+  const original = (zmena['original'] as Json | undefined) ?? ludovy('sk', `Pranostika ${id}`);
+  const z = original['jazyk'] as string;
+  const preklady = ['sk', 'cs', 'en'].filter((j) => j !== z).map((j) => preklad(j, `Pranostika ${id} ${j}`, z));
+  return { id, typ: 'pranostika', stav: 'publikovane', original, preklady, vazby, ...zmena };
 }
 
 export function prislovie(id: string, zmena: Json = {}): Json {
