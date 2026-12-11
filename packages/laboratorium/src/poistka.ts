@@ -152,12 +152,11 @@ export interface SpustenyWorkerd {
 }
 
 /**
- * Len pre testy poistky: podvrhnutý server namiesto workerd. Podvrh kľúč behu nedostane (nikto ho nepozná), a aj keby
- * overením prešiel, cieľ z neho nevznikne (`ciel.podvrh`). `vlastnikSocketu` a `limitMs` preto nič neoslabujú.
- * Tests only: a forged server instead of workerd. It never learns the run key and never yields a target.
+ * Voľby overenia servera. spustiWorkerd ich nemení; vymeniť ich môžu len testy, ktoré volajú overServer priamo
+ * (test/support/podvrh.ts) – overServer cieľ nevytvára, takže ich výmena nič neoslabuje (Strážca R2-I3).
+ * Server check options; spustiWorkerd never changes them. overServer yields no target, so tests may replace them.
  */
-export interface PodvrhServera {
-  readonly vytvor: () => SpustitelnyServer;
+export interface VolbyOverenia {
   readonly vlastnikSocketu?: (port: number) => Promise<boolean>;
   readonly limitMs?: number;
 }
@@ -245,9 +244,10 @@ function overIdentitu(ip: string, port: number, kluc: Uint8Array, limitMs: numbe
 
 /**
  * Overí spustený server a vráti jeho overenú adresu: http na IP loopbacku s platným portom, socket patrí potomkovi
- * (Linux) a odpoveď na výzvu sedí. Inak ho zavrie a hodí chybu – cieľ nevznikne. / Verifies a started server.
+ * (Linux) a odpoveď na výzvu sedí. Inak ho zavrie a hodí chybu. Cieľ nevytvára – zaregistruje ho len spustiWorkerd.
+ * Verifies a started server and returns its checked address; never creates a target.
  */
-async function overServer(server: SpustitelnyServer, kluc: Uint8Array, podvrh: PodvrhServera | undefined): Promise<{ ip: string; port: number }> {
+export async function overServer(server: SpustitelnyServer, kluc: Uint8Array, volby: VolbyOverenia = {}): Promise<{ ip: string; port: number }> {
   try {
     const adresa = new URL(String((await server.listen()).url));
     if (adresa.protocol !== 'http:' || adresa.username !== '' || adresa.password !== '') throw new ChybaPoistky('ciel.zlaAdresa');
@@ -255,8 +255,8 @@ async function overServer(server: SpustitelnyServer, kluc: Uint8Array, podvrh: P
     if (!Number.isSafeInteger(port) || port < 1 || port > 65_535) throw new ChybaPoistky('ciel.zlyPort');
     const ip = await overLoopback(adresa.hostname);
     // Najprv /proc: cudzí server (proxy, tunel) nedostane ani výzvu. / /proc first: a foreign server gets nothing.
-    if (!(await (podvrh?.vlastnikSocketu ?? socketPatriPotomkovi)(port))) throw new ChybaPoistky('ciel.neoverenyServer');
-    if (!(await overIdentitu(ip, port, kluc, podvrh?.limitMs ?? LIMIT_OVERENIA_MS))) throw new ChybaPoistky('ciel.neoverenyServer');
+    if (!(await (volby.vlastnikSocketu ?? socketPatriPotomkovi)(port))) throw new ChybaPoistky('ciel.neoverenyServer');
+    if (!(await overIdentitu(ip, port, kluc, volby.limitMs ?? LIMIT_OVERENIA_MS))) throw new ChybaPoistky('ciel.neoverenyServer');
     return { ip, port };
   } catch (error) {
     await server.close();
@@ -276,19 +276,13 @@ async function harness(konfiguracia: KonfiguraciaWorkerd, klucBehu: string | nul
 
 /**
  * Spustí workerd laboratória (createTestHarness) s novým kľúčom behu (32 náhodných bajtov) a vráti overený cieľ.
- * Iná cesta k cieľu workerd nie je: server vytvorí poistka sama a cieľ zaregistruje až po overení (overServer).
- * `podvrh` je len pre testy – cieľ z neho nikdy nevznikne. / Starts the Laboratory workerd and returns a verified target.
+ * Iná cesta k cieľu workerd nie je: server vytvorí poistka sama a cieľ zaregistruje až po overení (overServer
+ * s predvolenými voľbami). / Starts the Laboratory workerd and returns a verified target.
  */
-export async function spustiWorkerd(konfiguracia: KonfiguraciaWorkerd, podvrh?: PodvrhServera): Promise<SpustenyWorkerd> {
+export async function spustiWorkerd(konfiguracia: KonfiguraciaWorkerd): Promise<SpustenyWorkerd> {
   const kluc = randomBytes(32);
-  if (podvrh !== undefined) {
-    const server = podvrh.vytvor();
-    await overServer(server, kluc, podvrh);
-    await server.close();
-    throw new ChybaPoistky('ciel.podvrh');
-  }
   const server = await harness(konfiguracia, kluc.toString('hex'));
-  const { ip, port } = await overServer(server, kluc, undefined);
+  const { ip, port } = await overServer(server, kluc);
   const ciel = zaregistruj(ip, port);
   return {
     ciel,
@@ -504,6 +498,24 @@ function citajSuhlas(text: string): Suhlas {
   if (!zoznam(testy) || !zoznam(ciele) || typeof od !== 'string' || typeof doDna !== 'string' || !DATUM.test(od) || !DATUM.test(doDna)) throw new ChybaPoistky('zivy.suhlasNecitatelny');
   if (typeof rychlost !== 'number' || typeof poziadavky !== 'number' || !Number.isSafeInteger(poziadavky) || !(rychlost > 0) || poziadavky < 1) throw new ChybaPoistky('zivy.suhlasNecitatelny');
   return { testy, ciele, od, do: doDna, rychlost, poziadavky };
+}
+
+/** Súbor súhlasu so živým testom vo vetve main. / The live-test consent file in main. */
+export const SUBOR_SUHLASU = 'packages/laboratorium/suhlas.json';
+
+/**
+ * Súhlas so živým testom z `main` na GitHube: najprv `git fetch` vetvy main do `refs/remotes/origin/main`, potom
+ * `git show` z nej – nie z lokálnej `main` ani z pracovného stromu, ktoré vie zmeniť ktorýkoľvek proces na stroji
+ * (Strážca L-I1). Zlyhanie (bez siete, bez súboru) = null, teda odmietnutie. `git` spúšťa volajúci (scripts/lab.ts).
+ * The consent from main on GitHub (fetch, then show from origin/main); any failure means null (refusal).
+ */
+export function suhlasZOriginMain(git: (argumenty: readonly string[]) => string): string | null {
+  try {
+    git(['fetch', '--quiet', '--no-tags', 'origin', '+refs/heads/main:refs/remotes/origin/main']);
+    return git(['show', `refs/remotes/origin/main:${SUBOR_SUHLASU}`]);
+  } catch {
+    return null;
+  }
 }
 
 /**

@@ -23,9 +23,27 @@ export function decode(text: string): string {
   return text.replace(/&(?:amp|lt|gt|quot|#39);/g, (entity) => ENTITIES.get(entity) ?? entity);
 }
 
-/** Text bez značiek. / Text content without tags. */
+/**
+ * Text bez značiek: úseky medzi značkami sa dekódujú každý zvlášť a spoja. Značky sa nečistia regexom (CodeQL
+ * „Incomplete multi-character sanitization“ – `a<script` by regex nechal celé); neukončená značka = chyba, takže
+ * z HTML vo výsledku nikdy neostane „<“ (len z entity `&lt;` v texte). / Text content between tags, entities decoded;
+ * an unterminated tag fails instead of leaking markup.
+ */
 export function textContent(html: string): string {
-  return decode(html.replace(/<[^>]*>/g, ''));
+  let text = '';
+  let i = 0;
+  while (i < html.length) {
+    const start = html.indexOf('<', i);
+    if (start === -1) {
+      text += decode(html.slice(i));
+      break;
+    }
+    text += decode(html.slice(i, start));
+    const end = html.indexOf('>', start);
+    assert.notEqual(end, -1, 'unterminated tag');
+    i = end + 1;
+  }
+  return text;
 }
 
 function checkEscaped(text: string, where: string): void {

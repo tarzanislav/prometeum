@@ -10,7 +10,7 @@ import { readFile, readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
-import { parseRegistry } from '@prometeum/jadro';
+import { LIMITY_TLACE, parseRegistry } from '@prometeum/jadro';
 import type { PortalRegistry } from '@prometeum/jadro';
 import { tlacPortal } from '@prometeum/tlac';
 import type { MoznostiTlace, VstupTlace } from '@prometeum/tlac';
@@ -115,7 +115,7 @@ export async function vytlac(vstup: VstupTlace, register: PortalRegistry): Promi
   return vysledok.objekty;
 }
 
-interface Manifest {
+export interface Manifest {
   portal: string;
   jazyky: string[];
   subory: Record<string, { hash: string; typ: string; velkost: number }>;
@@ -146,6 +146,41 @@ export function popisPortalu(slug: string, text: string): PortalLabu {
 }
 
 const MANIFEST = (slug: string): string => `${slug}/manifest.json`;
+
+/** Cesta stránky dĺžky `dlzka` (≥ 14, ≤ 196): `/hranica-NNNN-xxx…/xxx…/` – ≤ 3 úrovne po ≤ 64 znakov. / A padded page path. */
+function cestaNaHranici(index: number, dlzka: number): string {
+  const segmenty = [`hranica-${String(index).padStart(4, '0')}`];
+  let zvysok = dlzka - 14;
+  while (zvysok > 0) {
+    const posledny = segmenty.length - 1;
+    const volne = 64 - (segmenty[posledny] as string).length;
+    if (volne > 0) {
+      const pridat = Math.min(volne, zvysok);
+      segmenty[posledny] = `${segmenty[posledny] as string}${'x'.repeat(pridat)}`;
+      zvysok -= pridat;
+    } else if (segmenty.length < LIMITY_TLACE.urovne && zvysok >= 2) {
+      segmenty.push('x');
+      zvysok -= 2;
+    } else break;
+  }
+  return `/${segmenty.join('/')}/`;
+}
+
+/**
+ * T01b (Strážca L-I4, S1): doplní manifest stránkami (kópie úvodnej stránky) na presne `cesty` ciest a dĺžky cesty
+ * rozloží tak, aby celý JSON mal čo najbližšie k `bajty`, no nikdy viac – manifest na hranici limitov tlače.
+ * Pads a manifest to exactly `cesty` paths and as close to `bajty` bytes as possible (never more).
+ */
+export function doplnNaLimity(manifest: Manifest, cesty: number = LIMITY_TLACE.cesty, bajty: number = LIMITY_TLACE.manifest): void {
+  const vzor = manifest.subory['/'];
+  const chyba = cesty - Object.keys(manifest.subory).length;
+  if (!vzor || chyba < 1) throw new Error('manifest sa nedá doplniť na limity');
+  for (let i = 0; i < chyba; i += 1) manifest.subory[cestaNaHranici(i, 14)] = vzor;
+  const navyse = bajty - JSON.stringify(manifest).length;
+  if (navyse < 0) throw new Error('manifest je už nad limitom');
+  for (let i = 0; i < chyba; i += 1) delete manifest.subory[cestaNaHranici(i, 14)];
+  for (let i = 0; i < chyba; i += 1) manifest.subory[cestaNaHranici(i, 14 + Math.floor(navyse / chyba) + (i < navyse % chyba ? 1 : 0))] = vzor;
+}
 
 /** Objekty portálu pod iným slugom (kópia pre izolovaný scenár). / Copies a printed portal under another slug. */
 export function kopiaPortalu(objekty: ReadonlyMap<string, Uint8Array>, z: string, na: string, uprav: (manifest: Manifest) => void = () => {}): Map<string, Uint8Array> {
@@ -180,6 +215,8 @@ export async function obsahR2(register: PortalRegistry): Promise<{ objekty: Map<
   }
   const velky = kopiaPortalu(kniznica, 'kniznica', 'velky').get(MANIFEST('velky')) as Uint8Array;
   objekty.set(MANIFEST('velky'), utf8(`${new TextDecoder().decode(velky)}${' '.repeat(1024 * 1024)}`));
+  // T01b: manifest na hranici limitov tlače – 1 000 ciest, takmer 256 KiB (Strážca L-I4, S1). / At the print limits.
+  for (const [kluc, bajty] of kopiaPortalu(kniznica, 'kniznica', 'limity', (manifest) => doplnNaLimity(manifest))) objekty.set(kluc, bajty);
   for (const [kluc, bajty] of kopiaPortalu(kniznica, 'kniznica', 'zlacesta', (manifest) => {
     const [prva] = Object.values(manifest.subory);
     if (prva) manifest.subory['/%2e%2e/kniznica/'] = prva;
@@ -187,7 +224,7 @@ export async function obsahR2(register: PortalRegistry): Promise<{ objekty: Map<
     objekty.set(kluc, bajty);
   }
   const manifesty = new Map<string, string>();
-  for (const slug of ['kniznica', 'galeria', 'zlucenie', 'vypadok', 'zaloha']) manifesty.set(slug, new TextDecoder().decode(objekty.get(MANIFEST(slug))));
+  for (const slug of ['kniznica', 'galeria', 'zlucenie', 'vypadok', 'zaloha', 'limity']) manifesty.set(slug, new TextDecoder().decode(objekty.get(MANIFEST(slug))));
   return { objekty, manifesty };
 }
 

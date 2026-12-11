@@ -1,35 +1,60 @@
 // Malý lexer JavaScriptu a TypeScriptu pre kontroly politiky (Strážca S2): odstráni komentáre a nič iné. Pozná reťazce,
 // šablóny (aj vnorené `${…}`) a regulárne výrazy, takže „/*“ v reťazci či regexe neskryje kód medzi nimi – regulárny
-// výraz nad textom to nevedel. Pri nejasnom „/“ volí výklad, ktorý text ponechá (regex, nie delenie): kontrola potom
-// skôr nahlási viac, nikdy menej. Neukončený komentár, reťazec, šablóna či regex = výnimka; volajúci ju hlási ako chybu.
-// Bez závislostí, lineárny čas. Zmena tohto súboru je trieda R3.
-// A tiny JS/TS lexer for the policy checks: removes comments only, knows strings, templates and regex literals, and
-// resolves an ambiguous "/" towards keeping text. Anything unterminated throws.
+// výraz nad textom to nevedel. „/“ nikdy neodhaduje: zlý odhad v ktoromkoľvek smere rozladí lexer voči reťazcom a „/*“
+// v reťazci potom skryje kód (Strážca R3-N1). Delí len po tokene, ktorý isto končí výraz (meno, ktoré nie je vyhradené
+// slovo, `this`, `super`, literál, „]“, „)“ mimo hlavičky príkazu, príponové `++`/`--` a TS `x!`); regex začína len po
+// tokene, ktorý isto čaká výraz (začiatok, operátor, interpunkcia, vyhradené slovo, hlavička príkazu, predponové
+// `++`/`--`). Inak – po „}“, `of`, `as`/`satisfies` a type za nimi, „>“ mimo „=>“, slovách vyhradených len v strict
+// režime – je „/“ chyba („uzátvorkuj“). Hashbang na začiatku je komentár, komentár HTML (`<!--`, `-->`) je chyba.
+// Escape `\u…` v menách rozvinie, takže `\u0065val` je vo výstupe `eval`. Neukončený komentár, reťazec, šablóna či
+// regex = výnimka; volajúci ju hlási ako chybu. Bez závislostí, lineárny čas. Zmena tohto súboru je trieda R3.
+// A tiny JS/TS lexer for the policy checks: removes comments only, knows strings, templates and regex literals,
+// never guesses an ambiguous "/" (it throws) and unescapes \u… in identifiers. Anything unterminated throws.
 
 export class ChybaLexera extends Error {}
 
-// Po týchto slovách nasleduje výraz, „/“ teda začína regex. / After these words "/" starts a regex literal.
+// Po týchto slovách nasleduje výraz (alebo nič, čo by „/“ delilo), „/“ teda začína regex: slová vyhradené vždy, okrem
+// hodnôt `this`, `super`, `null`, `true`, `false` (Strážca R2-N1: chýbalo napr. `default`).
+// After these always-reserved words "/" starts a regex literal (value keywords excluded).
 const SLOVA_PRED_VYRAZOM = new Set([
-  'return', 'typeof', 'instanceof', 'in', 'of', 'new', 'delete', 'void', 'throw', 'case', 'do', 'else', 'yield', 'await', 'extends',
+  'break', 'case', 'catch', 'class', 'const', 'continue', 'debugger', 'default', 'delete', 'do', 'else', 'enum', 'export',
+  'extends', 'finally', 'for', 'function', 'if', 'import', 'in', 'instanceof', 'new', 'return', 'switch', 'throw', 'try',
+  'typeof', 'var', 'void', 'while', 'with',
 ]);
+// Po týchto slovách je „/“ nejasné – chyba (Strážca R3-N1): `of`, `as`, `satisfies` môžu byť aj mená; slová vyhradené
+// len v strict režime sú v skripte (.cjs) mená (`var package = 1; package / 2`). / After these words "/" is ambiguous.
+const SLOVA_NEJASNE = new Set([
+  'of', 'as', 'satisfies', 'await', 'yield', 'let', 'static', 'implements', 'interface', 'package', 'private', 'protected', 'public',
+]);
+// Za `as`/`satisfies` ide typ – „/“ hneď za ním je tiež nejasné (`5 as const / 1`). / The type after as/satisfies.
+const PRED_TYPOM = new Set(['as', 'satisfies']);
 // Po „)“ týchto príkazov nasleduje príkaz – „/“ začína regex (`if (x) /a/.test(y)`). / Statement heads.
 const PRIKAZY_SO_ZATVORKOU = new Set(['if', 'while', 'for', 'with']);
 const KONIEC_RIADKA = /[\n\r\u2028\u2029]/;
 const ZACIATOK_SLOVA = /[A-Za-z_$#\\\u0080-\uffff]/;
 const CAST_SLOVA = /[A-Za-z0-9_$\\\u0080-\uffff]/;
+// Escape v mene: \uXXXX alebo \u{X…}; rozvinutý znak musí patriť do mena. / An identifier escape and its result.
+const ESCAPE_MENA = /\\u(?:([0-9A-Fa-f]{4})|\{([0-9A-Fa-f]{1,6})\})/y;
+const ZNAK_MENA = /^[\p{ID_Continue}$\u200C\u200D]$/u;
 
 /**
  * Vráti zdrojový text bez komentárov (blokový komentár → medzera, s koncom riadka → koniec riadka). Reťazce, šablóny
- * a regulárne výrazy ostanú bez zmeny. Neukončená konštrukcia vyhodí ChybaLexera.
- * Returns the source with comments removed; strings, templates and regex literals are kept verbatim.
+ * a regulárne výrazy ostanú bez zmeny; escape `\u…` v menách sa rozvinie (`rozvinutMena: false` ich ponechá – T34 ich
+ * zakazuje všade). Neukončená konštrukcia či neplatný escape v mene vyhodí ChybaLexera.
+ * Returns the source with comments removed; strings, templates and regex literals are kept verbatim, identifier
+ * escapes are unescaped unless `rozvinutMena` is false.
  */
-export function bezKomentarov(text) {
+export function bezKomentarov(text, { rozvinutMena = true } = {}) {
   let vystup = '';
   let i = 0;
   // Čo predchádzalo: „vyraz“ = hodnota (po nej „/“ delí), inak operátor či začiatok (po nich „/“ začína regex).
   let predchadza = 'zaciatok';
   let posledneSlovo = '';
+  let predposledneSlovo = ''; // `for await (`, typ za `as` / for `for await (` and the type after `as`
+  let riadokPrazdny = true; // na riadku zatiaľ len medzery a komentáre (pre `-->`) / only blanks so far on this line
   let poBodke = false; // slovo za „.“ je meno vlastnosti (x.of, x.if), nie kľúčové slovo / a property name
+  // Od posledného tokenu bol koniec riadka: `a⏎++b` je predponové `++` (ASI), nie príponové. / A line break since.
+  let novyRiadok = false;
   const zatvorky = []; // pre každú „(“: či ide o hlavičku príkazu if/while/for/with
   const zlozene = []; // pre každú „{“: 'blok' alebo 'sablona' (`${`)
 
@@ -58,9 +83,16 @@ export function bezKomentarov(text) {
     return chyba('neukončená šablóna', od);
   };
 
+  // Hashbang na začiatku súboru (aj za BOM) je komentár (ako v JavaScripte). / A leading hashbang is a comment.
+  if (text.startsWith('#!') || text.startsWith('\uFEFF#!')) {
+    while (i < text.length && !KONIEC_RIADKA.test(text[i])) i += 1;
+  }
   while (i < text.length) {
     const z = text[i];
     const dalsi = text[i + 1];
+    // V skripte (.cjs) sú `<!--` a `-->` na začiatku riadka komentáre – lexer ich nevykladá, odmietne ich.
+    // In scripts these are comments; the lexer refuses them instead of guessing.
+    if (text.startsWith('<!--', i) || (riadokPrazdny && text.startsWith('-->', i))) chyba('komentár HTML (<!-- či -->) – v skripte je to komentár', i);
     if (z === '/' && dalsi === '/') {
       let j = i + 2;
       while (j < text.length && !KONIEC_RIADKA.test(text[j])) j += 1;
@@ -70,11 +102,26 @@ export function bezKomentarov(text) {
     if (z === '/' && dalsi === '*') {
       const koniec = text.indexOf('*/', i + 2);
       if (koniec === -1) chyba('neukončený komentár', i);
-      vystup += KONIEC_RIADKA.test(text.slice(i, koniec)) ? '\n' : ' ';
+      const riadky = KONIEC_RIADKA.test(text.slice(i, koniec));
+      vystup += riadky ? '\n' : ' ';
+      novyRiadok ||= riadky;
+      riadokPrazdny ||= riadky;
       i = koniec + 2;
       continue;
     }
+    if (/\s/.test(z)) {
+      vystup += z;
+      i += 1;
+      const koniecRiadka = KONIEC_RIADKA.test(z);
+      novyRiadok ||= koniecRiadka;
+      riadokPrazdny ||= koniecRiadka;
+      continue;
+    }
+    riadokPrazdny = false;
+    const poNovomRiadku = novyRiadok;
+    novyRiadok = false;
     if (z === '/') {
+      if (predchadza === 'nejasne') chyba('nejasné „/“ (delenie či regulárny výraz?) – uzátvorkuj výraz', i);
       if (predchadza === 'vyraz') {
         vystup += z;
         i += 1;
@@ -135,13 +182,28 @@ export function bezKomentarov(text) {
       continue;
     }
     if (ZACIATOK_SLOVA.test(z)) {
-      let j = i + 1;
-      while (j < text.length && CAST_SLOVA.test(text[j])) j += 1;
-      const slovo = text.slice(i, j);
+      // Meno s rozvinutými escape `\u…` – `\u0065val` nesmie obísť hľadanie `eval` (Strážca R2-N1). / Unescaped name.
+      let slovo = z === '#' ? z : '';
+      let j = z === '#' ? i + 1 : i;
+      while (j < text.length && CAST_SLOVA.test(text[j])) {
+        if (text[j] !== '\\') {
+          slovo += text[j];
+          j += 1;
+          continue;
+        }
+        ESCAPE_MENA.lastIndex = j;
+        const escape = ESCAPE_MENA.exec(text);
+        const kod = escape ? Number.parseInt(escape[1] ?? escape[2], 16) : -1;
+        if (kod < 0 || kod > 0x10ffff || !ZNAK_MENA.test(String.fromCodePoint(kod))) chyba('neplatný escape v mene', j);
+        slovo += rozvinutMena ? String.fromCodePoint(kod) : escape[0];
+        j += escape[0].length;
+      }
       vystup += slovo;
       i = j;
+      predposledneSlovo = posledneSlovo;
       posledneSlovo = poBodke ? '' : slovo;
-      predchadza = SLOVA_PRED_VYRAZOM.has(posledneSlovo) ? 'operator' : 'vyraz';
+      if (SLOVA_NEJASNE.has(posledneSlovo) || PRED_TYPOM.has(predposledneSlovo)) predchadza = 'nejasne';
+      else predchadza = SLOVA_PRED_VYRAZOM.has(posledneSlovo) ? 'operator' : 'vyraz';
       poBodke = false;
       continue;
     }
@@ -156,10 +218,9 @@ export function bezKomentarov(text) {
     }
     vystup += z;
     i += 1;
-    if (/\s/.test(z)) continue;
     poBodke = z === '.';
     if (z === '(') {
-      zatvorky.push(predchadza === 'vyraz' && PRIKAZY_SO_ZATVORKOU.has(posledneSlovo));
+      zatvorky.push(PRIKAZY_SO_ZATVORKOU.has(posledneSlovo) || (posledneSlovo === 'await' && predposledneSlovo === 'for'));
       predchadza = 'operator';
     } else if (z === ')') {
       // Po hlavičke príkazu nasleduje príkaz (regex), inak hodnota (delenie). / Statement head → regex allowed.
@@ -169,14 +230,23 @@ export function bezKomentarov(text) {
       predchadza = 'operator';
     } else if (z === '}') {
       zlozene.pop();
-      // Koniec bloku aj objektu – nejasné; regex text ponechá. / Ambiguous: prefer the reading that keeps text.
-      predchadza = 'operator';
+      // Koniec bloku aj objektu – nejasné: „/“ za ním je chyba, nie odhad (R3-N1). / Ambiguous: a following "/" throws.
+      predchadza = 'nejasne';
     } else if (z === ']') {
       predchadza = 'vyraz';
     } else if ((z === '+' || z === '-') && dalsi === z) {
+      // Príponové `a++` (hodnota na tom istom riadku) je hodnota – „/“ za ním delí. Predponové `++/[/*]/.x` (po
+      // operátore, kľúčovom slove či novom riadku) čaká operand – „/“ za ním začína regex (Strážca R2-N1).
+      // Postfix after a value on the same line keeps a value; a prefix operator expects an operand (regex).
       vystup += dalsi;
       i += 1;
-      predchadza = 'vyraz';
+      // Za nejasným slovom či „}“ ostáva nejasné aj príponové `of++` (Strážca R3-N1b). / Stays ambiguous after one.
+      predchadza = poNovomRiadku ? 'operator' : predchadza === 'vyraz' || predchadza === 'nejasne' ? predchadza : 'operator';
+    } else if (z === '!' && dalsi !== '=' && (predchadza === 'vyraz' || predchadza === 'nejasne') && !poNovomRiadku) {
+      // TS `x!` (nie null) – hodnota, „/“ za ním delí; `of!` či `{…}!` ostávajú nejasné (R3-N1b).
+      // A TS non-null assertion keeps the previous state: a value stays a value, an ambiguous token stays ambiguous.
+    } else if (z === '>' && text[i - 2] !== '=') {
+      predchadza = 'nejasne'; // porovnanie či koniec typových argumentov `<…>` / a comparison or the end of type arguments
     } else {
       predchadza = 'operator';
     }

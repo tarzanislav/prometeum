@@ -32,9 +32,14 @@ it('the Worker bundle contains serving code only, not the page model, rendering 
     for (const zakazane of ['.list(', 'createMultipartUpload', 'resumeMultipartUpload', 'cloudflare:workers', 'cloudflare:']) {
       assert.ok(!bundle.includes(zakazane), zakazane);
     }
+    // Mená poskladané za behu (Strážca R2-N1: env[atob('…')][atob('cHV0')]) – v balíku ani dekódovanie, ani väzba
+    // s vypočítaným menom. / Names built at run time: no decoding helpers and no computed access on env.
+    for (const zakazane of ['atob(', 'fromCharCode', 'fromCodePoint']) assert.ok(!bundle.includes(zakazane), zakazane);
+    assert.doesNotMatch(bundle, /\benv\d*\s*(?:\?\.\s*)?\[/, 'env[…]');
     const prijemcovia = (metoda: string): string[] => [...bundle.matchAll(new RegExp(`([\\w$.]+)\\s*\\.${metoda}\\(`, 'g'))].map((m) => m[1] ?? '').sort();
     assert.deepEqual([...new Set(prijemcovia('put'))], ['kes']);
-    assert.deepEqual([...new Set(prijemcovia('delete'))], ['manifesty', 'mapa', 'zdroje.pamat.bezManifestu', 'zdroje.pamat.neuspechy']);
+    // kes.delete – poškodený záznam Cache API (Strážca R2-N2); `kes` je otvorená Cache API, nie väzba R2.
+    assert.deepEqual([...new Set(prijemcovia('delete'))], ['kes', 'manifesty', 'mapa', 'zdroje.pamat.bezManifestu', 'zdroje.pamat.neuspechy']);
     const vazba = [...bundle.matchAll(/ZVEREJNENE/g)].map((m) => bundle.slice(m.index - 4, m.index + 15));
     assert.ok(vazba.length > 0 && vazba.every((v) => v === 'env.ZVEREJNENE.get('), JSON.stringify(vazba));
   } finally {

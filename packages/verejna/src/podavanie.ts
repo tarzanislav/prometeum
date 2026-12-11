@@ -43,6 +43,8 @@ export interface CitacR2 {
 export interface KesTlace {
   match(kluc: string): Promise<Response | undefined>;
   put(kluc: string, odpoved: Response): Promise<void>;
+  /** zmaže poškodený záznam (Strážca R2-N2) / removes a damaged entry */
+  delete(kluc: string): Promise<boolean>;
 }
 
 interface ZaznamManifestu {
@@ -214,15 +216,34 @@ async function zKese(kes: KesTlace | null, kluc: string): Promise<Response | und
   }
 }
 
-/** Uloží do Cache API (najlepšia snaha, aj cez waitUntil). / Stores into the Cache API, best effort. */
-function doKese(kes: KesTlace | null, kluc: string, odpoved: Response, zdroje: ZdrojeTlace): Promise<void> {
-  if (!kes) return Promise.resolve();
-  const praca = kes.put(kluc, odpoved).catch(() => zaloguj('cache.putFailed'));
+/** Práca po odpovedi: cez waitUntil, ak ho prostredie má, inak sa počká. / Work after the response. */
+function poOdpovedi(praca: Promise<void>, zdroje: ZdrojeTlace): Promise<void> {
   if (zdroje.waitUntil) {
     zdroje.waitUntil(praca);
     return Promise.resolve();
   }
   return praca;
+}
+
+/** Uloží do Cache API (najlepšia snaha, aj cez waitUntil). / Stores into the Cache API, best effort. */
+function doKese(kes: KesTlace | null, kluc: string, odpoved: Response, zdroje: ZdrojeTlace): Promise<void> {
+  if (!kes) return Promise.resolve();
+  return poOdpovedi(kes.put(kluc, odpoved).catch(() => zaloguj('cache.putFailed')), zdroje);
+}
+
+/**
+ * Záznam s telom inej dĺžky, než má uložená veľkosť, sa zmaže (cez waitUntil) – ďalšia požiadavka prečíta R2 a uloží
+ * správnu kópiu; inak by rovnako dopadla každá požiadavka v DC až 24 h (Strážca R2-N2). / Drops a damaged entry.
+ */
+function zmazPoskodeny(kes: KesTlace, kluc: string, zdroje: ZdrojeTlace): void {
+  zaloguj('cache.sizeMismatch');
+  void poOdpovedi(
+    kes.delete(kluc).then(
+      () => undefined,
+      () => zaloguj('cache.deleteFailed'),
+    ),
+    zdroje,
+  );
 }
 
 function blokovane(zdroje: ZdrojeTlace, kluc: string, teraz: number): boolean {
@@ -260,30 +281,36 @@ async function precitajZR2(zdroje: ZdrojeTlace, kluc: string, velkost: number, h
 /**
  * Telo záznamu z Cache API ako prúd s kontrolou dĺžky – bez kopírovania celého tela do pamäte (Laboratórium, I6).
  * Do cache ide len telo, ktoré prešlo kontrolou SHA-256, preto sa znova nečíta celé; dĺžka sa však overí: uložená
- * veľkosť musí sedieť s očakávanou (inak null – záznam je poškodený) a prúd zlyhá, ak bajtov príde iný počet.
- * The cached body as a length-checked stream; a stored size that differs from the expected one means null.
+ * veľkosť musí sedieť s očakávanou (inak null – záznam je poškodený) a prúd zlyhá, ak bajtov príde iný počet. Celé
+ * telo inej dĺžky klient nikdy nedostane: prúd sa preruší (pri 200 sa už nedá vziať späť – I6) a `poskodeny` záznam
+ * zmaže, aby ďalšia požiadavka čítala R2 (Strážca R2-N2). Zrušenie klientom za poškodenie nepovažuje.
+ * The cached body as a length-checked stream; a wrong length aborts the stream and reports the entry as damaged.
  */
-function prudZKese(odpoved: Response, ocakavana: number | null): ReadableStream<Uint8Array> | null {
+function prudZKese(odpoved: Response, ocakavana: number | null, poskodeny: () => void): ReadableStream<Uint8Array> | null {
   const ulozena = Number(odpoved.headers.get(VELKOST) ?? Number.NaN);
   const velkost = Number.isSafeInteger(ulozena) && ulozena > 0 ? ulozena : null;
   if ((ocakavana !== null && velkost !== ocakavana) || !odpoved.body) return null;
   if (velkost === null) return odpoved.body;
-  // Workers: natívny FixedLengthStream stráži dĺžku bez JavaScriptu na každý kus; inde (testy v Node.js) vlastný.
-  // On Workers the native FixedLengthStream enforces the length; elsewhere (Node.js tests) a JS transform does.
-  const nativny = (globalThis as { FixedLengthStream?: new (dlzka: number) => TransformStream<Uint8Array, Uint8Array> }).FixedLengthStream;
-  if (nativny) return odpoved.body.pipeThrough(new nativny(velkost));
   let precitane = 0;
+  const nesedi = (ovladac: TransformStreamDefaultController<Uint8Array>): void => {
+    poskodeny();
+    ovladac.error(new ChybaTlace('cache.sizeMismatch'));
+  };
   const kontrola = new TransformStream<Uint8Array, Uint8Array>({
     transform(kus, ovladac) {
       precitane += kus.byteLength;
-      if (precitane > velkost) ovladac.error(new ChybaTlace('cache.sizeMismatch'));
+      if (precitane > velkost) nesedi(ovladac);
       else ovladac.enqueue(kus);
     },
     flush(ovladac) {
-      if (precitane !== velkost) ovladac.error(new ChybaTlace('cache.sizeMismatch'));
+      if (precitane !== velkost) nesedi(ovladac);
     },
   });
-  return odpoved.body.pipeThrough(kontrola);
+  const prud = odpoved.body.pipeThrough(kontrola);
+  // Workers: natívny FixedLengthStream dá odpovedi Content-Length – klient pozná useknuté telo aj bez nás.
+  // On Workers the native FixedLengthStream also sets Content-Length, so a client detects a cut body on its own.
+  const nativny = (globalThis as { FixedLengthStream?: new (dlzka: number) => TransformStream<Uint8Array, Uint8Array> }).FixedLengthStream;
+  return nativny ? prud.pipeThrough(new nativny(velkost)) : prud;
 }
 
 /**
@@ -294,8 +321,11 @@ async function precitaj(portal: Portal, polozka: PolozkaManifestu, klucKese: str
   const etag = `"${polozka.hash}"`;
   const kes = await otvorKes(zdroje);
   let ulozene = await zKese(kes, klucKese);
+  const poskodeny = (): void => {
+    if (kes) zmazPoskodeny(kes, klucKese, zdroje);
+  };
   if (ulozene && ulozene.headers.get('ETag') === etag) {
-    const prud = prudZKese(ulozene, polozka.velkost);
+    const prud = prudZKese(ulozene, polozka.velkost, poskodeny);
     if (prud) return { telo: prud, zaloha: false };
     ulozene = undefined; // poškodený záznam nie je ani záloha / a damaged entry is no backup either
   }
@@ -316,7 +346,7 @@ async function precitaj(portal: Portal, polozka: PolozkaManifestu, klucKese: str
       zaloguj(kod);
       zablokuj(zdroje, kluc, teraz, ulozene ? ODKLAD_SO_ZALOHOU_MS : ODKLAD_BEZ_ZALOHY_MS);
     }
-    const prud = ulozene ? prudZKese(ulozene, null) : null;
+    const prud = ulozene ? prudZKese(ulozene, null, poskodeny) : null;
     return prud ? { telo: prud, zaloha: true } : null;
   }
 }

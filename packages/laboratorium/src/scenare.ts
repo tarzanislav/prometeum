@@ -3,6 +3,7 @@
 // čakanie na čerstvosť manifestu (60 s); záťaž cez skript `lab` beží celá. Všetka sieť ide cez poistku.
 // Laboratory scenarios against the local public Worker: metrics plus pass criteria; a fast variant for every PR.
 import { createHash, randomBytes } from 'node:crypto';
+import { LIMITY_TLACE } from '@prometeum/jadro';
 import { SECURITY_HEADERS } from '../../verejna/src/headers.ts';
 import { RIADENIE, get, hashTela, registerLaboratoria } from './ciel.ts';
 import type { PortalLabu, Prostredie, StavR2 } from './ciel.ts';
@@ -168,6 +169,48 @@ export const t01: Scenar = async (prostredie, volby, predosle) => {
   const t00 = predosle.get('T00')?.metriky.zataz?.latencia.p99;
   return vysledok('T01', 'bežné zobrazenia (HTML + CSS témy + obrázky, 2 portály)', metriky, kriteria, [
     `p99 ${p99} ms (cieľ R4 ≤ 50 ms; lokálne informatívne${t00 === undefined ? '' : `, prázdna požiadavka T00 má p99 ${t00} ms`})`,
+  ]);
+};
+
+/** Strop CPU na požiadavku verejného Workera (packages/verejna/wrangler.jsonc, limits.cpu_ms). / The CPU limit. */
+const LIMIT_CPU_MS = 50;
+
+/**
+ * T01b (Strážca L-I4, S1) – portál s manifestom na hranici limitov tlače (1 000 ciest, takmer 256 KiB): studená
+ * požiadavka (manifest z R2, overenie a parsovanie) sa zmestí do stropu CPU a bežné zobrazenia jeho stránok idú z teplej
+ * cache. / A portal whose manifest sits at the print limits: the cold request fits the CPU limit, views stay cached.
+ */
+export const t01b: Scenar = async (prostredie, volby, predosle) => {
+  const p = portal(prostredie, 'limity');
+  const ciest = p.hash.size;
+  const bajty = p.manifest.length;
+  // Studená požiadavka: prvá na portál v tomto izoláte – manifest z R2 a jeho parsovanie. / The cold request.
+  const prva = p.stranky.at(-1) ?? '/';
+  let studena: Odpoved | null = null;
+  const merStudena = await meraj(prostredie, async () => {
+    studena = await posli(prostredie.ciel, get(p, prva));
+    return { zataz: null, poziadavky: 1 };
+  });
+  const studenaOk = studena !== null && statusKontrola(200, () => p.hash.get(prva))(studena, 0) === null;
+  const stranky = volby.rychla ? p.stranky.slice(-100) : p.stranky;
+  await zahrej(prostredie, stranky.map((cesta) => get(p, cesta)));
+  const metriky = await zataz(prostredie, volby, (i) => get(p, stranky[i % stranky.length] ?? '/'), statusKontrola(200, (i) => p.hash.get(stranky[i % stranky.length] ?? '/')));
+  const kriteria = [
+    k(`manifest na limitoch: ${LIMITY_TLACE.cesty} ciest, ≤ ${LIMITY_TLACE.manifest} B`, ciest === LIMITY_TLACE.cesty && bajty <= LIMITY_TLACE.manifest && bajty > 0.99 * LIMITY_TLACE.manifest, `${ciest} ciest, ${bajty} B`),
+    k('studená požiadavka: 200 so správnym telom (manifest z R2 prijatý)', studenaOk, studena === null ? '–' : (studena as Odpoved).status),
+    k('studená požiadavka: manifest z R2 raz', merStudena.r2.manifest === 1, merStudena.r2.manifest),
+    ...kriteriaZataze(metriky),
+    k('0 čítaní objektov z R2 (teplá Cache API)', metriky.r2.objekty === 0, metriky.r2.objekty),
+    k('manifest z R2 ≤ 1 na 60 s', metriky.r2.manifest <= stropManifestu(1, volby.trvanieMs), metriky.r2.manifest),
+  ];
+  // CPU len v skripte lab (rýchla sada CPU neposudzuje – audit S9). / CPU only in the lab script.
+  const cpuStudena = merStudena.cpuWorkeraNaPoziadavkuMs;
+  if (!volby.rychla && cpuStudena !== null) kriteria.push(k(`studená požiadavka: CPU Workera ≤ ${LIMIT_CPU_MS} ms (limits.cpu_ms)`, cpuStudena <= LIMIT_CPU_MS, `${cpuStudena} ms`));
+  const t01 = predosle.get('T01')?.metriky.cpuWorkeraNaPoziadavkuMs;
+  const teplo = metriky.cpuWorkeraNaPoziadavkuMs;
+  if (!volby.rychla && t01 && teplo !== null) kriteria.push(k('CPU ≤ 1,2 × T01', teplo <= 1.2 * t01, `${teplo} ms vs. T01 ${t01} ms`));
+  return vysledok('T01b', `manifest na hranici limitov (${ciest} ciest, ${bajty} B) – studená požiadavka a zobrazenia`, metriky, kriteria, [
+    `studená požiadavka: CPU Workera ${cpuStudena ?? '–'} ms (vrátane HTTP a vstupu Miniflare)`,
   ]);
 };
 
@@ -603,7 +646,7 @@ export const t35: Scenar = async (_prostredie, _volby, predosle) => {
 
 /** Poradie dlhého behu (skript `lab`). / The order of the long run. */
 export const SCENARE: readonly (readonly [string, Scenar])[] = Object.freeze([
-  ['T00', t00], ['T01', t01], ['T02', t02], ['T03', t03], ['T04', t04], ['T06', t06], ['T07', t07], ['T09', t09], ['T13', t13], ['T21', t21], ['T22', t22], ['T15', t15], ['T20', t20], ['T35', t35],
+  ['T00', t00], ['T01', t01], ['T01b', t01b], ['T02', t02], ['T03', t03], ['T04', t04], ['T06', t06], ['T07', t07], ['T09', t09], ['T13', t13], ['T21', t21], ['T22', t22], ['T15', t15], ['T20', t20], ['T35', t35],
 ]);
 
 /** Spustí scenáre v poradí a vráti výsledky. / Runs scenarios in order. */

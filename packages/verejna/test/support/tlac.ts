@@ -59,6 +59,7 @@ export class FalosnaKes implements KesTlace {
   readonly citaniTiel = new Map<string, number>();
   matchov = 0;
   putov = 0;
+  deletov = 0;
   vypadok = false;
   readonly hodiny: Hodiny;
 
@@ -92,6 +93,12 @@ export class FalosnaKes implements KesTlace {
     if (this.vypadok) throw new Error('cache down');
     const maxAge = Number(/max-age=(\d+)/.exec(odpoved.headers.get('Cache-Control') ?? '')?.[1] ?? 0);
     this.zaznamy.set(kluc, { bajty: new Uint8Array(await odpoved.arrayBuffer()), hlavicky: [...odpoved.headers], ulozene: this.hodiny.teraz(), maxAge });
+  }
+
+  async delete(kluc: string): Promise<boolean> {
+    this.deletov += 1;
+    if (this.vypadok) throw new Error('cache down');
+    return this.zaznamy.delete(kluc);
   }
 }
 
