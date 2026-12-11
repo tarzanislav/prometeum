@@ -438,6 +438,23 @@ describe('vyberDna() – rotácia', () => {
     assert.equal(vyberDna('2026-03-15', 'sk', bez).otazka, null);
   });
 
+  // Nález J2-S1: hlásenia pokazených odkazov vznikajú raz pre dáta, nie pre každý deň a jazyk. / Created once.
+  it('creates broken-reference notices once and shares them between days and languages', () => {
+    const zaznamy: Json[] = [dielo('zbierka', { stav: 'vyradene', dovod: 'Chyba' })];
+    for (let i = 0; i < 4000; i += 1) zaznamy.push(prislovie(`p${i}`));
+    const d = data(zaznamy);
+    const dni = [...vyberOkno('2026-12-09', 15, 'sk', d), ...vyberOkno('2026-12-09', 15, 'cs', d)];
+    const prvy = dni[0]?.nahlasenia ?? [];
+    assert.equal(prvy.length, 4000);
+    assert.ok(prvy.every((n) => n.kod === 'odkaz.chyba'));
+    assert.equal(dni[0]?.prislovie, null);
+    // Tie isté zmrazené objekty v každom dni a jazyku, len pole je vlastné. / The same objects, a day's own array.
+    for (const u of dni.slice(1)) {
+      assert.notEqual(u.nahlasenia, prvy);
+      assert.ok(u.nahlasenia.length === prvy.length && u.nahlasenia.every((n, i) => n === prvy[i]));
+    }
+  });
+
   it('replaces a retired record of a frozen day and reports it', () => {
     const rozpis = [{ druh: 'rada', jazyk: 'sk', kluc: '2026-12-09', id: 'x', pripnute: false }];
     const u = vyberDna('2026-12-09', 'sk', data([rada('x', { stav: 'vyradene', dovod: 'Chyba' }), rada('y')], rozpis));

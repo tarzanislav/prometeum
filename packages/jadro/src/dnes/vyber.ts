@@ -78,8 +78,12 @@ interface Index {
   readonly rozpis: ReadonlyMap<string, PolozkaRozpisu>;
   /** druh + jazyk → id → kľúče rozpisu (zoradené) / shown keys per kind, language and id */
   readonly historia: ReadonlyMap<string, ReadonlyMap<string, readonly string[]>>;
-  /** publikované záznamy s odkazom na chýbajúci, nepublikovaný či iný typ záznamu (podľa id) / broken references */
-  readonly chybneOdkazy: readonly string[];
+  /**
+   * Hlásenia `odkaz.chyba` publikovaných záznamov s odkazom na chýbajúci, nepublikovaný či iný typ záznamu (podľa id).
+   * Vznikajú raz pre dáta; každý deň ich len skopíruje – jedno vyradené dielo inak zaplní pamäť tlače (J2-S1).
+   * Broken-reference notices, created once per data and shared by every day and language.
+   */
+  readonly chybneOdkazy: readonly Nahlasenie[];
 }
 
 interface Odkaz {
@@ -187,9 +191,11 @@ function index(data: DnesData): Index {
     historia.set(`${p.druh} ${p.jazyk}`, skupina);
   }
   // Pokazené odkazy sa nahlásia (bod 5: „vynechá a nahlási“), J-N1. / Broken references are reported.
-  const chybneOdkazy: string[] = [];
-  for (const z of data.zaznamy) if (z.stav === 'publikovane' && !odkazyZaznamu(z).every((o) => platnyOdkaz(podlaId, o))) chybneOdkazy.push(z.id);
-  const vysledok: Index = { podlaId, typy, rozpis, historia, chybneOdkazy };
+  const chybneOdkazy: Nahlasenie[] = [];
+  for (const z of data.zaznamy) {
+    if (z.stav === 'publikovane' && !odkazyZaznamu(z).every((o) => platnyOdkaz(podlaId, o))) chybneOdkazy.push(record({ id: z.id, kod: 'odkaz.chyba' as const }));
+  }
+  const vysledok: Index = { podlaId, typy, rozpis, historia, chybneOdkazy: Object.freeze(chybneOdkazy) };
   INDEXY.set(data, vysledok);
   return vysledok;
 }
@@ -712,7 +718,7 @@ export function vyberOkno(od: string, pocet: number, jazyk: Language, data: Dnes
 function vyber(ix: Index, d: Den, jazyk: Language, predbezne: Predbezne): DenneUdaje {
   const rok = d.rok;
   // Každý publikovaný záznam s pokazeným odkazom (obrázok, dielo, svätý, väzba otázky). / Broken references.
-  const nahlasenia: Nahlasenie[] = ix.chybneOdkazy.map((id) => record({ id, kod: 'odkaz.chyba' as const }));
+  const nahlasenia: Nahlasenie[] = [...ix.chybneOdkazy];
   const narod = NAROD_JAZYKA[jazyk];
 
   const vyrocia = vyrociaDna(ix, d, jazyk, nahlasenia);
