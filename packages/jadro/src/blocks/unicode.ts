@@ -61,6 +61,13 @@ const EMOJI_JOINER = '(?<=[\\p{Extended_Pictographic}\\p{Emoji_Modifier}\\uFE0F]
  */
 export const HIDDEN_IN_SHORT_TEXT = new RegExp(`(?!${EMOJI_JOINER})(?!\\p{Variation_Selector})[\\p{Cf}${IGNORABLE}]`, 'u');
 
+/**
+ * Skrytý znak v dlhom texte „Dnes“ (popis, rada, anekdota, pôvod mena…; ADR-0019, N7): texty z AI a Wikidata
+ * nesmú niesť skrytý kanál. Ako v krátkom texte, len mäkký rozdeľovník U+00AD ostáva povolený.
+ * A hidden character in a long daily text: like in a short text, except that the soft hyphen stays allowed.
+ */
+export const HIDDEN_IN_LONG_TEXT = new RegExp(`(?!${EMOJI_JOINER})(?!\\p{Variation_Selector})(?!\\u00AD)[\\p{Cf}${IGNORABLE}]`, 'u');
+
 export function hasLongCombiningRun(value: string): boolean {
   return LONG_COMBINING_RUN.test(value);
 }
