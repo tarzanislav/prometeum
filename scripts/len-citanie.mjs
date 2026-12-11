@@ -3,11 +3,13 @@
 // env.ZVEREJNENE.get(…); `env` z index.ts neodíde inak než po poliach ASSETS, PLATFORM_DOMAIN a ZVEREJNENE.get;
 // nikde list, viacdielne nahrávanie, import tlače či laboratória, `cloudflare:` (globálne env), dynamický import,
 // `globalThis[…]` ani escape, ktorý by meno skryl; v index.ts ani put a delete. Vstup Workera je pripnutý na
-// src/index.ts (scripts/retazec.mjs). Chráni pred omylom a jednoduchým obídením – skutočne len-čitateľný prístup
-// rozhodne M1-6 (ADR-0016, bod 8). Zmena tohto súboru je trieda R3.
+// src/index.ts (scripts/retazec.mjs). Chráni len pred omylom, nie je to bezpečnostná hranica: zámerné obídenie
+// (napr. `Reflect.get(arguments[1], …)`, Strážca R3-N2) zastaví revízia R3. Skutočné len-čítanie (verejný Worker bez
+// väzby so zápisom) príde v M1-6 pred prvým zápisom do R2 (ADR-0016, bod 8). Zmena tohto súboru je trieda R3.
 // The public Worker only reads R2: the binding appears only as env.ZVEREJNENE.get(…) in src/index.ts and env never
 // leaves index.ts in any other form; no list, multipart upload, printer or lab import, cloudflare: module, dynamic
-// import, globalThis[…] or escapes anywhere. Guards against mistakes and simple bypasses. Risk class R3.
+// import, globalThis[…] or escapes anywhere. Guards against mistakes only – not a security boundary; real read-only
+// access comes in M1-6 before the first write to R2. Risk class R3.
 import { bezKomentarov } from './lexer.mjs';
 
 export { bezKomentarov };
@@ -23,8 +25,9 @@ const VSADE = [
   [/\bcloudflare:/, 'modul cloudflare:… – väzby (aj globálne env) len cez env v src/index.ts'],
   [/\bimport\s*\(|\brequire\s*\(/, 'dynamický import() či require() – len statické importy'],
   [/\bglobalThis\s*(?:\?\.\s*)?\[/, 'globalThis[…] – meno by sa dalo poskladať'],
-  [/\\(?:u|x|\r|\n|\u2028|\u2029)/, 'escape \\u, \\x či pokračovanie riadka – mohli by skryť meno (napr. cloudflare:)'],
 ];
+// Escape hľadáme v kóde s ponechanými escape v menách – v rozvinutom by `\u0065nv` bolo už len `env`. / Kept escapes.
+const ESCAPE = [/\\(?:u|x|\r|\n|\u2028|\u2029)/, 'escape \\u, \\x či pokračovanie riadka – mohli by skryť meno (napr. cloudflare:)'];
 const VO_VSTUPE = [
   [/\.\s*put\b|\[\s*['"`]put['"`]\s*\]/, 'put() vo vstupnom bode – R2 sa zo verejného Workera nezapisuje'],
   [/\.\s*delete\b|\[\s*['"`]delete['"`]\s*\]/, 'delete() vo vstupnom bode – R2 sa zo verejného Workera nemaže'],
@@ -39,8 +42,10 @@ export function checkLenCitanie(subory, balik) {
   for (const { path, text } of subory) {
     if (!path.startsWith(VEREJNA_SRC)) continue;
     let kod;
+    let sEscape;
     try {
       kod = bezKomentarov(text);
+      sEscape = bezKomentarov(text, { rozvinutMena: false });
     } catch (e) {
       chyby.push(`${path}: kód sa nedá rozložiť – ${e.message} (ADR-0016, bod 8)`);
       continue;
@@ -49,6 +54,7 @@ export function checkLenCitanie(subory, balik) {
     for (const [vzor, popis] of [...VSADE, ...(vstup ? VO_VSTUPE : [])]) {
       if (vzor.test(kod)) chyby.push(`${path}: ${popis} (ADR-0016, bod 8)`);
     }
+    if (ESCAPE[0].test(sEscape)) chyby.push(`${path}: ${ESCAPE[1]} (ADR-0016, bod 8)`);
     for (const m of kod.matchAll(/ZVEREJNENE/g)) {
       const ok = vstup && kod.startsWith('env.ZVEREJNENE.get(', m.index - 4);
       if (!ok) chyby.push(`${path}: väzba ZVEREJNENE len ako env.ZVEREJNENE.get(…) v src/index.ts (ADR-0016, bod 8)`);

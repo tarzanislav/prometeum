@@ -14,7 +14,7 @@ Tento súbor je zdroj pravdy pre nastavenia zóny, ktoré nie sú v kóde ([ADR-
 | `prometeum.app` | Custom Domain | Worker `prometeum-pripravujeme` (záznam spravuje Cloudflare) | áno | brána – len statické súbory zo `site/` |
 | `www` | AAAA | `100::` | áno | 301 na `https://prometeum.app` (Worker `prometeum-verejna`) |
 | `kniznica` | AAAA | `100::` | áno | portál Knižnica (register `portaly/register.json`) |
-| `*` | – | zrušený | – | neznáme meno = NXDOMAIN, Worker nebeží a nič nestojí |
+| `*` | – | zrušený | – | neznáme meno nemá záznam A/AAAA (podľa resolvera a bitu DO odpoveď NXDOMAIN, alebo NOERROR s prázdnou odpoveďou a NSEC s NXNAME); Worker nebeží a nič nestojí |
 | MX, TXT | bez zmeny | – | – | pošta a overenia; hodnoty sa sem nepíšu |
 
 Záznamy AAAA majú v Cloudflare komentár „ADR-0017“. Presný záznam má prednosť pred `*`.
@@ -91,7 +91,7 @@ Služba mimo Cloudflare, každých 5 minút, upozornenie vlastníkovi:
 
 Google Search Console: doménová vlastnosť overená záznamom TXT (hodnota sa sem nepíše). Kontrola URL knižnice overí, že Googlebot prechádza.
 
-**Kontrola zvonku (T33)** – so súhlasom vlastníka, ≤ 1 požiadavka/s, ≤ 200 požiadaviek; po nasadení kroku 3 a potom štvrťročne: NXDOMAIN náhodného mena, podvrhnutý `Host` na adresu Cloudflaru zóny nespustí Worker, POST a dlhá adresa → 403 z WAF, `?fbclid=` → 200, hlavičky, `robots.txt`, žiadny vložený skript Cloudflaru. Výsledok do denníka.
+**Kontrola zvonku (T33)** – so súhlasom vlastníka, ≤ 1 požiadavka/s, ≤ 200 požiadaviek; po nasadení kroku 3 a potom štvrťročne: náhodné meno nemá A/AAAA (NXDOMAIN, alebo NOERROR s prázdnou odpoveďou a NSEC s NXNAME; záznam A/AAAA = chyba), podvrhnutý `Host` na adresu Cloudflaru zóny nespustí Worker, POST a dlhá adresa → 403 z WAF, `?fbclid=` → 200, hlavičky, `robots.txt`, žiadny vložený skript Cloudflaru; ďalej (Strážca I5) samostatný priestor `caches.open` (nie `caches.default` ani CDN), kto odpovie na chýbajúci `/assets/…` pri vylučovacom vzore a s akými hlavičkami (nie `immutable` – Strážca N3), či dashboard prijme `len()` a `starts_with()` na Free, CPU studenej požiadavky portálu s veľkým manifestom (metriky Workera, ≤ 50 ms; lokálne T01b). Výsledok do denníka.
 
 ## 9. Postup vlastníka
 
@@ -100,10 +100,10 @@ Poradie podľa ADR-0017, bod 11. Každý krok končí riadkom v denníku.
 1. **Hneď:** AI prehľadávače a boty (kap. 5) a vypnuté funkcie (kap. 6), ≈ 10 min; Search Console, ≈ 5 min.
 2. **Pred krokom 3 – DNS bez výpadku** (≈ 15 min):
    1. export záznamov DNS mimo repozitára;
-   2. pridať `kniznica`, overiť, že `www` je proxovaný;
+   2. pridať `kniznica` a `www` (proxované; záznam `www` predtým neexistoval);
    3. skontrolovať obe adresy;
    4. zmazať `*`;
-   5. overiť NXDOMAIN náhodného mena a znova obe adresy.
+   5. overiť, že náhodné meno nemá A/AAAA (NXDOMAIN, alebo NOERROR s prázdnou odpoveďou a NSEC s NXNAME; záznam A/AAAA = chyba), a znova obe adresy.
 3. **Pred krokom 3 – WAF:** pravidlá 1 a 2 (kap. 3), ≈ 10 min.
 4. **Pred zlúčením kroku 3:** bucket R2 (kap. 2); Workers Paid, limit výdavkov a upozornenia (kap. 7); prah rate limitingu 1 500 (kap. 4); inštalácia vo Workers Builds s `--config.ignore-pnpmfile=true` pre oba Workery (kap. 2).
 5. **Monitoring** (kap. 8), ≈ 10 min.

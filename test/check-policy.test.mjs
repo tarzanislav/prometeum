@@ -581,6 +581,11 @@ describe('pnpm-workspace.yaml (V1)', () => {
       [replace(BASE, 'engineStrict: true', 'engineStrict:\u00a0true'), /U\+00A0/],
     ];
     for (const [text, pattern] of cases) fails(text, pattern);
+    // Vzory balíkov len presne 'packages/*' (R2-I1). / Only the exact 'packages/*' pattern.
+    for (const vzor of ['../mimo/*', '**', 'packages/**', 'packages/../../x', 'site/*', 'packages/*/x', 'packages/jadro']) {
+      fails(replace(BASE, "  - 'packages/*'", `  - '${vzor}'`), /packages smie obsahovať len riadok „  - 'packages\/\*'“/, vzor);
+      fails(replace(BASE, "  - 'packages/*'", `  - 'packages/*'\n  - '${vzor}'`), /packages smie obsahovať len riadok/, `${vzor} navyše`);
+    }
     expectError(checkPnpmWorkspace(Buffer.from([0x61, 0x3a, 0xff])), /nie je platné UTF-8/, 'UTF-8');
     expectError(checkPnpmWorkspace('x: 1\n', 'a.yaml'), /^a\.yaml:1: neznámy kľúč/, 'meno súboru');
   });
@@ -663,6 +668,35 @@ describe('scripts/check-policy.mjs volá nové kontroly / wiring', () => {
       // Skripty po balíkoch (L-I2): „lab“ len v laboratóriu, „generuj“ len v dizajne. / Scripts are per package.
       await edit('packages/jadro/package.json', '"scripts": {', '"scripts": {\n    "lab": "node x.mjs",\n    "nasadenie": "node x.mjs",');
       await edit('package.json', '"scripts": {', '"scripts": {\n    "generuj": "node x.mjs",');
+      // Obchádzky lexera z 2. kola (R2-N1): eval za regexom s „/*“ po ++, -- a default a eval cez escape v mene.
+      const obchadzky = {
+        pp: "export const n = ++/[/*]/.lastIndex; export const x = eval('1'); /* */\n",
+        mm: "export const n = --/[/*]/.lastIndex; export const x = eval('1'); /* */\n",
+        default: "export default /[/*]/; export const x = eval('1'); /* */\n",
+        escape: "export const x = \\u0065val('1');\n",
+      };
+      for (const [meno, text] of Object.entries(obchadzky)) await writeFile(join(tmp, 'packages', 'jadro', 'src', `obchadzka-${meno}.ts`), text);
+      // Obchádzky 3. kola (R3-N1): každá skončí „zakázané API“, alebo „kód sa nedá rozložiť“ (nejasné „/“).
+      const spojka = "; export const s = '//*'; eval('1'); export const u = '*/'; export const r = /'/;\n";
+      const r3 = [
+        ['r3-1.ts', `const a: any = JSON.parse('{}');\nexport const x = { ...a } / 1${spojka}`],
+        ['r3-2.ts', `const n = Number('2');\nexport const x = n! / 1${spojka}`],
+        ['r3-3.ts', `const of = Number('3');\nexport const x = of / 1${spojka}`],
+        ['r3-4.ts', "export async function f(): Promise<void> {\n  for await (const x of [1]) /[/*]/.test(String(x)); eval('1'); /* */\n}\n"],
+        ['r3-5.ts', `export const x = 5 as const / 1${spojka}`],
+        ['r3-6.ts', "#!/*\neval('1');\n// */\nexport const x = 1;\n"],
+        ['r3-7.cjs', "<!-- /*\neval('1');\n--> */\nmodule.exports = 1;\n"],
+        // R3-N1b: príponové ++/-- a TS ! za nejasným slovom či „}“, BOM pred hashbangom.
+        ['r3-8.ts', `let of = Number('8');\nexport const x = of++ / 1${spojka}`],
+        ['r3-9.ts', `const of: number | undefined = Number('9');\nexport const x = of! / 1${spojka}`],
+        ['r3-10.ts', `const a: any = JSON.parse('{}');\nexport const x = { ...a }! / 1${spojka}`],
+        ['r3-11.ts', `let as = Number('11');\nexport const x = as++ / 1${spojka}`],
+        ['r3-12.ts', `let satisfies = Number('12');\nexport const x = satisfies-- / 1${spojka}`],
+        ['r3-13.cjs', "var package = 1; var x = package++ / 1; var s = '//*'; eval('1'); var u = '*/'; var r = /'/;\nmodule.exports = x;\n"],
+        ['r3-14.cjs', "var await = 1; var x = await++ / 1; var s = '//*'; eval('1'); var u = '*/'; var r = /'/;\nmodule.exports = x;\n"],
+        ['r3-15.ts', "\uFEFF#!/*\neval('1');\n// */\nexport const x = 1;\n"],
+      ];
+      for (const [meno, text] of r3) await writeFile(join(tmp, 'packages', 'jadro', 'src', `obchadzka-${meno}`), text);
 
       const bad = run();
       assert.equal(bad.status, 1, bad.stdout);
@@ -679,6 +713,14 @@ describe('scripts/check-policy.mjs volá nové kontroly / wiring', () => {
         /packages\/jadro\/package\.json: skript „nasadenie“ nie je v zozname povolených/,
         /packages\/jadro\/package\.json: skript „lab“ nie je v zozname povolených pre tento balík/,
         /- package\.json: skript „generuj“ nie je v zozname povolených pre tento balík/,
+        /obchadzka-pp\.ts: zakázané API/,
+        /obchadzka-mm\.ts: zakázané API/,
+        /obchadzka-default\.ts: zakázané API/,
+        /obchadzka-escape\.ts: zakázané API/,
+        ...[1, 2, 3, 4, 5, 6].map((n) => new RegExp(`obchadzka-r3-${n}\\.ts: (?:zakázané API|kód sa nedá rozložiť)`)),
+        /obchadzka-r3-7\.cjs: kód sa nedá rozložiť – komentár HTML/,
+        ...['8.ts', '9.ts', '10.ts', '11.ts', '12.ts', '13.cjs', '14.cjs'].map((n) => new RegExp(`obchadzka-r3-${n.replace('.', '\\.')}: kód sa nedá rozložiť – nejasné`)),
+        /obchadzka-r3-15\.ts: zakázané API/,
       ]) {
         assert.match(bad.stderr, pattern);
       }

@@ -37,6 +37,16 @@ function obalR2(env) {
   };
 }
 
+/**
+ * Hlavička riadenia = kľúč behu? Porovnanie v konštantnom čase (crypto.subtle.timingSafeEqual vo workerd) na 64
+ * znakoch hex – dĺžka je pevná, nič neprezradí (Strážca R2-I4). / Constant-time comparison of the control header.
+ */
+function jeKlucBehu(hlavicka, kluc) {
+  if (typeof hlavicka !== 'string' || !HEX_64.test(hlavicka)) return false;
+  const kodovac = new TextEncoder();
+  return crypto.subtle.timingSafeEqual(kodovac.encode(hlavicka), kodovac.encode(kluc));
+}
+
 const zlyhaneAssets = { fetch: () => Promise.reject(new Error('laboratorium: ASSETS vypadok')) };
 
 function riadenie(url) {
@@ -79,7 +89,7 @@ export default {
     if (url.hostname === RIADENIE) {
       if (typeof env.LAB_TOKEN !== 'string' || !HEX_64.test(env.LAB_TOKEN)) return new Response(null, { status: 403 });
       if (url.pathname === '/identita') return identita(url.searchParams.get('vyzva') ?? '', env.LAB_TOKEN);
-      if (request.headers.get(HLAVICKA) !== env.LAB_TOKEN) return new Response(null, { status: 403 });
+      if (!jeKlucBehu(request.headers.get(HLAVICKA), env.LAB_TOKEN)) return new Response(null, { status: 403 });
       return riadenie(url);
     }
     const obalene = { ...env, ZVEREJNENE: obalR2(env), ASSETS: nastavenie.vypadokAssets ? zlyhaneAssets : env.ASSETS };

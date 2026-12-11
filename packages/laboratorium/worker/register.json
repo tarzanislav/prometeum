@@ -12,6 +12,7 @@
     { "slug": "poskodeny", "status": "published", "languages": ["sk", "cs", "en"], "defaultLanguage": "sk", "name": { "sk": "Poškodený", "cs": "Poškozený", "en": "Damaged" } },
     { "slug": "prazdny", "status": "published", "languages": ["sk", "cs", "en"], "defaultLanguage": "sk", "name": { "sk": "Prázdny", "cs": "Prázdný", "en": "Empty" } },
     { "slug": "velky", "status": "published", "languages": ["sk", "cs", "en"], "defaultLanguage": "sk", "name": { "sk": "Veľký", "cs": "Velký", "en": "Large" } },
+    { "slug": "limity", "status": "published", "languages": ["sk", "cs", "en"], "defaultLanguage": "sk", "name": { "sk": "Limity", "cs": "Limity", "en": "Limits" } },
     { "slug": "zlacesta", "status": "published", "languages": ["sk", "cs", "en"], "defaultLanguage": "sk", "name": { "sk": "Zlá cesta", "cs": "Špatná cesta", "en": "Bad path" } }
   ]
 }
