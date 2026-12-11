@@ -686,6 +686,15 @@ describe('scripts/check-policy.mjs volá nové kontroly / wiring', () => {
         ['r3-5.ts', `export const x = 5 as const / 1${spojka}`],
         ['r3-6.ts', "#!/*\neval('1');\n// */\nexport const x = 1;\n"],
         ['r3-7.cjs', "<!-- /*\neval('1');\n--> */\nmodule.exports = 1;\n"],
+        // R3-N1b: príponové ++/-- a TS ! za nejasným slovom či „}“, BOM pred hashbangom.
+        ['r3-8.ts', `let of = Number('8');\nexport const x = of++ / 1${spojka}`],
+        ['r3-9.ts', `const of: number | undefined = Number('9');\nexport const x = of! / 1${spojka}`],
+        ['r3-10.ts', `const a: any = JSON.parse('{}');\nexport const x = { ...a }! / 1${spojka}`],
+        ['r3-11.ts', `let as = Number('11');\nexport const x = as++ / 1${spojka}`],
+        ['r3-12.ts', `let satisfies = Number('12');\nexport const x = satisfies-- / 1${spojka}`],
+        ['r3-13.cjs', "var package = 1; var x = package++ / 1; var s = '//*'; eval('1'); var u = '*/'; var r = /'/;\nmodule.exports = x;\n"],
+        ['r3-14.cjs', "var await = 1; var x = await++ / 1; var s = '//*'; eval('1'); var u = '*/'; var r = /'/;\nmodule.exports = x;\n"],
+        ['r3-15.ts', "\uFEFF#!/*\neval('1');\n// */\nexport const x = 1;\n"],
       ];
       for (const [meno, text] of r3) await writeFile(join(tmp, 'packages', 'jadro', 'src', `obchadzka-${meno}`), text);
 
@@ -710,6 +719,8 @@ describe('scripts/check-policy.mjs volá nové kontroly / wiring', () => {
         /obchadzka-escape\.ts: zakázané API/,
         ...[1, 2, 3, 4, 5, 6].map((n) => new RegExp(`obchadzka-r3-${n}\\.ts: (?:zakázané API|kód sa nedá rozložiť)`)),
         /obchadzka-r3-7\.cjs: kód sa nedá rozložiť – komentár HTML/,
+        ...['8.ts', '9.ts', '10.ts', '11.ts', '12.ts', '13.cjs', '14.cjs'].map((n) => new RegExp(`obchadzka-r3-${n.replace('.', '\\.')}: kód sa nedá rozložiť – nejasné`)),
+        /obchadzka-r3-15\.ts: zakázané API/,
       ]) {
         assert.match(bad.stderr, pattern);
       }

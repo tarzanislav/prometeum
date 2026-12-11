@@ -112,6 +112,26 @@ describe('scripts/lexer.mjs – komentáre / comments', () => {
     assert.throws(() => bezKomentarov(vzorky[6][1]), (e) => e instanceof ChybaLexera && /komentár HTML/.test(e.message));
   });
 
+  // Strážca R3-N1b: príponové ++/-- a TS ! za nejasným slovom či „}“ nesmú nejasnosť zmazať; BOM pred hashbangom.
+  it('obchádzky R3-N1b: of++, of!, {…}!, as++, satisfies--, package++ a await++ (.cjs), BOM + #! – chyba alebo eval ostane', () => {
+    const SPOJKA = " / 1; export const s = '//*'; eval('1'); export const u = '*/'; export const r = /'/;";
+    const vzorky = [
+      ['08 of++', `let of = Number('8');\nexport const x = of++${SPOJKA}`],
+      ['09 of!', `const of: number | undefined = Number('9');\nexport const x = of!${SPOJKA}`],
+      ['10 {…}!', `const a: any = JSON.parse('{}');\nexport const x = { ...a }!${SPOJKA}`],
+      ['11 as++', `let as = Number('11');\nexport const x = as++${SPOJKA}`],
+      ['12 satisfies--', `let satisfies = Number('12');\nexport const x = satisfies--${SPOJKA}`],
+      ['13 package++ .cjs', "var package = 1; var x = package++ / 1; var s = '//*'; eval('1'); var u = '*/'; var r = /'/;\nmodule.exports = x;"],
+      ['14 await++ .cjs', "var await = 1; var x = await++ / 1; var s = '//*'; eval('1'); var u = '*/'; var r = /'/;\nmodule.exports = x;"],
+      ['15 BOM + #!', "\uFEFF#!/*\neval('1');\n// */\nexport const x = 1;"],
+    ];
+    for (const [meno, text] of vzorky.slice(0, 7)) nejasne(text);
+    assert.equal(bezKomentarov(vzorky[7][1]), "\neval('1');\n\nexport const x = 1;");
+    // Za hodnotou ostáva hodnota, za novým riadkom predpona. / A value stays a value; a new line means a prefix.
+    assert.equal(bezKomentarov('x = a++! / 2 // k'), 'x = a++! / 2 ');
+    assert.equal(bezKomentarov('x = {}\n++/[/*]/.lastIndex; eval(1); /* */'), 'x = {}\n++/[/*]/.lastIndex; eval(1);  ');
+  });
+
   it('nejasné „/“ je chyba; jasné prípady (=>, x!, príponové ++, for await) nie (R3-N1)', () => {
     for (const text of [
       'x = {} / 1', 'x = of / 2', 'x = a as T / 2', 'x = 5 satisfies number / 2', 'x = a > /[/*]/.test(s)', 'x = a >> /a/',

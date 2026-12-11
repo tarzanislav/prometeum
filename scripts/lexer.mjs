@@ -83,8 +83,8 @@ export function bezKomentarov(text, { rozvinutMena = true } = {}) {
     return chyba('neukončená šablóna', od);
   };
 
-  // Hashbang na začiatku súboru je komentár (ako v JavaScripte). / A leading hashbang is a comment.
-  if (text.startsWith('#!')) {
+  // Hashbang na začiatku súboru (aj za BOM) je komentár (ako v JavaScripte). / A leading hashbang is a comment.
+  if (text.startsWith('#!') || text.startsWith('\uFEFF#!')) {
     while (i < text.length && !KONIEC_RIADKA.test(text[i])) i += 1;
   }
   while (i < text.length) {
@@ -240,9 +240,11 @@ export function bezKomentarov(text, { rozvinutMena = true } = {}) {
       // Postfix after a value on the same line keeps a value; a prefix operator expects an operand (regex).
       vystup += dalsi;
       i += 1;
-      predchadza = predchadza === 'vyraz' && !poNovomRiadku ? 'vyraz' : 'operator';
-    } else if (z === '!' && dalsi !== '=' && predchadza === 'vyraz' && !poNovomRiadku) {
-      predchadza = 'vyraz'; // TS `x!` (nie null) – hodnota, „/“ za ním delí / TS non-null assertion keeps a value
+      // Za nejasným slovom či „}“ ostáva nejasné aj príponové `of++` (Strážca R3-N1b). / Stays ambiguous after one.
+      predchadza = poNovomRiadku ? 'operator' : predchadza === 'vyraz' || predchadza === 'nejasne' ? predchadza : 'operator';
+    } else if (z === '!' && dalsi !== '=' && (predchadza === 'vyraz' || predchadza === 'nejasne') && !poNovomRiadku) {
+      // TS `x!` (nie null) – hodnota, „/“ za ním delí; `of!` či `{…}!` ostávajú nejasné (R3-N1b).
+      // A TS non-null assertion keeps the previous state: a value stays a value, an ambiguous token stays ambiguous.
     } else if (z === '>' && text[i - 2] !== '=') {
       predchadza = 'nejasne'; // porovnanie či koniec typových argumentov `<…>` / a comparison or the end of type arguments
     } else {
