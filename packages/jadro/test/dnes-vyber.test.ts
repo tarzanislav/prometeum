@@ -171,6 +171,48 @@ describe('vyberDna() – výročia', () => {
     assert.deepEqual(mena('en'), ['vsetky:John Madeup']);
   });
 
+  // Nález J-N2: renderer dostane len vybrané a publikované – bez zdrojov, návrhov a príznakov politika.
+  it('outputs only the fields the renderer needs, never sources, drafts or politician flags', () => {
+    const tajne = { zdroje: ['Archív, článok 123'] };
+    const d = data([
+      dielo('zbierka', tajne),
+      narodeny('o', 1926, 3, 15, {
+        ...tajne,
+        qid: 'Q42',
+        povolania: ['Q36180'],
+        politik: true,
+        schvalenie: 'vlastnik',
+        umrtie: { datum: datum(1990, 1, 2), denVyrocia: { mesiac: 1, den: 2 } },
+        popis: [text('sk', obsah('Popis')), text('cs', obsah('Návrh popisu'), { stav: 'navrh' })],
+        obrazok: 'img',
+      }),
+      udalost('u', { ...tajne, nazov: [text('sk', 'Udalosť'), text('cs', 'Návrh názvu', { stav: 'navrh' })] }),
+      obrazok('img', { ...tajne, alt: [text('sk', 'Kresba'), text('cs', 'Návrh altu', { stav: 'navrh' })] }),
+      citat('c', { ...tajne, preklady: [preklad('sk', 'Citát', 'la'), { ...preklad('cs', 'Návrh citátu', 'la'), stav: 'navrh' }] }),
+      prislovie('p', tajne),
+    ]);
+    const u = vyberDna('2026-03-15', 'sk', d);
+    const json = JSON.stringify(plain(u));
+    for (const zakazane of ['Archív', 'zdroje', 'Návrh', 'politik', 'schvalenie', 'slovensko', 'vaha', '"stav"']) assert.ok(!json.includes(zakazane), zakazane);
+    const o = u.vyrocia.find((v) => v.id === 'o');
+    assert.deepEqual(plain(o), {
+      id: 'o', qid: 'Q42', typ: 'osoba', povolania: ['Q36180'], kategorie: ['veda'], druh: 'narodenie',
+      datumUdalosti: { rok: 1926, mesiac: 3, den: 15, presnost: 'den', kalendar: 'gregoriansky' },
+      narodenie: { rok: 1926, mesiac: 3, den: 15, presnost: 'den', kalendar: 'gregoriansky' },
+      umrtie: { rok: 1990, mesiac: 1, den: 2, presnost: 'den', kalendar: 'gregoriansky' },
+      n: 100, skore: 8, zvyraznene: true, datum: '2026-03-15', posun: 0, meno: 'Osoba o',
+      popis: { jazyk: 'sk', text: [{ type: 'text', text: 'Popis' }], povod: 'vlastny' },
+      obrazok: {
+        id: 'img', subor: 'subor-img', sirka: 800, vyska: 600, autor: 'Neznámy kresliar', licencia: { kod: 'CC0', verzia: '1.0' }, zbierka: 'commons',
+        idSuboru: 'File:Vymyslena kresba.jpg', alt: { jazyk: 'sk', text: 'Kresba', povod: 'vlastny' },
+      },
+    });
+    assert.deepEqual(plain(u.vyrocia.find((v) => v.id === 'u')?.nazov), { jazyk: 'sk', text: 'Udalosť', povod: 'vlastny' });
+    assert.deepEqual(plain(u.citat?.original.dielo), { id: 'zbierka', nazov: 'Vymyslená zbierka', pramen: 'Vymyslené vydanie, s. 1', autori: [{ meno: 'Anonym Starý', rokUmrtia: 1850 }] });
+    assert.deepEqual(Object.keys(u.citat ?? {}), ['id', 'autor', 'pramen', 'original', 'preklad']);
+    assert.ok(hasOnlyNullPrototypes(u));
+  });
+
   it('adds an image only with a licence valid in year R and an alt text in the language', () => {
     const d = data([
       narodeny('a', 1900, 3, 15, { obrazok: 'cc0' }),
@@ -181,7 +223,7 @@ describe('vyberDna() – výročia', () => {
       obrazok('pd', { licencia: { kod: 'PD', zaklad: { druh: 'autor-zomrel', rok: 1955 } } }),
       obrazok('bezalt', { alt: [text('cs', 'Kresba')] }),
     ]);
-    const obrazky = (datumDna: string): string[] => vyberDna(datumDna, 'sk', d).vyrocia.filter((v) => v.obrazok).map((v) => `${v.id}:${v.obrazok?.zaznam.id}:${v.obrazok?.alt.text}`).sort();
+    const obrazky = (datumDna: string): string[] => vyberDna(datumDna, 'sk', d).vyrocia.filter((v) => v.obrazok).map((v) => `${v.id}:${v.obrazok?.id}:${v.obrazok?.alt.text}`).sort();
     assert.deepEqual(obrazky('2026-03-15'), ['a:cc0:Kresba', 'b:pd:Kresba']);
     assert.deepEqual(obrazky('2025-03-15'), ['a:cc0:Kresba']);
   });

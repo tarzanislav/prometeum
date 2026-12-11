@@ -69,7 +69,9 @@ function over(u: DenneUdaje, d: DnesData): void {
     assert.equal(v.zvyraznene, v.n % 10 === 0 || v.n % 25 === 0);
     if (i >= 3) assert.ok(v.skore >= 6 && v.posun === 0);
     if (i > 0 && v.posun === 0) assert.equal(u.vyrocia[i - 1]?.posun, 0);
-    if (v.zaznam.typ === 'osoba') assert.equal(v.meno, v.zaznam.mena.find((m) => m.jazyk === u.jazyk)?.text);
+    const z = podlaId.get(v.id);
+    assert.equal(v.typ, z?.typ);
+    if (z?.typ === 'osoba') assert.equal(v.meno, z.mena.find((m) => m.jazyk === u.jazyk)?.text);
     else assert.equal(v.nazov?.jazyk, u.jazyk);
     if (v.popis) assert.equal(v.popis.jazyk, u.jazyk);
   });

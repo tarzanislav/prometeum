@@ -122,6 +122,16 @@ function najdi<T extends Zaznam>(ix: Index, id: string, typ: T['typ']): T | unde
 
 // --- Licencie a texty (bod 6, 8) / Licences and texts ---
 
+/** Len vymenované a definované polia, zmrazené bez prototypu (J-N2). / Only the listed, defined fields. */
+function polia<T extends object, K extends keyof T>(zdroj: T, kluce: readonly K[]): Pick<T, K> {
+  const vysledok: Partial<Pick<T, K>> = {};
+  for (const kluc of kluce) if (zdroj[kluc] !== undefined) vysledok[kluc] = zdroj[kluc];
+  return record(vysledok) as Pick<T, K>;
+}
+
+const POLIA_DIELA = ['id', 'nazov', 'pramen', 'autori', 'prekladatel', 'rokVydania'] as const;
+const POLIA_OBRAZKA = ['id', 'subor', 'sirka', 'vyska', 'autor', 'licencia', 'zbierka', 'idSuboru', 'uvedenie', 'nazovDiela', 'upravene'] as const;
+
 /** Voľné dielo v roku R: autori aj prekladateľ zomreli najneskôr v roku R − 71, anonymné vydané najneskôr vtedy. */
 function jeVolne(dielo: Dielo, rok: number): boolean {
   const hranica = rok - PRAVIDLA_VYBERU.volneDielo;
@@ -154,7 +164,7 @@ function pouzitelny<T>(ix: Index, text: TextZaznamu<T> | undefined, rok: number)
     text: text.text,
     povod: text.povod,
     ...(text.preklad === undefined ? {} : { preklad: text.preklad }),
-    ...(dielo === undefined ? {} : { dielo }),
+    ...(dielo === undefined ? {} : { dielo: polia(dielo, POLIA_DIELA) }),
   }) as VybranyText<T>;
 }
 
@@ -183,7 +193,7 @@ function obrazok(ix: Index, id: string | undefined, jazyk: Language, rok: number
   const zaklad = o.licencia.zaklad;
   if (zaklad !== undefined && zaklad.druh !== 'uradne-dielo' && (zaklad.rok ?? rok) > rok - PRAVIDLA_VYBERU.volneDielo) return undefined;
   const alt = vJazyku(ix, o.alt, jazyk, rok);
-  return alt === undefined ? undefined : record({ zaznam: o, alt });
+  return alt === undefined ? undefined : record({ ...polia(o, POLIA_OBRAZKA), alt });
 }
 
 // --- Väzby / Bindings ---
@@ -338,9 +348,10 @@ function vyrociaDna(ix: Index, d: Den, jazyk: Language, nahlasenia: Nahlasenie[]
       const obr = obrazok(ix, k.zaznam.obrazok, jazyk, den.rok);
       vysledok.push(
         record({
-          id: k.zaznam.id,
-          zaznam: k.zaznam,
+          ...polia(k.zaznam, ['id', 'qid', 'typ', 'povolania', 'kategorie']),
           druh: k.druh,
+          datumUdalosti: k.datum,
+          ...(k.zaznam.typ === 'osoba' ? { ...(k.zaznam.narodenie === undefined ? {} : { narodenie: k.zaznam.narodenie.datum }), ...(k.zaznam.umrtie === undefined ? {} : { umrtie: k.zaznam.umrtie.datum }) } : {}),
           n,
           skore: skoreVyrocia(k.zaznam, n),
           zvyraznene: n % 10 === 0 || n % 25 === 0,
@@ -363,7 +374,7 @@ function vyrociaDna(ix: Index, d: Den, jazyk: Language, nahlasenia: Nahlasenie[]
   const prijate: VyrocieDna[] = [];
   const odlozene: VyrocieDna[] = [];
   for (const v of dnesne) {
-    const kategoria = v.zaznam.kategorie[0] as string;
+    const kategoria = v.kategorie[0] as string;
     const pocet = pocty.get(kategoria) ?? 0;
     if (pocet < PRAVIDLA_VYBERU.zKategorie) {
       pocty.set(kategoria, pocet + 1);
@@ -635,7 +646,7 @@ function vyber(ix: Index, d: Den, jazyk: Language, predbezne: Predbezne): DenneU
   const citaty = new Map<string, CitatDna>();
   for (const c of zoznam<Extract<Zaznam, { typ: 'citat' }>>(ix, 'citat')) {
     const texty = originalAPreklad(ix, c, jazyk, rok);
-    if (texty !== undefined) citaty.set(c.id, record({ id: c.id, zaznam: c, ...texty }) as CitatDna);
+    if (texty !== undefined) citaty.set(c.id, record({ ...polia(c, ['id', 'autor', 'pramen', 'rok']), ...texty }) as CitatDna);
   }
   const citatId = rotacia(ix, predbezne, 'citat', jazyk, dnes, d, kandidatiRotacie(ix, zoznam<Extract<Zaznam, { typ: 'citat' }>>(ix, 'citat'), citaty, d, 1, (c) => c.original.jazyk), nahlasenia);
 

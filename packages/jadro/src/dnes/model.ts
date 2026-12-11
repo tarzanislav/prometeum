@@ -590,6 +590,19 @@ export interface Nahlasenie {
   readonly kod: KodNahlasenia;
 }
 
+// Výstup výberu nesie len polia, ktoré renderer potrebuje – nikdy `zdroje` („len v D1“), texty iných jazykov,
+// návrhy, `politik` ani `schvalenie` (nález Strážcu J-N2). / The output carries only what the renderer needs.
+
+/** Voľné dielo pre uvedenie pod textom. / A free work, for the attribution under a text. */
+export interface DieloDna {
+  readonly id: string;
+  readonly nazov: string;
+  readonly pramen: string;
+  readonly autori: readonly AutorDiela[];
+  readonly prekladatel?: AutorDiela;
+  readonly rokVydania?: number;
+}
+
 /** Text vybraný pre jazyk stránky. / A text picked for the page language. */
 export interface VybranyText<T = string> {
   readonly jazyk: JazykTextu;
@@ -597,13 +610,22 @@ export interface VybranyText<T = string> {
   readonly povod: Povod;
   readonly preklad?: PrekladInfo;
   /** zápis vo voľnom diele / the free work the text comes from */
-  readonly dielo?: Dielo;
+  readonly dielo?: DieloDna;
 }
 
 export interface VyrocieDna {
   readonly id: string;
-  readonly zaznam: Osoba | Udalost;
+  readonly qid?: string;
+  readonly typ: 'osoba' | 'udalost';
   readonly druh: DruhVyrocia;
+  /** dátum udalosti tohto výročia s presnosťou a kalendárom / the date of the event */
+  readonly datumUdalosti: DatumUdalosti;
+  /** osoba: dátumy narodenia a úmrtia pre roky v riadku osoby / a person's birth and death dates */
+  readonly narodenie?: DatumUdalosti;
+  readonly umrtie?: DatumUdalosti;
+  /** povolania (QID) / occupations */
+  readonly povolania?: readonly string[];
+  readonly kategorie: readonly Kategoria[];
   /** koľké výročie / which anniversary */
   readonly n: number;
   readonly skore: number;
@@ -621,9 +643,20 @@ export interface VyrocieDna {
   readonly obrazok?: ObrazokDna;
 }
 
+/** Obrázok: súbor s rozmermi, alt v jazyku stránky a polia uvedenia (bod 6). / An image with its attribution. */
 export interface ObrazokDna {
-  readonly zaznam: Obrazok;
+  readonly id: string;
+  readonly subor: string;
+  readonly sirka: number;
+  readonly vyska: number;
   readonly alt: VybranyText;
+  readonly autor: string;
+  readonly licencia: LicenciaObrazkaInfo;
+  readonly zbierka: Obrazok['zbierka'];
+  readonly idSuboru: string;
+  readonly uvedenie?: string;
+  readonly nazovDiela?: string;
+  readonly upravene?: boolean;
 }
 
 export interface MeninyDna {
@@ -664,7 +697,9 @@ export interface RadaDna {
 
 export interface CitatDna {
   readonly id: string;
-  readonly zaznam: Citat;
+  readonly autor: Citat['autor'];
+  readonly pramen: string;
+  readonly rok?: number;
   readonly original: VybranyText;
   readonly preklad?: VybranyText;
 }

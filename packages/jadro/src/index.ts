@@ -199,6 +199,7 @@ export type {
   DailyIssueCode,
   DatumUdalosti,
   DenneUdaje,
+  DieloDna,
   DnesData,
   DnesIssue,
   DnesResult,
