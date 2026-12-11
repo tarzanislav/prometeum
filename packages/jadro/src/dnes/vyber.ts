@@ -382,10 +382,17 @@ function padneNa(den: MesiacDen, d: Den): boolean {
   return den.mesiac === 2 && den.den === 29 && d.mesiac === 2 && d.den === 28 && !jePrestupny(d.rok, 'gregoriansky');
 }
 
-/** Koľké výročie v roku R (pred Kr. o 1 menej; juliánsky dátum po reforme podľa prevodu). / Which anniversary. */
-export function poradieVyrocia(datum: DatumUdalosti, rok: number): number {
-  const rokUdalosti =
-    datum.mesiac !== undefined && datum.den !== undefined ? pravidloDnaVyrocia(datum.rok, datum.mesiac, datum.den, datum.kalendar).rok : datum.rok;
+/**
+ * Koľké výročie v roku R (pred Kr. o 1 menej). Juliánsky dátum po reforme sa ráta z roku prevodu – ak redaktor
+ * ponechal pôvodný (juliánsky) deň výročia, z pôvodného roku (J-N8: 25. 12. 1800 J sa cez Nový rok neposunie).
+ * Which anniversary in year R; a kept Julian anniversary day counts from the original year.
+ */
+export function poradieVyrocia(datum: DatumUdalosti, rok: number, denVyrocia?: MesiacDen): number {
+  let rokUdalosti = datum.rok;
+  if (datum.mesiac !== undefined && datum.den !== undefined) {
+    const povodnyDen = denVyrocia !== undefined && denVyrocia.mesiac === datum.mesiac && denVyrocia.den === datum.den;
+    if (!povodnyDen) rokUdalosti = pravidloDnaVyrocia(datum.rok, datum.mesiac, datum.den, datum.kalendar).rok;
+  }
   return rok - rokUdalosti - (rokUdalosti < 0 ? 1 : 0);
 }
 
@@ -417,7 +424,7 @@ function vyrociaDna(ix: Index, d: Den, jazyk: Language, nahlasenia: Nahlasenie[]
     const vysledok: VyrocieDna[] = [];
     for (const k of kandidati) {
       if (!padneNa(k.den, den)) continue;
-      const n = poradieVyrocia(k.datum, den.rok);
+      const n = poradieVyrocia(k.datum, den.rok, k.den);
       if (n < 1) {
         if (posun === 0) nahlasenia.push(record({ id: k.zaznam.id, kod: 'vyrocie.rokNeskor' as const }));
         continue;

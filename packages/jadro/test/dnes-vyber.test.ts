@@ -135,6 +135,16 @@ describe('vyberDna() – výročia', () => {
     assert.deepEqual(vyrocia(vyberDna('2026-01-06', 'sk', d)), ['o 225 4 !']);
   });
 
+  // Nález J-N8: ponechaný juliánsky deň cez Nový rok sa ráta z pôvodného roku. / A kept Julian day across New Year.
+  it('counts a kept Julian anniversary day from the original year', () => {
+    const jul = { rok: 1800, mesiac: 12, den: 25, presnost: 'den', kalendar: 'juliansky' } as const;
+    assert.equal(poradieVyrocia(jul, 2026, { mesiac: 12, den: 25 }), 226);
+    assert.equal(poradieVyrocia(jul, 2026, { mesiac: 1, den: 6 }), 225);
+    assert.equal(poradieVyrocia({ ...jul, mesiac: 3, den: 1 }, 2026, { mesiac: 3, den: 1 }), 226);
+    const d = data([osoba('o', { narodenie: { datum: datum(1800, 12, 25, { kalendar: 'juliansky' }), denVyrocia: { mesiac: 12, den: 25 } } })]);
+    assert.deepEqual(vyrocia(vyberDna('2026-12-25', 'sk', d)), ['o 226 0']);
+  });
+
   it('leaves out and reports events in year R or later; only day precision counts', () => {
     const d = data([narodeny('a', 2026, 3, 15), narodeny('b', 2030, 3, 15), narodeny('c', 2025, 3, 15), osoba('m', { narodenie: { datum: datum(1900, 3) } })]);
     const u = vyberDna('2026-03-15', 'sk', d);
