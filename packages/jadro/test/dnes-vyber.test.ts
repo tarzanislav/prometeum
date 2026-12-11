@@ -390,6 +390,44 @@ describe('vyberDna() – rotácia', () => {
     assert.ok(pomer < LINEARNE, pomer.toFixed(2));
   });
 
+  // Nález J-N1: pokazený odkaz sa nahlási, otázka na nepublikovaný záznam sa vyradí. / Broken references.
+  it('reports broken references and leaves out questions about unpublished records', () => {
+    const svaty = { id: 's', typ: 'svaty', stav: 'publikovane', meno: [text('sk', 'Svätý')], dni: [{ tradicia: 'vseobecna', mesiac: 3, den: 15 }] };
+    const relay = (dieloId: string): Json => ({ ...preklad('sk', 'Citát', 'la'), preklad: { z: 'la', prekladatel: 'redakcia', druh: 'volny', skratene: false, sprostredkujuci: { jazyk: 'de', dielo: dieloId }, kontrola: { vysledok: 'neporovnane-nedostupne', datum: '2026-12-01' } } });
+    const d = data([
+      dielo(),
+      dielo('navrh-diela', { stav: 'navrh' }),
+      svaty,
+      narodeny('bez-obrazka', 1900, 3, 15, { obrazok: 'nikde' }),
+      narodeny('obrazok-iny-typ', 1901, 3, 15, { obrazok: 'zbierka' }),
+      narodeny('v-poriadku', 1902, 3, 15),
+      pranostika('bez-diela', [{ typ: 'den', mesiac: 3, den: 15, kalendar: 'gregoriansky' }], { original: ludovy('sk', 'P', 'navrh-diela') }),
+      pranostika('bez-svateho', [{ typ: 'svaty', svaty: 'nikto' }]),
+      pranostika('so-svatym', [{ typ: 'svaty', svaty: 's' }]),
+      citat('relay', { preklady: [relay('chyba')] }),
+      // Nepublikovaný text s pokazeným odkazom nevadí. / A draft text with a broken reference does not count.
+      prislovie('navrh-textu', { preklady: [text('cs', 'P', { povod: 'volne-dielo', dielo: 'nikde', stav: 'navrh' })] }),
+      otazka('q-navrh', { vazba: 'stary' }),
+      otazka('q-vyradeny', { vazba: 'vyradeny' }),
+      otazka('q-nikde', { vazba: 'nikde' }),
+      otazka('q-ok', { vazba: 'v-poriadku' }),
+      narodeny('stary', 1900, 1, 1, { stav: 'navrh' }),
+      narodeny('vyradeny', 1900, 1, 1, { stav: 'vyradene', dovod: 'Chyba' }),
+      otazka('vyradena', { vazba: 'nikde', stav: 'vyradene', dovod: 'Chyba' }),
+    ]);
+    const u = vyberDna('2026-03-15', 'sk', d);
+    assert.deepEqual(
+      plain(u.nahlasenia).filter((n) => n.kod === 'odkaz.chyba').map((n) => n.id),
+      ['bez-diela', 'bez-obrazka', 'bez-svateho', 'obrazok-iny-typ', 'q-navrh', 'q-nikde', 'q-vyradeny', 'relay'],
+    );
+    assert.equal(u.otazka?.id, 'q-ok');
+    assert.equal(u.vyrocia.find((v) => v.id === 'bez-obrazka')?.obrazok, undefined);
+    assert.deepEqual(u.pranostiky.filter((p) => p.druh === 'den').map((p) => p.id), ['so-svatym']);
+    // Bez otázky s platnou väzbou ide rotácia, nikdy otázka na nepublikovaný záznam. / Never an unpublished binding.
+    const bez = data([narodeny('stary', 1900, 1, 1, { stav: 'navrh' }), otazka('q-navrh', { vazba: 'stary' })]);
+    assert.equal(vyberDna('2026-03-15', 'sk', bez).otazka, null);
+  });
+
   it('replaces a retired record of a frozen day and reports it', () => {
     const rozpis = [{ druh: 'rada', jazyk: 'sk', kluc: '2026-12-09', id: 'x', pripnute: false }];
     const u = vyberDna('2026-12-09', 'sk', data([rada('x', { stav: 'vyradene', dovod: 'Chyba' }), rada('y')], rozpis));

@@ -576,7 +576,11 @@ export type DnesResult =
 
 // --- Výsledok výberu dňa / The day's selection ---
 
-/** Nahlásenie výberu (záznam vynechaný pre daný deň). / A selection notice: a record left out for the day. */
+/**
+ * Nahlásenie výberu: záznam vynechaný pre daný deň, konflikt menín, neplatný zápis rozpisu, alebo publikovaný záznam
+ * s odkazom na chýbajúci či nepublikovaný záznam (`odkaz.chyba`, každý deň, kým sa neopraví).
+ * A selection notice: a record left out for the day, a conflict, an invalid schedule entry or a broken reference.
+ */
 export const NAHLASENIA_VYBERU = Object.freeze([
   'vyrocie.rokNeskor',
   'meniny.konflikt',

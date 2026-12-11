@@ -78,6 +78,87 @@ interface Index {
   readonly rozpis: ReadonlyMap<string, PolozkaRozpisu>;
   /** druh + jazyk → id → kľúče rozpisu (zoradené) / shown keys per kind, language and id */
   readonly historia: ReadonlyMap<string, ReadonlyMap<string, readonly string[]>>;
+  /** publikované záznamy s odkazom na chýbajúci, nepublikovaný či iný typ záznamu (podľa id) / broken references */
+  readonly chybneOdkazy: readonly string[];
+}
+
+interface Odkaz {
+  readonly id: string;
+  /** očakávaný typ; bez typu = ktorýkoľvek publikovaný záznam / the expected type, or any */
+  readonly typ?: Zaznam['typ'];
+}
+
+/**
+ * Odkazy záznamu na iné záznamy: obrázok, voľné dielo publikovaného textu a jeho sprostredkujúceho prekladu,
+ * svätý vo väzbe, väzba otázky. / The references of a record to other records.
+ */
+function odkazyZaznamu(z: Zaznam): Odkaz[] {
+  const odkazy: Odkaz[] = [];
+  const texty = (...zoznamy: (readonly TextZaznamu<unknown>[] | TextZaznamu<unknown> | undefined)[]): void => {
+    for (const zoznam of zoznamy) {
+      for (const t of zoznam === undefined ? [] : Array.isArray(zoznam) ? zoznam : [zoznam as TextZaznamu<unknown>]) {
+        if (t.stav !== 'publikovane') continue;
+        if (t.dielo !== undefined) odkazy.push({ id: t.dielo, typ: 'dielo' });
+        if (t.preklad?.sprostredkujuci !== undefined) odkazy.push({ id: t.preklad.sprostredkujuci.dielo, typ: 'dielo' });
+      }
+    }
+  };
+  const vazby = (zoznam: readonly Vazba[] | undefined): void => {
+    for (const v of zoznam ?? []) if (v.typ === 'svaty') odkazy.push({ id: v.svaty, typ: 'svaty' });
+  };
+  switch (z.typ) {
+    case 'osoba':
+    case 'udalost':
+      if (z.obrazok !== undefined) odkazy.push({ id: z.obrazok, typ: 'obrazok' });
+      texty(z.popis, z.typ === 'udalost' ? z.nazov : undefined);
+      break;
+    case 'pamatny-den':
+      texty(z.nazov);
+      vazby([z.vazba]);
+      break;
+    case 'meniny':
+      texty(z.sviatok);
+      break;
+    case 'meno':
+      texty(z.povod);
+      break;
+    case 'svaty':
+      texty(z.meno);
+      break;
+    case 'pranostika':
+      texty(z.original, z.preklady);
+      vazby(z.vazby);
+      break;
+    case 'prislovie':
+    case 'citat':
+      texty(z.original, z.preklady);
+      vazby(z.sezona);
+      break;
+    case 'rada':
+      texty(z.vysvetlenie);
+      vazby(z.sezona);
+      break;
+    case 'anekdota':
+      texty(z.texty);
+      vazby(z.sezona);
+      break;
+    case 'otazka':
+      if (z.vazba !== undefined) odkazy.push({ id: z.vazba });
+      vazby(z.sezona);
+      break;
+    case 'obrazok':
+      texty(z.alt);
+      break;
+    default:
+      break;
+  }
+  return odkazy;
+}
+
+/** Ukazuje odkaz na publikovaný záznam očakávaného typu? / Does a reference point to a published record? */
+function platnyOdkaz(podlaId: ReadonlyMap<string, Zaznam>, odkaz: Odkaz): boolean {
+  const ciel = podlaId.get(odkaz.id);
+  return ciel !== undefined && ciel.stav === 'publikovane' && (odkaz.typ === undefined || ciel.typ === odkaz.typ);
 }
 
 const INDEXY = new WeakMap<DnesData, Index>();
@@ -105,7 +186,10 @@ function index(data: DnesData): Index {
     skupina.set(p.id, kluce);
     historia.set(`${p.druh} ${p.jazyk}`, skupina);
   }
-  const vysledok: Index = { podlaId, typy, rozpis, historia };
+  // Pokazené odkazy sa nahlásia (bod 5: „vynechá a nahlási“), J-N1. / Broken references are reported.
+  const chybneOdkazy: string[] = [];
+  for (const z of data.zaznamy) if (z.stav === 'publikovane' && !odkazyZaznamu(z).every((o) => platnyOdkaz(podlaId, o))) chybneOdkazy.push(z.id);
+  const vysledok: Index = { podlaId, typy, rozpis, historia, chybneOdkazy };
   INDEXY.set(data, vysledok);
   return vysledok;
 }
@@ -620,7 +704,8 @@ export function vyberOkno(od: string, pocet: number, jazyk: Language, data: Dnes
 /** Výber jedného dňa; zapíše jeho rotácie do `predbezne`. / One day's selection; records its picks. */
 function vyber(ix: Index, d: Den, jazyk: Language, predbezne: Predbezne): DenneUdaje {
   const rok = d.rok;
-  const nahlasenia: Nahlasenie[] = [];
+  // Každý publikovaný záznam s pokazeným odkazom (obrázok, dielo, svätý, väzba otázky). / Broken references.
+  const nahlasenia: Nahlasenie[] = ix.chybneOdkazy.map((id) => record({ id, kod: 'odkaz.chyba' as const }));
   const narod = NAROD_JAZYKA[jazyk];
 
   const vyrocia = vyrociaDna(ix, d, jazyk, nahlasenia);
@@ -674,7 +759,9 @@ function vyber(ix: Index, d: Den, jazyk: Language, predbezne: Predbezne): DenneU
   const viazane = new Set<string>();
   for (const o of zoznam<Extract<Zaznam, { typ: 'otazka' }>>(ix, 'otazka')) {
     const znenie = o.znenia.find((z) => z.jazyk === jazyk && z.stav === 'publikovane');
-    if (znenie === undefined) continue;
+    // Otázka len z našich overených dát: väzba na nepublikovaný či vyradený záznam ju vyradí (J-N1).
+    // A question bound to an unpublished or retired record is left out.
+    if (znenie === undefined || (o.vazba !== undefined && !platnyOdkaz(ix.podlaId, { id: o.vazba }))) continue;
     otazky.set(o.id, record({ id: o.id, znenie, ...(o.vazba === undefined ? {} : { vazba: o.vazba }) }) as OtazkaDna);
     if (o.vazba !== undefined && dnesne.has(o.vazba)) viazane.add(o.id);
   }
