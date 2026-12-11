@@ -450,7 +450,8 @@ describe('vyberDna() – rotácia', () => {
     const rozpis = [{ druh: 'anekdota', jazyk: 'sk', kluc: '2026-W50', id: 'd', pripnute: true }];
     assert.equal(vyberDna('2026-12-13', 'sk', data(zaznamy, rozpis)).anekdota?.id, 'd');
     assert.equal(vyberDna('2026-12-13', 'sk', data([anekdota('a', { sezona: [{ typ: 'den', mesiac: 12, den: 13, kalendar: 'gregoriansky' }] }), anekdota('b')])).anekdota?.id, 'a');
-    assert.equal(vyberDna('2026-12-13', 'sk', data([anekdota('a', { podla: undefined })])).anekdota?.podla, undefined);
+    const volna = anekdota('a', { podla: undefined, texty: [text('sk', obsah('Z voľného diela'), { povod: 'volne-dielo', dielo: 'zbierka' })] });
+    assert.equal(vyberDna('2026-12-13', 'sk', data([dielo(), volna])).anekdota?.podla, undefined);
   });
 
   it('prefers a question bound to a record shown today', () => {

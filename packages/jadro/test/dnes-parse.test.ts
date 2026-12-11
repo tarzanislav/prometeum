@@ -278,6 +278,10 @@ describe('parseDnes() – chyby záznamov', () => {
     assert.deepEqual(chyby(citat('a', { original: text('la', 'x', { povod: 'preklad', preklad: prekladInfo('sk') }) })), ['/zaznamy/0/original/povod license.notAllowed']);
     assert.deepEqual(chyby(anekdota('a', { texty: [text('sk', obsah('x'), { povod: 'ludova', dielo: 'z' })] })), ['/zaznamy/0/texty/0/povod license.notAllowed']);
     assert.deepEqual(chyby(prislovie('a', { original: text('sk', 'x', { povod: 'ludova' }) })), ['/zaznamy/0/original/dielo license.workMissing']);
+    // Nález J-N3: prerozprávaná anekdota bez údaja „Podľa:“ neprejde. / A retold anecdote needs its source.
+    assert.deepEqual(chyby(anekdota('a', { podla: undefined })), ['/zaznamy/0/podla license.sourceMissing']);
+    assert.deepEqual(chyby(anekdota('a', { podla: undefined, texty: [text('sk', obsah('Z diela'), { povod: 'volne-dielo', dielo: 'z' }), preklad('cs', obsah('Preklad'))] })), ['/zaznamy/0/podla license.sourceMissing']);
+    data([dielo(), anekdota('b', { podla: undefined, texty: [text('sk', obsah('Z diela'), { povod: 'volne-dielo', dielo: 'zbierka' })] })]);
     assert.deepEqual(chyby(prislovie('a', { original: text('sk', 'x', { povod: 'ludova', dielo: 'z', preklad: prekladInfo('cs') }) })), ['/zaznamy/0/original/preklad translation.infoNotAllowed']);
     assert.deepEqual(chyby(prislovie('a', { preklady: [text('cs', 'x', { povod: 'preklad' })] })), ['/zaznamy/0/preklady/0/preklad translation.infoMissing']);
     assert.deepEqual(chyby(prislovie('a', { preklady: [text('cs', 'x', { povod: 'preklad', preklad: prekladInfo('cs') })] })), ['/zaznamy/0/preklady/0/preklad/z translation.sameLanguage']);

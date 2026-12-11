@@ -549,6 +549,7 @@ export const DAILY_ISSUE_CODES = Object.freeze([
   'license.basisNotAllowed',
   'license.titleMissing',
   'license.workMissing',
+  'license.sourceMissing',
   'translation.infoMissing',
   'translation.infoNotAllowed',
   'translation.sameLanguage',

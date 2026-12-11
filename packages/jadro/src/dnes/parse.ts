@@ -501,16 +501,16 @@ const rada: Citac = (f, c, path) => ({
 
 /**
  * Anekdota len prerozprávaná vlastnými slovami (s údajom „Podľa:“), z voľného diela alebo jeho preklad. Doslovné
- * zverejnenie z vydania s licenciou je pozastavené (bod 6) – iný pôvod odmietne `license.notAllowed`.
- * Anecdotes: own retelling, a free work or its translation only; verbatim licensed text is suspended.
+ * zverejnenie z vydania s licenciou je pozastavené (bod 6) – iný pôvod odmietne `license.notAllowed`. Prerozprávaný
+ * text (vlastný či jeho preklad) musí mať presný bibliografický údaj `podla` (J-N3); renderer podľa neho určí licenciu.
+ * Anecdotes: own retelling, a free work or its translation only; a retelling needs its exact source.
  */
-const anekdota: Citac = (f, c, path) => ({
-  ...spolocne(f, c, path),
-  typ: 'anekdota',
-  texty: f.need('texty', dlhy(LIMITY_DNES.anekdota, ['vlastny', 'preklad', 'volne-dielo'])),
-  podla: f.may('podla', nazov),
-  sezona: f.may('sezona', vazby(0)),
-});
+const anekdota: Citac = (f, c, path) => {
+  const zaklad = spolocne(f, c, path);
+  const texty = f.need('texty', dlhy(LIMITY_DNES.anekdota, ['vlastny', 'preklad', 'volne-dielo']));
+  if (texty?.some((t) => VLASTNE.includes(t.povod)) === true && !f.has('podla')) chyba(c, `${path}/podla`, 'license.sourceMissing');
+  return { ...zaklad, typ: 'anekdota', texty, podla: f.may('podla', nazov), sezona: f.may('sezona', vazby(0)) };
+};
 
 const autorCitatu = objekt<{ readonly meno: string; readonly qid?: string }>(['meno', 'qid'], (f) => ({ meno: f.need('meno', meno), qid: f.may('qid', qid) }));
 
