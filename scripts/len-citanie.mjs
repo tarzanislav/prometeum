@@ -3,11 +3,13 @@
 // env.ZVEREJNENE.get(…); `env` z index.ts neodíde inak než po poliach ASSETS, PLATFORM_DOMAIN a ZVEREJNENE.get;
 // nikde list, viacdielne nahrávanie, import tlače či laboratória, `cloudflare:` (globálne env), dynamický import,
 // `globalThis[…]` ani escape, ktorý by meno skryl; v index.ts ani put a delete. Vstup Workera je pripnutý na
-// src/index.ts (scripts/retazec.mjs). Chráni pred omylom a jednoduchým obídením – skutočne len-čitateľný prístup
-// rozhodne M1-6 (ADR-0016, bod 8). Zmena tohto súboru je trieda R3.
+// src/index.ts (scripts/retazec.mjs). Chráni len pred omylom, nie je to bezpečnostná hranica: zámerné obídenie
+// (napr. `Reflect.get(arguments[1], …)`, Strážca R3-N2) zastaví revízia R3. Skutočné len-čítanie (verejný Worker bez
+// väzby so zápisom) príde v M1-6 pred prvým zápisom do R2 (ADR-0016, bod 8). Zmena tohto súboru je trieda R3.
 // The public Worker only reads R2: the binding appears only as env.ZVEREJNENE.get(…) in src/index.ts and env never
 // leaves index.ts in any other form; no list, multipart upload, printer or lab import, cloudflare: module, dynamic
-// import, globalThis[…] or escapes anywhere. Guards against mistakes and simple bypasses. Risk class R3.
+// import, globalThis[…] or escapes anywhere. Guards against mistakes only – not a security boundary; real read-only
+// access comes in M1-6 before the first write to R2. Risk class R3.
 import { bezKomentarov } from './lexer.mjs';
 
 export { bezKomentarov };
