@@ -129,6 +129,12 @@ export const LIMITY_DNES = Object.freeze({
   posun: 70,
 });
 
+/**
+ * Povolania politika (QID Wikidata), pri ktorých parseDnes() vynúti `politik: true` (bod 8, J-N7). Uzavretý zoznam –
+ * rozšírenie je zmena triedy R3. / Occupations that force the politician flag; a closed list.
+ */
+export const POLITICKE_POVOLANIA: readonly string[] = Object.freeze(['Q82955']);
+
 /** Účel čítania v parseDnes(): import (zápis) alebo čítanie pre tlač. / Why parseDnes() reads its input. */
 export const UCELY_DNES = Object.freeze(['import', 'tlac'] as const);
 export type UcelDnes = (typeof UCELY_DNES)[number];
@@ -533,6 +539,7 @@ export const DAILY_ISSUE_CODES = Object.freeze([
   'daily.nameDayEmpty',
   'daily.validityInvalid',
   'daily.politicianNotApproved',
+  'daily.politicianUndeclared',
   'daily.hashInvalid',
   'daily.scriptNotAllowed',
   'date.yearZero',

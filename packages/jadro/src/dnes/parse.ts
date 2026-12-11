@@ -27,6 +27,7 @@ import {
   LICENCIE_OBRAZKOV,
   LIMITY_DNES,
   METODY,
+  POLITICKE_POVOLANIA,
   POHYBLIVE_ZAKLADY,
   POVODY,
   PRESNOSTI,
@@ -390,9 +391,13 @@ const osoba: Citac = (f, c, path) => {
   const politik = f.need('politik', bool);
   const schvalenie = f.may('schvalenie', oneOf(['vlastnik'] as const), politik === true);
   const zaklad = spolocne(f, c, path) as { stav?: string };
-  // Žijúci politik bez schválenia vlastníka nesmie byť publikovaný (bod 8). / Living politicians need approval.
-  if (politik === true && !f.has('umrtie') && schvalenie === undefined && zaklad.stav === 'publikovane') chyba(c, path, 'daily.politicianNotApproved');
-  return { ...zaklad, typ: 'osoba', mena: f.need('mena', texty(menoOsoby)), ...vyrocie(f), narodenie, umrtie, politik, schvalenie };
+  const polia = vyrocie(f) as { povolania?: readonly string[] };
+  // Povolanie politika z uzavretého zoznamu jadra vynúti príznak (J-N7). / A politician's occupation needs the flag.
+  if (politik === false && polia.povolania?.some((q) => POLITICKE_POVOLANIA.includes(q)) === true) chyba(c, `${path}/politik`, 'daily.politicianUndeclared');
+  // Žijúci politik bez schválenia vlastníka ostane návrhom (bod 8): nie overený ani publikovaný.
+  // A living politician without the owner's approval stays a draft (or is retired).
+  if (politik === true && !f.has('umrtie') && schvalenie === undefined && (zaklad.stav === 'publikovane' || zaklad.stav === 'overene')) chyba(c, path, 'daily.politicianNotApproved');
+  return { ...zaklad, typ: 'osoba', mena: f.need('mena', texty(menoOsoby)), ...polia, narodenie, umrtie, politik, schvalenie };
 };
 
 const udalost: Citac = (f, c, path) => {

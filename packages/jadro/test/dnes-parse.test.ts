@@ -196,6 +196,11 @@ describe('parseDnes() – chyby záznamov', () => {
     assert.deepEqual(chyby(osoba('a', { politik: true })), ['/zaznamy/0 daily.politicianNotApproved']);
     assert.deepEqual(chyby(osoba('a', { schvalenie: 'vlastnik' })), ['/zaznamy/0/schvalenie section.fieldNotAllowed']);
     assert.deepEqual(chyby(osoba('a', { politik: true, schvalenie: 'redaktor' })), ['/zaznamy/0/schvalenie option.invalid', '/zaznamy/0 daily.politicianNotApproved']);
+    // Nález J-N7: bez schválenia len návrh či vyradený, povolanie politika vynúti príznak. / Politicians.
+    assert.deepEqual(chyby(osoba('a', { politik: true, stav: 'overene' })), ['/zaznamy/0 daily.politicianNotApproved']);
+    data([osoba('c', { politik: true, stav: 'vyradene', dovod: 'Bez schválenia' }), osoba('d', { politik: true, schvalenie: 'vlastnik', stav: 'overene' })]);
+    assert.deepEqual(chyby(osoba('a', { povolania: ['Q36180', 'Q82955'] })), ['/zaznamy/0/politik daily.politicianUndeclared']);
+    data([osoba('e', { povolania: ['Q82955'], politik: true, stav: 'navrh' })]);
     // Návrh žijúceho politika ani zosnulý politik schválenie nepotrebujú. / Drafts and deceased politicians pass.
     data([osoba('a', { politik: true, stav: 'navrh' }), osoba('b', { politik: true, umrtie: { datum: datum(1950) } })]);
   });
