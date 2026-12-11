@@ -29,6 +29,7 @@ import {
   PRESNOSTI,
   ROCNE_OBDOBIA,
   STAVY,
+  STROPY_DNES,
   TYPY_ZAZNAMOV,
   VAZBY,
   VERZIE_LICENCII,
@@ -53,6 +54,7 @@ import type {
   Povod,
   PrekladInfo,
   TextZaznamu,
+  UcelDnes,
   UdalostOsoby,
   Vazba,
   Zaznam,
@@ -681,10 +683,12 @@ function zlyhanie(issues: readonly DnesIssue[]): DnesResult {
 /**
  * Overí nedôveryhodné dáta „Dnes“ `{ zaznamy: [...], rozpis: [...] }` (výsledok JSON.parse; API obmedzí telo na
  * 8 MiB ešte pred JSON.parse). Neplatné záznamy a položky rozpisu sa vynechajú a nahlásia (JSON Pointer a kód),
- * duplicitné id sa vyradia všetky. Nikdy nevyhodí výnimku.
+ * duplicitné id sa vyradia všetky. Nikdy nevyhodí výnimku. `ucel` určí stropy počtov (STROPY_DNES): predvolený je
+ * prísnejší `import`; tlač číta len publikované záznamy a rozpis podľa zmluvy v STROPY_DNES s `ucel: 'tlac'`.
  * Validates untrusted daily data; invalid records are skipped and reported, duplicate ids all dropped. Never throws.
  */
-export function parseDnes(vstup: unknown): DnesResult {
+export function parseDnes(vstup: unknown, moznosti?: { readonly ucel?: UcelDnes }): DnesResult {
+  const strop = moznosti?.ucel === 'tlac' ? STROPY_DNES.tlac : STROPY_DNES.import;
   const c = new Checker(KONTEXT);
   let zaznamy: readonly unknown[] | undefined;
   let rozpis: readonly unknown[] | undefined;
@@ -695,8 +699,8 @@ export function parseDnes(vstup: unknown): DnesResult {
       zaznamy = c.block((v) => asArray(v, field(root, 'zaznamy'), '/zaznamy'));
       rozpis = c.block((v) => asArray(v, field(root, 'rozpis'), '/rozpis'));
       // Počty pred prechodom – obrovské pole sa neprechádza. / Counts are checked before iterating.
-      if (zaznamy !== undefined && zaznamy.length > LIMITY_DNES.zaznamy) chyba(c, '/zaznamy', 'daily.tooManyRecords');
-      if (rozpis !== undefined && rozpis.length > LIMITY_DNES.rozpis) chyba(c, '/rozpis', 'schedule.tooManyEntries');
+      if (zaznamy !== undefined && zaznamy.length > strop.zaznamy) chyba(c, '/zaznamy', 'daily.tooManyRecords');
+      if (rozpis !== undefined && rozpis.length > strop.rozpis) chyba(c, '/rozpis', 'schedule.tooManyEntries');
     }
   } catch (error) {
     if (!(error instanceof StopValidation)) c.issues.push(record({ path: '', code: 'document.unreadable' }));

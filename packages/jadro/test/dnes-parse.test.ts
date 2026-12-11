@@ -3,8 +3,9 @@
 // Validation of daily records: every record type, every issue code, order independence. Made-up data only.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { DAILY_ISSUE_CODES, LIMITY_DNES } from '../src/dnes/model.ts';
+import { DAILY_ISSUE_CODES, LIMITY_DNES, STROPY_DNES } from '../src/dnes/model.ts';
 import type { DnesResult } from '../src/dnes/model.ts';
+import { iso, jdn, zJdn } from '../src/dnes/kalendar.ts';
 import { jeDnesData, parseDnes } from '../src/dnes/parse.ts';
 import {
   anekdota,
@@ -110,10 +111,28 @@ describe('parseDnes() – koreň', () => {
     assert.deepEqual(korenoveChyby(parseDnes([])), [' type.notObject']);
     assert.deepEqual(korenoveChyby(parseDnes({ zaznamy: [] })), ['/rozpis field.missing']);
     assert.deepEqual(korenoveChyby(parseDnes({ zaznamy: {}, rozpis: [], x: 1 })), ['/x field.unknown', '/zaznamy type.notArray']);
-    assert.deepEqual(korenoveChyby(parseDnes({ zaznamy: new Array(LIMITY_DNES.zaznamy + 1).fill(null), rozpis: [] })), ['/zaznamy daily.tooManyRecords']);
-    assert.deepEqual(korenoveChyby(parseDnes({ zaznamy: [], rozpis: new Array(LIMITY_DNES.rozpis + 1).fill(null) })), ['/rozpis schedule.tooManyEntries']);
+    assert.deepEqual(korenoveChyby(parseDnes({ zaznamy: new Array(STROPY_DNES.import.zaznamy + 1).fill(null), rozpis: [] })), ['/zaznamy daily.tooManyRecords']);
+    assert.deepEqual(korenoveChyby(parseDnes({ zaznamy: [], rozpis: new Array(STROPY_DNES.import.rozpis + 1).fill(null) })), ['/rozpis schedule.tooManyEntries']);
+    assert.deepEqual(korenoveChyby(parseDnes({ zaznamy: new Array(STROPY_DNES.tlac.zaznamy + 1).fill(null), rozpis: [] }, { ucel: 'tlac' })), ['/zaznamy daily.tooManyRecords']);
+    assert.deepEqual(korenoveChyby(parseDnes({ zaznamy: [], rozpis: new Array(STROPY_DNES.tlac.rozpis + 1).fill(null) }, { ucel: 'tlac' })), ['/rozpis schedule.tooManyEntries']);
     const zly = new Proxy({}, { ownKeys: () => { throw new Error('x'); } });
     assert.deepEqual(korenoveChyby(parseDnes(zly)), [' document.unreadable']);
+  });
+
+  // Nález J-S1: čítanie pre tlač má vlastný, vyšší strop – rast dát nevypne „Dnes“ celé. / Printing has its own limit.
+  it('reads more records and schedule entries for printing than for an import', () => {
+    const zaznamy = [dielo(), ...Array.from({ length: 6000 }, (_, i) => prislovie(`p${i}`))];
+    // Posledné zobrazenie každého (druh, jazyk, id) – 3 jazyky × záznamy. / The last showing per kind, language and id.
+    const rozpis = Array.from({ length: STROPY_DNES.import.rozpis + 1 }, (_, i) => ({
+      druh: 'prislovie', jazyk: (['sk', 'cs', 'en'] as const)[i % 3], kluc: iso(zJdn(jdn(2000, 1, 1) + Math.floor(i / 3))), id: `p${i % 6000}`, pripnute: false,
+    }));
+    assert.deepEqual(korenoveChyby(parseDnes({ zaznamy, rozpis: [] })), ['/zaznamy daily.tooManyRecords']);
+    assert.deepEqual(korenoveChyby(parseDnes({ zaznamy: [], rozpis }, { ucel: 'import' })), ['/rozpis schedule.tooManyEntries']);
+    const tlac = parseDnes({ zaznamy, rozpis }, { ucel: 'tlac' });
+    assert.ok(tlac.ok);
+    assert.deepEqual(tlac.issues, []);
+    assert.equal(tlac.data.zaznamy.length, 6001);
+    assert.equal(tlac.data.rozpis.length, STROPY_DNES.import.rozpis + 1);
   });
 
   it('skips a record whose getters throw', () => {

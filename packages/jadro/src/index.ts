@@ -188,6 +188,7 @@ export {
   LIMITY_DNES,
   NAHLASENIA_VYBERU,
   PRAVIDLA_VYBERU,
+  STROPY_DNES,
   TYPY_ZAZNAMOV,
 } from './dnes/model.ts';
 export type {
@@ -210,6 +211,7 @@ export type {
   PrislovieDna,
   RadaDna,
   TextZaznamu,
+  UcelDnes,
   Vazba,
   VybranyText,
   VyrocieDna,

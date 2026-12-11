@@ -99,7 +99,10 @@ function index(data: DnesData): Index {
   for (const p of data.rozpis) {
     rozpis.set(`${p.druh} ${p.jazyk} ${p.kluc}`, p);
     const skupina = historia.get(`${p.druh} ${p.jazyk}`) ?? new Map<string, string[]>();
-    skupina.set(p.id, [...(skupina.get(p.id) ?? []), p.kluc]);
+    // push, nie kópia poľa – história jedného id rastie lineárne (J-I2). / Linear, not a copy per entry.
+    const kluce = skupina.get(p.id) ?? [];
+    kluce.push(p.kluc);
+    skupina.set(p.id, kluce);
     historia.set(`${p.druh} ${p.jazyk}`, skupina);
   }
   const vysledok: Index = { podlaId, typy, rozpis, historia };

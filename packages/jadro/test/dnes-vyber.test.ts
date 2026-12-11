@@ -3,6 +3,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { DenneUdaje } from '../src/dnes/model.ts';
+import { iso, jdn, zJdn } from '../src/dnes/kalendar.ts';
+import { parseDnes } from '../src/dnes/parse.ts';
 import { jeDenneUdaje, okruhlost, poradieVyrocia, vyberDna } from '../src/dnes/vyber.ts';
 import {
   anekdota,
@@ -24,6 +26,7 @@ import {
   udalost,
 } from './support/dnes.ts';
 import type { Json } from './support/dnes.ts';
+import { LINEARNE, pomerRastu } from './support/cas.ts';
 import { hasOnlyNullPrototypes, plain } from './support/plain.ts';
 
 const narodeny = (id: string, rok: number, mesiac: number, den: number, zmena: Json = {}): Json =>
@@ -302,6 +305,20 @@ describe('vyberDna() – rotácia', () => {
     assert.equal(vyberDna('2026-12-09', 'cs', data(zaznamy, rozpis)).prislovie?.id === 'b', false);
     const pripnute = [...rozpis, { druh: 'prislovie', jazyk: 'sk', kluc: '2026-12-09', id: 'c', pripnute: true }];
     assert.equal(vyberDna('2026-12-09', 'sk', data(zaznamy, pripnute)).prislovie?.id, 'c');
+  });
+
+  // Nález J-I2: história jedného id sa skladala kvadraticky. / The history of one id was built quadratically.
+  it('stays linear in the schedule history of one record', () => {
+    const zaznamy = [dielo(), prislovie('a'), prislovie('b')];
+    const vstup = (n: number): unknown => ({ zaznamy, rozpis: Array.from({ length: n }, (_, i) => ({ druh: 'prislovie', jazyk: 'sk', kluc: iso(zJdn(jdn(1900, 1, 1) + i)), id: 'a', pripnute: false })) });
+    const spusti = (v: unknown): unknown => {
+      const result = parseDnes(v, { ucel: 'tlac' });
+      assert.ok(result.ok);
+      return vyberDna('2200-01-01', 'sk', result.data).prislovie?.id;
+    };
+    assert.equal(spusti(vstup(2000)), 'b');
+    const pomer = pomerRastu(vstup, spusti, 1000);
+    assert.ok(pomer < LINEARNE, pomer.toFixed(2));
   });
 
   it('replaces a retired record of a frozen day and reports it', () => {

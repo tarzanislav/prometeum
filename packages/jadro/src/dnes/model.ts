@@ -102,10 +102,6 @@ export type DruhRotacie = (typeof DRUHY_ROTACIE)[number];
  * Limits; lengths in UTF-16 code units after NFC, for inline content the sum of its text spans.
  */
 export const LIMITY_DNES = Object.freeze({
-  /** záznamy v jednom vstupe (import aj čítanie pre tlač) / records per input */
-  zaznamy: 5000,
-  /** položky rozpisu rotácie / schedule entries */
-  rozpis: 20_000,
   /** nahlásené chyby (ďalšie sa len spočítajú do posledného kódu) / reported issues */
   chyby: 1000,
   meno: 200,
@@ -131,6 +127,22 @@ export const LIMITY_DNES = Object.freeze({
   paralely: 10,
   /** posun pohyblivého dňa od Veľkej noci či adventu / offset of a movable day */
   posun: 70,
+});
+
+/** Účel čítania v parseDnes(): import (zápis) alebo čítanie pre tlač. / Why parseDnes() reads its input. */
+export const UCELY_DNES = Object.freeze(['import', 'tlac'] as const);
+export type UcelDnes = (typeof UCELY_DNES)[number];
+
+/**
+ * Stropy počtov podľa účelu (nález Strážcu J-S1). Import podľa bodu 5: 5 000 záznamov (a 8 MiB, ktoré vynúti API).
+ * Tlač číta celé publikované D1 – vlastný, vyšší strop, ktorý ešte overí Laboratórium (CPU a pamäť). Rozpis má
+ * zmluvu: do parseDnes() ide len posledné zobrazenie každého (druh, jazyk, id) pred D0 a položky od D0 − 1, teda
+ * najviac 3 jazyky × záznamy + 1 000 (okno a pripnuté dni).
+ * Count limits per purpose: import as in the ADR, printing reads all published records; schedule = 3 × records + 1 000.
+ */
+export const STROPY_DNES: Readonly<Record<UcelDnes, { readonly zaznamy: number; readonly rozpis: number }>> = Object.freeze({
+  import: Object.freeze({ zaznamy: 5000, rozpis: 3 * 5000 + 1000 }),
+  tlac: Object.freeze({ zaznamy: 50_000, rozpis: 3 * 50_000 + 1000 }),
 });
 
 /** Pravidlá výberu (bod 4). / Selection rules. */
@@ -455,6 +467,7 @@ export type Zaznam =
 /**
  * Položka rozpisu rotácie (jeden pre platformu): druh, jazyk, deň `YYYY-MM-DD` (anekdota: ISO týždeň `YYYY-Www`)
  * a záznam. Rozpis nesie len zmrazené a pripnuté dni – budúce nezmrazené sa pri tlači prepočítajú.
+ * Na tlač sa číta len posledné zobrazenie každého (druh, jazyk, id) pred D0 a položky od D0 − 1 (STROPY_DNES).
  * A schedule entry: kind, language, day or ISO week and the record; only frozen and pinned days are stored.
  */
 export interface PolozkaRozpisu {
