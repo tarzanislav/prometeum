@@ -212,6 +212,7 @@ export type {
   OtazkaDna,
   PamatnyDenDna,
   PolozkaRozpisu,
+  PrekladDna,
   PranostikaDna,
   PrislovieDna,
   RadaDna,

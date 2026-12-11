@@ -621,12 +621,24 @@ export interface DieloDna {
   readonly rokVydania?: number;
 }
 
+/**
+ * Údaje prekladu pre formulku pod textom (bod 6): bez interného záznamu kontroly odlišnosti, sprostredkujúci preklad
+ * s údajmi diela na uvedenie (J2-N2). / Translation data for the credit line, without the internal comparison record.
+ */
+export interface PrekladDna {
+  readonly z: JazykTextu;
+  readonly prekladatel: PrekladInfo['prekladatel'];
+  readonly druh: PrekladInfo['druh'];
+  readonly skratene: boolean;
+  readonly sprostredkujuci?: { readonly jazyk: JazykTextu; readonly dielo: DieloDna };
+}
+
 /** Text vybraný pre jazyk stránky. / A text picked for the page language. */
 export interface VybranyText<T = string> {
   readonly jazyk: JazykTextu;
   readonly text: T;
   readonly povod: Povod;
-  readonly preklad?: PrekladInfo;
+  readonly preklad?: PrekladDna;
   /** zápis vo voľnom diele / the free work the text comes from */
   readonly dielo?: DieloDna;
 }

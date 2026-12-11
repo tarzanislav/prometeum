@@ -248,12 +248,23 @@ function pouzitelny<T>(ix: Index, text: TextZaznamu<T> | undefined, rok: number)
     if (dielo === undefined) return undefined;
   }
   const sprostredkujuci = text.preklad?.sprostredkujuci;
-  if (sprostredkujuci !== undefined && volneDielo(ix, sprostredkujuci.dielo, rok) === undefined) return undefined;
+  const dieloSprostredkujuceho = sprostredkujuci === undefined ? undefined : volneDielo(ix, sprostredkujuci.dielo, rok);
+  if (sprostredkujuci !== undefined && dieloSprostredkujuceho === undefined) return undefined;
+  // Preklad bez záznamu kontroly, sprostredkujúci s dielom na uvedenie (J2-N2). / No comparison record.
+  const preklad =
+    text.preklad === undefined
+      ? undefined
+      : record({
+          ...polia(text.preklad, ['z', 'prekladatel', 'druh', 'skratene']),
+          ...(sprostredkujuci === undefined || dieloSprostredkujuceho === undefined
+            ? {}
+            : { sprostredkujuci: record({ jazyk: sprostredkujuci.jazyk, dielo: polia(dieloSprostredkujuceho, POLIA_DIELA) }) }),
+        });
   return record({
     jazyk: text.jazyk,
     text: text.text,
     povod: text.povod,
-    ...(text.preklad === undefined ? {} : { preklad: text.preklad }),
+    ...(preklad === undefined ? {} : { preklad }),
     ...(dielo === undefined ? {} : { dielo: polia(dielo, POLIA_DIELA) }),
   }) as VybranyText<T>;
 }

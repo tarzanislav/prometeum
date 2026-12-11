@@ -223,6 +223,21 @@ describe('vyberDna() – výročia', () => {
     assert.ok(hasOnlyNullPrototypes(u));
   });
 
+  // Nález J2-N2: preklad bez záznamu kontroly, sprostredkujúci preklad s dielom na uvedenie. / Translation output.
+  it('outputs translations without the comparison record and with the relay work', () => {
+    const relay = { ...preklad('sk', 'Citát', 'la'), preklad: { z: 'la', prekladatel: { meno: 'Prekladateľka' }, druh: 'volny', skratene: true, sprostredkujuci: { jazyk: 'de', dielo: 'nemecky' }, kontrola: { vysledok: 'porovnane', datum: '2026-12-01', s: 'Chránený preklad X, 1990' } } };
+    const d = data([dielo(), dielo('nemecky', { nazov: 'Nemecký preklad', zdroje: ['Archív'] }), citat('c', { preklady: [relay] }), prislovie('p')]);
+    const sk = vyberDna('2026-12-09', 'sk', d);
+    assert.deepEqual(plain(sk.citat?.preklad?.preklad), {
+      z: 'la', prekladatel: { meno: 'Prekladateľka' }, druh: 'volny', skratene: true,
+      sprostredkujuci: { jazyk: 'de', dielo: { id: 'nemecky', nazov: 'Nemecký preklad', pramen: 'Vymyslené vydanie, s. 1', autori: [{ meno: 'Anonym Starý', rokUmrtia: 1850 }] } },
+    });
+    const en = vyberDna('2026-12-09', 'en', d);
+    assert.deepEqual(plain(en.prislovie?.preklad?.preklad), { z: 'sk', prekladatel: 'redakcia', druh: 'doslovny', skratene: false });
+    const json = JSON.stringify([plain(sk), plain(en)]);
+    for (const zakazane of ['kontrola', 'Chránený', 'Archív']) assert.ok(!json.includes(zakazane), zakazane);
+  });
+
   it('adds an image only with a licence valid in year R and an alt text in the language', () => {
     const d = data([
       narodeny('a', 1900, 3, 15, { obrazok: 'cc0' }),
