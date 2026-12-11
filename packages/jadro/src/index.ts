@@ -185,6 +185,8 @@ export type {
 export {
   DAILY_ISSUE_CODES,
   JAZYKY_TEXTOV,
+  KATEGORIE,
+  KATEGORIE_S_BONUSOM,
   LIMITY_DNES,
   NAHLASENIA_VYBERU,
   PRAVIDLA_VYBERU,
@@ -201,6 +203,7 @@ export type {
   DnesIssue,
   DnesResult,
   JazykTextu,
+  Kategoria,
   MeninyDna,
   Nahlasenie,
   ObrazokDna,

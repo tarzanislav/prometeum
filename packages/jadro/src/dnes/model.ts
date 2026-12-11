@@ -165,8 +165,40 @@ export const PRAVIDLA_VYBERU = Object.freeze({
   okno: 15,
 });
 
-/** Kategórie s bonusom 2 (literatúra či umenie). / Categories with a bonus of 2. */
-export const KATEGORIE_S_BONUSOM = Object.freeze(['literatura', 'umenie'] as const);
+/**
+ * Kategórie výročí – uzavretý zoznam (rozhodnutie koordinátora 11. 12. podľa návrhu 20 kategórií z dát fázy 2;
+ * rozšírenie je zmena triedy R3). Prvá kategória záznamu je hlavná.
+ * Anniversary categories, a closed list; the first category of a record is its main one.
+ */
+export const KATEGORIE = Object.freeze([
+  'architektura',
+  'divadlo',
+  'film',
+  'filozofia',
+  'historia',
+  'hudba',
+  'jazyk',
+  'kultura',
+  'literatura',
+  'media',
+  'nabozenstvo',
+  'politika',
+  'priroda',
+  'spolocnost',
+  'sport',
+  'technika',
+  'veda',
+  'vytvarne-umenie',
+  'vzdelavanie',
+  'zdravie',
+] as const);
+export type Kategoria = (typeof KATEGORIE)[number];
+
+/**
+ * Kategórie s bonusom 2 (bod 4, „dôraz na literatúru a umenie“): literatúra a umelecké kategórie zoznamu.
+ * Categories with a bonus of 2: literature and the arts.
+ */
+export const KATEGORIE_S_BONUSOM: readonly Kategoria[] = Object.freeze(['literatura', 'architektura', 'divadlo', 'film', 'hudba', 'vytvarne-umenie'] as const);
 
 /** Mesiac a deň (gregoriánsky). / A month and a day. */
 export interface MesiacDen {
@@ -263,8 +295,8 @@ export interface UdalostOsoby {
 interface ZakladVyrocia extends ZakladZaznamu {
   /** povolania (QID Wikidata) / occupations as QIDs */
   readonly povolania?: readonly string[];
-  /** kategórie; prvá je hlavná / categories, the first one is the main one */
-  readonly kategorie: readonly string[];
+  /** kategórie z uzavretého zoznamu KATEGORIE; prvá je hlavná / categories, the first one is the main one */
+  readonly kategorie: readonly Kategoria[];
   readonly slovensko: VztahKSlovensku;
   readonly vaha: 1 | 2 | 3;
   readonly popis?: readonly DlhyText[];

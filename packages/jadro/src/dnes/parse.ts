@@ -21,6 +21,7 @@ import {
   JAZYKY_TEXTOV,
   KALENDARE,
   KALENDARE_MENIN,
+  KATEGORIE,
   KONTROLY_PREKLADU,
   KRAJINY,
   LICENCIE_OBRAZKOV,
@@ -365,7 +366,7 @@ function spolocne(f: Fields, c: Checker, path: string): object {
 type Citac = (f: Fields, c: Checker, path: string) => object | undefined;
 
 const menoOsoby = objekt<MenoOsoby>(['jazyk', 'text'], (f) => ({ jazyk: f.need('jazyk', jazykTextu), text: f.need('text', meno) }));
-const kategoria = test('option.invalid', isIdentifier);
+const kategoria = oneOf(KATEGORIE);
 
 /** Polia výročia (osoba aj udalosť). / Anniversary fields. */
 function vyrocie(f: Fields): object {

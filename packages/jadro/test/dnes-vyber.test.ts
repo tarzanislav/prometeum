@@ -5,7 +5,8 @@ import { describe, it } from 'node:test';
 import type { DenneUdaje } from '../src/dnes/model.ts';
 import { iso, jdn, zJdn } from '../src/dnes/kalendar.ts';
 import { parseDnes } from '../src/dnes/parse.ts';
-import { jeDenneUdaje, okruhlost, poradieVyrocia, vyberDna, vyberOkno } from '../src/dnes/vyber.ts';
+import { KATEGORIE, KATEGORIE_S_BONUSOM } from '../src/dnes/model.ts';
+import { jeDenneUdaje, okruhlost, poradieVyrocia, skoreVyrocia, vyberDna, vyberOkno } from '../src/dnes/vyber.ts';
 import {
   anekdota,
   citat,
@@ -63,11 +64,24 @@ describe('vyberDna() – výročia', () => {
     assert.deepEqual([100, 200, 50, 150, 25, 75, 10, 30, 5, 15, 7].map(okruhlost), [8, 8, 6, 6, 4, 4, 3, 3, 1, 1, 0]);
     const d = data([
       narodeny('a', 1926, 3, 15, { slovensko: 'slovenska', vaha: 3, kategorie: ['literatura'] }),
-      narodeny('b', 1976, 3, 15, { slovensko: 'suvis', vaha: 2, kategorie: ['umenie', 'veda'] }),
+      narodeny('b', 1976, 3, 15, { slovensko: 'suvis', vaha: 2, kategorie: ['vytvarne-umenie', 'veda'] }),
       narodeny('c', 2001, 3, 15),
-      narodeny('d', 2019, 3, 15, { kategorie: ['dejiny'] }),
+      narodeny('d', 2019, 3, 15, { kategorie: ['historia'] }),
     ]);
     assert.deepEqual(vyrocia(vyberDna('2026-03-15', 'sk', d)), ['a 100 18 !', 'b 50 12 !', 'c 25 4 !']);
+  });
+
+  // Nález J-N5: bonus len z uzavretého zoznamu – literatúra a umelecké kategórie. / The bonus from a closed list.
+  it('gives the bonus to literature and the arts from the closed list of categories', () => {
+    assert.deepEqual(KATEGORIE_S_BONUSOM.filter((k) => !KATEGORIE.includes(k)), []);
+    const zaznam = (kategorie: string[]): Parameters<typeof skoreVyrocia>[0] => {
+      const z = data([osoba('x', { kategorie })]).zaznamy[0];
+      assert.ok(z?.typ === 'osoba');
+      return z;
+    };
+    for (const k of ['literatura', 'architektura', 'divadlo', 'film', 'hudba', 'vytvarne-umenie']) assert.equal(skoreVyrocia(zaznam([k]), 7), 2, k);
+    for (const k of KATEGORIE.filter((x) => !KATEGORIE_S_BONUSOM.includes(x))) assert.equal(skoreVyrocia(zaznam([k]), 7), 0, k);
+    assert.equal(skoreVyrocia(zaznam(['veda', 'hudba']), 7), 2);
   });
 
   it('always shows three, a fourth and fifth only with a score of at least 6', () => {

@@ -177,6 +177,9 @@ describe('parseDnes() – chyby záznamov', () => {
     assert.deepEqual(chyby(osoba('a', { vaha: 4 })), ['/zaznamy/0/vaha option.invalid']);
     assert.deepEqual(chyby(osoba('a', { kategorie: [] })), ['/zaznamy/0/kategorie items.countInvalid']);
     assert.deepEqual(chyby(osoba('a', { kategorie: ['literatúra'] })), ['/zaznamy/0/kategorie/0 option.invalid']);
+    // Uzavretý zoznam (J-N5): preklep ani synonymum neprejde. / A closed list: no typos or synonyms.
+    for (const k of ['literature', 'Literatura', 'umenie', 'dejiny', 'toString', '__proto__']) assert.deepEqual(chyby(osoba('a', { kategorie: ['veda', k] })), ['/zaznamy/0/kategorie/1 option.invalid'], k);
+    data([osoba('b', { kategorie: ['vytvarne-umenie', 'historia', 'kultura', 'media', 'zdravie'] })]);
   });
 
   it('drops every record with a duplicate id', () => {

@@ -309,7 +309,7 @@ const VAHA = Object.freeze({ 1: 0, 2: 2, 3: 4 });
 
 /** Skóre výročia (bod 4). / The anniversary score. */
 export function skoreVyrocia(zaznam: Osoba | Udalost, n: number): number {
-  const bonus = zaznam.kategorie.some((k) => (KATEGORIE_S_BONUSOM as readonly string[]).includes(k)) ? 2 : 0;
+  const bonus = zaznam.kategorie.some((k) => KATEGORIE_S_BONUSOM.includes(k)) ? 2 : 0;
   return okruhlost(n) + SLOVENSKO[zaznam.slovensko] + VAHA[zaznam.vaha] + bonus;
 }
 
@@ -363,7 +363,7 @@ function vyrociaDna(ix: Index, d: Den, jazyk: Language, nahlasenia: Nahlasenie[]
   const prijate: VyrocieDna[] = [];
   const odlozene: VyrocieDna[] = [];
   for (const v of dnesne) {
-    const kategoria = v.zaznam.kategorie[0] ?? '';
+    const kategoria = v.zaznam.kategorie[0] as string;
     const pocet = pocty.get(kategoria) ?? 0;
     if (pocet < PRAVIDLA_VYBERU.zKategorie) {
       pocty.set(kategoria, pocet + 1);

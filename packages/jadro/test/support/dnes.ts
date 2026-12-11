@@ -58,7 +58,7 @@ export function udalost(id: string, zmena: Json = {}): Json {
     stav: 'publikovane',
     druh: 'historicka',
     nazov: [text('sk', `Udalosť ${id}`), text('cs', `Událost ${id}`), text('en', `Event ${id}`)],
-    kategorie: ['dejiny'],
+    kategorie: ['historia'],
     slovensko: 'ziadna',
     vaha: 1,
     datum: datum(1900, 3, 15),
@@ -143,7 +143,7 @@ export function data(zaznamy: unknown[], rozpis: unknown[] = []): DnesData {
   return result.data;
 }
 
-const KATEGORIE = ['literatura', 'umenie', 'veda', 'dejiny', 'hudba'];
+const KATEGORIE = ['literatura', 'vytvarne-umenie', 'veda', 'historia', 'hudba'];
 const SLOVENSKO = ['slovenska', 'suvis', 'ziadna'];
 const STAVY = ['publikovane', 'publikovane', 'publikovane', 'navrh', 'overene'];
 
