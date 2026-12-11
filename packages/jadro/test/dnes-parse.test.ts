@@ -349,6 +349,11 @@ describe('parseDnes() – chyby záznamov', () => {
     assert.deepEqual(chyby(obrazok('i', { sirka: 0, vyska: 20_000 })), ['/zaznamy/0/sirka image.sizeInvalid', '/zaznamy/0/vyska image.sizeInvalid']);
     assert.deepEqual(chyby(obrazok('i', { subor: '../x' })), ['/zaznamy/0/subor image.fileInvalid']);
     assert.deepEqual(chyby(obrazok('i', { zbierka: 'flickr' })), ['/zaznamy/0/zbierka option.invalid']);
+    // Nález J-N4: id súboru len „File:…“ s rastrovou príponou. / File ids: "File:…" with a raster extension.
+    for (const zly of ['https://example.org/x.jpg', 'File:a/../../b?x=1#y', 'File:Kresba.svg', 'File:.jpg', 'Kresba.jpg', 'File:a[b].png', 'File:a|b.png', `File:${'a'.repeat(231)}.png`]) {
+      assert.deepEqual(chyby(obrazok('i', { idSuboru: zly })), ['/zaznamy/0/idSuboru image.fileInvalid'], zly);
+    }
+    data(['File:Kresba.JPG', 'File:Mapa 1850 (výrez).jpeg', 'File:Portrét.png', 'File:Obraz.webp', 'File:Sken.TIF', 'File:Sken.tiff'].map((id, i) => obrazok(`i${i}`, { idSuboru: id })));
     assert.deepEqual(chyby(obrazok('i', { alt: [] })), ['/zaznamy/0/alt items.countInvalid']);
     assert.deepEqual(chyby(obrazok('i', { alt: [text('sk', '')] })), ['/zaznamy/0/alt/0/text image.altMissing']);
     assert.deepEqual(chyby(obrazok('i', { autor: undefined })), ['/zaznamy/0/autor field.missing']);

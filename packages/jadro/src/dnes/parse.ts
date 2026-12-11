@@ -576,6 +576,14 @@ const licencia = objekt<LicenciaObrazkaInfo>(['kod', 'verzia', 'port', 'zaklad']
 });
 
 const ID_SUBORU = 240;
+// Id súboru v zbierke (J-N4): „File:“, meno bez riadiacich znakov, „/“, „?“, „#“ a znakov wiki syntaxe, len raster
+// (prípona bez ohľadu na veľkosť písmen). Adresu „zdroj“ z neho zloží a zakóduje renderer.
+// A collection file id: "File:", a name without controls, slashes or wiki syntax, raster extensions only.
+const SUBOR_ZBIERKY = /^File:[^\x00-\x1F\x7F#<>[\]|{}/?]{1,230}\.(?:[jJ][pP][eE]?[gG]|[pP][nN][gG]|[wW][eE][bB][pP]|[tT][iI][fF][fF]?)$/;
+const idSuboru: Slot<string> = (c, value, path) => {
+  const hodnota = riadok(ID_SUBORU)(c, value, path);
+  return hodnota === undefined || SUBOR_ZBIERKY.test(hodnota) ? hodnota : c.report(path, 'image.fileInvalid');
+};
 const rozmer = cislo(1, LIMITS.imageDimension, 'image.sizeInvalid');
 
 const obrazok: Citac = (f, c, path) => {
@@ -593,7 +601,7 @@ const obrazok: Citac = (f, c, path) => {
     autor: f.need('autor', meno),
     licencia: l,
     zbierka: f.need('zbierka', oneOf(ZBIERKY)),
-    idSuboru: f.need('idSuboru', riadok(ID_SUBORU)),
+    idSuboru: f.need('idSuboru', idSuboru),
     sha1: f.need('sha1', sha1),
     uvedenie: f.may('uvedenie', nazov),
     nazovDiela,
