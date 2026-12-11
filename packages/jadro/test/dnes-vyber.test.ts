@@ -391,7 +391,7 @@ describe('vyberDna() – rotácia', () => {
     const zaznamy = [dielo(), prislovie('a'), prislovie('b')];
     const vstup = (n: number): unknown => ({ zaznamy, rozpis: Array.from({ length: n }, (_, i) => ({ druh: 'prislovie', jazyk: 'sk', kluc: iso(zJdn(jdn(1900, 1, 1) + i)), id: 'a', pripnute: false })) });
     const spusti = (v: unknown): unknown => {
-      const result = parseDnes(v, { ucel: 'tlac' });
+      const result = parseDnes(v, { ucel: 'tlac', bajty: JSON.stringify(v).length });
       assert.ok(result.ok);
       return vyberDna('2200-01-01', 'sk', result.data).prislovie?.id;
     };

@@ -113,8 +113,8 @@ describe('parseDnes() – koreň', () => {
     assert.deepEqual(korenoveChyby(parseDnes({ zaznamy: {}, rozpis: [], x: 1 })), ['/x field.unknown', '/zaznamy type.notArray']);
     assert.deepEqual(korenoveChyby(parseDnes({ zaznamy: new Array(STROPY_DNES.import.zaznamy + 1).fill(null), rozpis: [] })), ['/zaznamy daily.tooManyRecords']);
     assert.deepEqual(korenoveChyby(parseDnes({ zaznamy: [], rozpis: new Array(STROPY_DNES.import.rozpis + 1).fill(null) })), ['/rozpis schedule.tooManyEntries']);
-    assert.deepEqual(korenoveChyby(parseDnes({ zaznamy: new Array(STROPY_DNES.tlac.zaznamy + 1).fill(null), rozpis: [] }, { ucel: 'tlac' })), ['/zaznamy daily.tooManyRecords']);
-    assert.deepEqual(korenoveChyby(parseDnes({ zaznamy: [], rozpis: new Array(STROPY_DNES.tlac.rozpis + 1).fill(null) }, { ucel: 'tlac' })), ['/rozpis schedule.tooManyEntries']);
+    assert.deepEqual(korenoveChyby(parseDnes({ zaznamy: new Array(STROPY_DNES.tlac.zaznamy + 1).fill(null), rozpis: [] }, { ucel: 'tlac', bajty: 1 })), ['/zaznamy daily.tooManyRecords']);
+    assert.deepEqual(korenoveChyby(parseDnes({ zaznamy: [], rozpis: new Array(STROPY_DNES.tlac.rozpis + 1).fill(null) }, { ucel: 'tlac', bajty: 1 })), ['/rozpis schedule.tooManyEntries']);
     const zly = new Proxy({}, { ownKeys: () => { throw new Error('x'); } });
     assert.deepEqual(korenoveChyby(parseDnes(zly)), [' document.unreadable']);
   });
@@ -128,11 +128,26 @@ describe('parseDnes() – koreň', () => {
     }));
     assert.deepEqual(korenoveChyby(parseDnes({ zaznamy, rozpis: [] })), ['/zaznamy daily.tooManyRecords']);
     assert.deepEqual(korenoveChyby(parseDnes({ zaznamy: [], rozpis }, { ucel: 'import' })), ['/rozpis schedule.tooManyEntries']);
-    const tlac = parseDnes({ zaznamy, rozpis }, { ucel: 'tlac' });
+    const tlac = parseDnes({ zaznamy, rozpis }, { ucel: 'tlac', bajty: STROPY_DNES.tlac.bajty });
     assert.ok(tlac.ok);
     assert.deepEqual(tlac.issues, []);
     assert.equal(tlac.data.zaznamy.length, 6001);
     assert.equal(tlac.data.rozpis.length, STROPY_DNES.import.rozpis + 1);
+  });
+
+  // Nález J2-N1: strop tlače 10 000 záznamov a strop bajtov vstupu; pri tlači sú bajty povinné. / Byte limits.
+  it('limits the input bytes per purpose and needs them when printing', () => {
+    assert.equal(STROPY_DNES.tlac.zaznamy, 10_000);
+    assert.equal(STROPY_DNES.tlac.rozpis, 31_000);
+    assert.equal(STROPY_DNES.import.bajty, 8 * 1024 * 1024);
+    const prazdne = { zaznamy: [], rozpis: [] };
+    assert.ok(parseDnes(prazdne).ok);
+    assert.ok(parseDnes(prazdne, { bajty: STROPY_DNES.import.bajty }).ok);
+    assert.ok(parseDnes(prazdne, { ucel: 'tlac', bajty: STROPY_DNES.tlac.bajty }).ok);
+    assert.deepEqual(korenoveChyby(parseDnes(prazdne, { ucel: 'tlac' })), [' document.tooLarge']);
+    assert.deepEqual(korenoveChyby(parseDnes(prazdne, { bajty: STROPY_DNES.import.bajty + 1 })), [' document.tooLarge']);
+    assert.deepEqual(korenoveChyby(parseDnes(prazdne, { ucel: 'tlac', bajty: STROPY_DNES.tlac.bajty + 1 })), [' document.tooLarge']);
+    for (const bajty of [-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) assert.deepEqual(korenoveChyby(parseDnes(prazdne, { ucel: 'tlac', bajty })), [' document.tooLarge'], String(bajty));
   });
 
   it('skips a record whose getters throw', () => {

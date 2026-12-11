@@ -142,15 +142,17 @@ export const UCELY_DNES = Object.freeze(['import', 'tlac'] as const);
 export type UcelDnes = (typeof UCELY_DNES)[number];
 
 /**
- * Stropy počtov podľa účelu (nález Strážcu J-S1). Import podľa bodu 5: 5 000 záznamov (a 8 MiB, ktoré vynúti API).
- * Tlač číta celé publikované D1 – vlastný, vyšší strop, ktorý ešte overí Laboratórium (CPU a pamäť). Rozpis má
- * zmluvu: do parseDnes() ide len posledné zobrazenie každého (druh, jazyk, id) pred D0 a položky od D0 − 1, teda
- * najviac 3 jazyky × záznamy + 1 000 (okno a pripnuté dni).
- * Count limits per purpose: import as in the ADR, printing reads all published records; schedule = 3 × records + 1 000.
+ * Stropy podľa účelu (nálezy Strážcu J-S1, J2-N1). Import podľa bodu 5: 5 000 záznamov a 8 MiB (API obmedzí telo
+ * ešte pred JSON.parse). Tlač číta celé publikované D1: 10 000 záznamov a 16 MiB, kým Laboratórium nezmeria workerd
+ * (v Node.js ≈ 9,6 MB haldy na 1 000 záznamov, izolát má 128 MB). Strop počtu pamäť nechráni – parseDnes() dostane
+ * už zostavený vstup; chráni ju strop bajtov, ktorý tlač uplatní pri čítaní D1 ešte pred zostavením vstupu
+ * a odovzdá parseDnes() ako `bajty`. Rozpis má zmluvu: do parseDnes() ide len posledné zobrazenie každého
+ * (druh, jazyk, id) pred D0 a položky od D0 − 1, teda najviac 3 jazyky × záznamy + 1 000 (okno a pripnuté dni).
+ * Limits per purpose: count limits do not protect memory, the byte limit applied before building the input does.
  */
-export const STROPY_DNES: Readonly<Record<UcelDnes, { readonly zaznamy: number; readonly rozpis: number }>> = Object.freeze({
-  import: Object.freeze({ zaznamy: 5000, rozpis: 3 * 5000 + 1000 }),
-  tlac: Object.freeze({ zaznamy: 50_000, rozpis: 3 * 50_000 + 1000 }),
+export const STROPY_DNES: Readonly<Record<UcelDnes, { readonly zaznamy: number; readonly rozpis: number; readonly bajty: number }>> = Object.freeze({
+  import: Object.freeze({ zaznamy: 5000, rozpis: 3 * 5000 + 1000, bajty: 8 * 1024 * 1024 }),
+  tlac: Object.freeze({ zaznamy: 10_000, rozpis: 3 * 10_000 + 1000, bajty: 16 * 1024 * 1024 }),
 });
 
 /** Pravidlá výberu (bod 4). / Selection rules. */

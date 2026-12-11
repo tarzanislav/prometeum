@@ -750,12 +750,17 @@ function zlyhanie(issues: readonly DnesIssue[]): DnesResult {
 /**
  * Overí nedôveryhodné dáta „Dnes“ `{ zaznamy: [...], rozpis: [...] }` (výsledok JSON.parse; API obmedzí telo na
  * 8 MiB ešte pred JSON.parse). Neplatné záznamy a položky rozpisu sa vynechajú a nahlásia (JSON Pointer a kód),
- * duplicitné id sa vyradia všetky. Nikdy nevyhodí výnimku. `ucel` určí stropy počtov (STROPY_DNES): predvolený je
+ * duplicitné id sa vyradia všetky. Nikdy nevyhodí výnimku. `ucel` určí stropy (STROPY_DNES): predvolený je
  * prísnejší `import`; tlač číta len publikované záznamy a rozpis podľa zmluvy v STROPY_DNES s `ucel: 'tlac'`.
+ * `bajty` je počet bajtov, ktoré volajúci prečítal pred zostavením vstupu (telo, riadky D1); nad stropom účelu
+ * `document.tooLarge`. Pri tlači je povinný – bez neho tlač „Dnes“ neprečíta (bezpečný stav pri zlyhaní).
  * Validates untrusted daily data; invalid records are skipped and reported, duplicate ids all dropped. Never throws.
  */
-export function parseDnes(vstup: unknown, moznosti?: { readonly ucel?: UcelDnes }): DnesResult {
+export function parseDnes(vstup: unknown, moznosti?: { readonly ucel?: UcelDnes; readonly bajty?: number }): DnesResult {
   const strop = moznosti?.ucel === 'tlac' ? STROPY_DNES.tlac : STROPY_DNES.import;
+  const bajty = moznosti?.bajty;
+  const bajtyOk = bajty === undefined ? moznosti?.ucel !== 'tlac' : Number.isSafeInteger(bajty) && bajty >= 0 && bajty <= strop.bajty;
+  if (!bajtyOk) return zlyhanie([record({ path: '', code: 'document.tooLarge' })]);
   const c = new Checker(KONTEXT);
   let zaznamy: readonly unknown[] | undefined;
   let rozpis: readonly unknown[] | undefined;

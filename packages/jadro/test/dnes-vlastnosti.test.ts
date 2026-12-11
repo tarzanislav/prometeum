@@ -199,7 +199,7 @@ describe('vyberDna() – vlastnosti', () => {
       return { zaznamy, rozpis: nahodnyRozpis(r, zaznamy, n) };
     };
     const spusti = (v: unknown): unknown => {
-      const result = parseDnes(v, { ucel: 'tlac' });
+      const result = parseDnes(v, { ucel: 'tlac', bajty: JSON.stringify(v).length });
       assert.ok(result.ok);
       return vyberDna('2027-03-15', 'sk', result.data);
     };
