@@ -16,6 +16,8 @@ it('exposes the public API', () => {
     'ICONS',
     'ISSUE_CODES',
     'JAZYKY_TEXTOV',
+    'KATEGORIE',
+    'KATEGORIE_S_BONUSOM',
     'LANGUAGES',
     'LIMITS',
     'LIMITY_DNES',
@@ -30,6 +32,7 @@ it('exposes the public API', () => {
     'PAGE_ISSUE_CODES',
     'PAGE_LIMITS',
     'PAGE_SCHEMA_VERSION',
+    'POLITICKE_POVOLANIA',
     'PORTAL_STATUSES',
     'PRAVIDLA_VYBERU',
     'QUERY_SOURCES',
@@ -46,6 +49,7 @@ it('exposes the public API', () => {
     'SECTION_TYPES',
     'SECURITY_TXT_PATH',
     'STATIC_SECURITY_HEADERS',
+    'STROPY_DNES',
     'SURFACES',
     'TYPY_OBRAZKOV',
     'TYPY_OBSAHU',
@@ -104,6 +108,7 @@ it('exposes the public API', () => {
     'utf8Length',
     'uvodJazyka',
     'vyberDna',
+    'vyberOkno',
   ]);
 });
 
