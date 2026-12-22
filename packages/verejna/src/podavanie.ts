@@ -244,6 +244,15 @@ async function poOdpovedi(praca: Promise<void>, zdroje: ZdrojeTlace): Promise<vo
   else await kesSLimitom(praca, zdroje).catch(() => zaloguj('cache.timeout'));
 }
 
+/**
+ * Vlastné čítanie požiadavky aj s uložením dobehne cez waitUntil, aj keď klient medzitým odíde – hotovú kópiu potom
+ * nájdu ďalší. Medzi požiadavkami sa nezdieľa. / A request's own read and store finish even if its client leaves.
+ */
+function dokonci<T>(praca: Promise<T>, zdroje: ZdrojeTlace): Promise<T> {
+  zdroje.waitUntil?.(praca.catch(() => undefined));
+  return praca;
+}
+
 /** Uloží do Cache API (najlepšia snaha, aj cez waitUntil). / Stores into the Cache API, best effort. */
 function doKese(kes: KesTlace | null, kluc: string, odpoved: Response, zdroje: ZdrojeTlace): Promise<void> {
   if (!kes) return Promise.resolve();
@@ -377,11 +386,13 @@ async function precitaj(portal: Portal, polozka: PolozkaManifestu, klucKese: str
   const teraz = cas(zdroje);
   try {
     if (blokovane(zdroje, kluc, teraz)) throw new ChybaTlace('r2.backoff');
-    const telo = await sLimitom(precitajZR2(zdroje, kluc, polozka.velkost, polozka.hash, LIMITY_TLACE.obrazok), limitR2(zdroje), 'r2.timeout');
-    zdroje.pamat.neuspechy.delete(kluc);
-    const hlavicky = { ETag: `"${polozka.hash}"`, [VELKOST]: String(telo.length), 'Cache-Control': `max-age=${ZALOHA_MS / 1000}` };
-    await doKese(kes, klucKese, new Response(telo, { headers: hlavicky }), zdroje);
-    return { telo, zaloha: false };
+    const citanie = sLimitom(precitajZR2(zdroje, kluc, polozka.velkost, polozka.hash, LIMITY_TLACE.obrazok), limitR2(zdroje), 'r2.timeout').then(async (telo) => {
+      zdroje.pamat.neuspechy.delete(kluc);
+      const hlavicky = { ETag: `"${polozka.hash}"`, [VELKOST]: String(telo.length), 'Cache-Control': `max-age=${ZALOHA_MS / 1000}` };
+      await doKese(kes, klucKese, new Response(telo, { headers: hlavicky }), zdroje);
+      return telo;
+    });
+    return { telo: await dokonci(citanie, zdroje), zaloha: false };
   } catch (error) {
     const kod = kodChyby(error, 'r2.error');
     if (kod !== 'r2.backoff') {
@@ -474,13 +485,15 @@ async function nacitajManifest(portal: Portal, domena: string, hostitel: string,
     return z;
   }
   try {
-    const { manifest, text } = await sLimitom(manifestZR2(portal, domena, zdroje), limitR2(zdroje), 'r2.timeout');
-    neuspechy.delete(kluc);
-    const novy = { manifest, ziskane: teraz };
-    const zaznam = dotykni(zdroje, slug, novy);
-    // Do Cache API ide len manifest, ktorý platí v pamäti. / Only the manifest that became current is cached.
-    if (zaznam === novy) await doKese(kes, klucKese, new Response(text, { headers: { [ZISKANE]: String(teraz), 'Cache-Control': `max-age=${ZALOHA_MS / 1000}` } }), zdroje);
-    return zaznam;
+    const citanie = sLimitom(manifestZR2(portal, domena, zdroje), limitR2(zdroje), 'r2.timeout').then(async ({ manifest, text }) => {
+      neuspechy.delete(kluc);
+      const novy = { manifest, ziskane: teraz };
+      const zaznam = dotykni(zdroje, slug, novy);
+      // Do Cache API ide len manifest, ktorý platí v pamäti. / Only the manifest that became current is cached.
+      if (zaznam === novy) await doKese(kes, klucKese, new Response(text, { headers: { [ZISKANE]: String(teraz), 'Cache-Control': `max-age=${ZALOHA_MS / 1000}` } }), zdroje);
+      return zaznam;
+    });
+    return await dokonci(citanie, zdroje);
   } catch (error) {
     zaloguj(kodChyby(error, 'manifest.error'));
     const z = await zaloha();
