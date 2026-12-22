@@ -361,6 +361,9 @@ describe('parseDnes() – chyby záznamov', () => {
     assert.deepEqual(chyby(meniny('a', 1, 2, ['X'], { zdroj: undefined })), ['/zaznamy/0/zdroj field.missing']);
     assert.deepEqual(chyby(meniny('a', 1, 2, new Array(11).fill('X'))), ['/zaznamy/0/mena items.countInvalid']);
     assert.deepEqual(chyby({ id: 'p', typ: 'pamatny-den', stav: 'publikovane', krajina: 'cs', vazba: { typ: 'mesiac', mesiac: 1 }, nazov: [text('sk', 'X')] }), ['/zaznamy/0/krajina option.invalid']);
+    const den = (vaha: unknown): Json => ({ id: 'p', typ: 'pamatny-den', stav: 'publikovane', krajina: 'sk', vaha, vazba: { typ: 'mesiac', mesiac: 1 }, nazov: [text('sk', 'X')] });
+    for (const vaha of [1, 2, 3]) data([den(vaha)]);
+    for (const vaha of [0, 4, 1.5, '3', null]) assert.deepEqual(chyby(den(vaha)), ['/zaznamy/0/vaha option.invalid'], String(vaha));
     const svaty = (dni: unknown): Json => ({ id: 's', typ: 'svaty', stav: 'publikovane', meno: [text('sk', 'S')], dni });
     assert.deepEqual(chyby(svaty([{ tradicia: 'sk', mesiac: 1, den: 1 }, { tradicia: 'sk', mesiac: 1, den: 2 }])), ['/zaznamy/0/dni/1/tradicia daily.textLanguageDuplicate']);
     assert.deepEqual(chyby(svaty([{ tradicia: 'xx', mesiac: 4, den: 31 }])), ['/zaznamy/0/dni/0/den date.invalid', '/zaznamy/0/dni/0/tradicia daily.textLanguageInvalid']);

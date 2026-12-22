@@ -336,6 +336,11 @@ export interface Udalost extends ZakladVyrocia {
 export interface PamatnyDen extends ZakladZaznamu {
   readonly typ: 'pamatny-den';
   readonly krajina: Krajina;
+  /**
+   * Váha dňa, bez poľa 1: 3 = štátny sviatok a deň pracovného pokoja, 2 = pamätný deň podľa zákona, 1 = ostatné.
+   * Weight, 1 when missing: 3 = public holiday, 2 = memorial day by law, 1 = any other day.
+   */
+  readonly vaha?: 1 | 2 | 3;
   readonly vazba: Vazba;
   readonly nazov: readonly TextZaznamu[];
 }

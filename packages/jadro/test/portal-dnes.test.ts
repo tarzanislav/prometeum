@@ -396,6 +396,16 @@ describe('meniny, otázka a rada / name days, question and tip', () => {
     assert.ok(oboje.includes('<h2 class="dnes-nadpis">Meniny</h2><p class="dnes-mena">Adela</p><p class="dnes-sviatok">Sviatok</p>'));
   });
 
+  it('shows Easter Sunday before a lesser day of the same date, also in the strip', () => {
+    const ucitelov = { id: 'den-ucitelov', typ: 'pamatny-den', stav: 'publikovane', krajina: 'sk', vazba: { typ: 'den', mesiac: 3, den: 28, kalendar: 'gregoriansky' }, nazov: [text('sk', 'Deň učiteľov')] };
+    const nedela = (vaha: Json): Json => ({ id: 'nedela', typ: 'pamatny-den', stav: 'publikovane', krajina: 'sk', ...vaha, vazba: { typ: 'pohyblivy', od: 'velka-noc', posun: 0 }, nazov: [text('sk', 'Veľkonočná nedeľa')] });
+    const dni = (vaha: Json, sekcie: Json[]): string[] => [...hlavna(vykresli([ucitelov, nedela(vaha)], sekcie, 'sk', '2027-03-28')).matchAll(/<li><span>(.*?)<\/span>/g)].map(([, nazov = '']) => nazov);
+    const pas = [{ typ: 'pas-dnes', zdroje: ['pamatny-den'] }];
+    assert.deepEqual(dni({}, pas), ['Deň učiteľov'], 'without the weight the tie-breaker picks the other day');
+    assert.deepEqual(dni({ vaha: 3 }, pas), ['Veľkonočná nedeľa']);
+    assert.deepEqual(dni({ vaha: 3 }, [sekcia(['pamatny-den'])]), ['Veľkonočná nedeľa', 'Deň učiteľov']);
+  });
+
   it('hides the answer in <details>; the order of options is stable and does not give it away', () => {
     const jeden = (id: string, den = D): string => hlavna(vykresli([otazka(id)], [sekcia(['otazka-dna'])], 'sk', den));
     assert.equal(jeden('q'), jeden('q'));

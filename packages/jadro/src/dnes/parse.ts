@@ -380,6 +380,8 @@ type Citac = (f: Fields, c: Checker, path: string) => object | undefined;
 
 const menoOsoby = objekt<MenoOsoby>(['jazyk', 'text'], (f) => ({ jazyk: f.need('jazyk', jazykTextu), text: f.need('text', meno) }));
 const kategoria = oneOf(KATEGORIE);
+/** Váha osoby, udalosti a pamätného dňa. / The weight of a person, an event or a memorial day. */
+const vaha = cislo(1, 3, 'option.invalid');
 
 /** Polia výročia (osoba aj udalosť). / Anniversary fields. */
 function vyrocie(f: Fields): object {
@@ -387,7 +389,7 @@ function vyrocie(f: Fields): object {
     povolania: f.may('povolania', list(qid, 0, LIMITY_DNES.povolania)),
     kategorie: f.need('kategorie', list(kategoria, 1, LIMITY_DNES.kategorie)),
     slovensko: f.need('slovensko', oneOf(VZTAHY_K_SLOVENSKU)),
-    vaha: f.need('vaha', cislo(1, 3, 'option.invalid')),
+    vaha: f.need('vaha', vaha),
     popis: f.may('popis', dlhy(LIMITY_DNES.popis)),
     obrazok: f.may('obrazok', odkaz),
   };
@@ -426,6 +428,7 @@ const pamatnyDen: Citac = (f, c, path) => ({
   ...spolocne(f, c, path),
   typ: 'pamatny-den',
   krajina: f.need('krajina', oneOf(KRAJINY)),
+  vaha: f.may('vaha', vaha),
   vazba: f.need('vazba', vazba),
   nazov: f.need('nazov', kratky(LIMITY_DNES.nazov)),
 });
@@ -667,7 +670,7 @@ const dielo: Citac = (f, c, path) => ({
 const TYPY: Readonly<Record<string, readonly [readonly string[], Citac]>> = Object.freeze({
   osoba: [['mena', ...VYROCIE, 'narodenie', 'umrtie', 'politik', 'schvalenie'], osoba],
   udalost: [['druh', 'nazov', ...VYROCIE, 'datum', 'denVyrocia'], udalost],
-  'pamatny-den': [['krajina', 'vazba', 'nazov'], pamatnyDen],
+  'pamatny-den': [['krajina', 'vaha', 'vazba', 'nazov'], pamatnyDen],
   meniny: [['kalendar', 'mesiac', 'den', 'mena', 'sviatok', 'platnost', 'zdroj'], meniny],
   meno: [['meno', 'povod'], menoZaznam],
   svaty: [['meno', 'dni'], svaty],
