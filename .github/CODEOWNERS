@@ -1,31 +1,54 @@
 # Vlastník projektu zodpovedá za celý repozitár. Povinné schválenie Code Owners zatiaľ nie je zapnuté (ADR-0009):
 # PR vznikajú pod účtom vlastníka, ktorý nemôže schváliť vlastný PR. Zapne sa, keď bude mať Claude vlastnú identitu.
 # The project owner is responsible for the whole repository (code owner review is not enforced yet, see ADR-0009).
-# Citlivé časti (trieda R3) sú uvedené zvlášť, aby boli viditeľné aj po pribudnutí ďalších ľudí.
+# Celá trieda R3 (CLAUDE.md, kap. 3) je uvedená zvlášť, aby bola viditeľná aj po pribudnutí ďalších ľudí; platí
+# posledný vyhovujúci riadok. Nový citlivý súbor patrí aj sem – stráži test/codeowners.test.mjs.
+# Every R3 area is listed on its own; the last matching line wins. Kept complete by test/codeowners.test.mjs.
 *                       @tarzanislav
+
+# Pravidlá, kontroly a ich testy (zmena vie kontrolu vypnúť) / Rules, checks and their tests
 /.github/               @tarzanislav
 /.github/CODEOWNERS     @tarzanislav
 /CLAUDE.md              @tarzanislav
-/.gitattributes         @tarzanislav
-/pnpm-workspace.yaml    @tarzanislav
-/pnpm-lock.yaml         @tarzanislav
-/package.json           @tarzanislav
-/packages/*/package.json @tarzanislav
-/tsconfig*.json         @tarzanislav
-/packages/*/tsconfig*.json @tarzanislav
-/scripts/               @tarzanislav
-/wrangler.jsonc         @tarzanislav
-/packages/verejna/wrangler.jsonc @tarzanislav
-/site/_headers          @tarzanislav
-/packages/verejna/src/headers.ts @tarzanislav
-/packages/jadro/src/html.ts @tarzanislav
-/packages/jadro/src/tlac/brana.ts @tarzanislav
-/packages/jadro/src/tlac/tokenizer.ts @tarzanislav
-/packages/jadro/src/tlac/cesta.ts @tarzanislav
-/packages/jadro/src/tlac/manifest.ts @tarzanislav
-/packages/verejna/src/podavanie.ts @tarzanislav
-/packages/verejna/src/index.ts @tarzanislav
-/portaly/               @tarzanislav
-/site/.well-known/      @tarzanislav
 /SECURITY.md            @tarzanislav
 /LICENSE                @tarzanislav
+/docs/adr/              @tarzanislav
+/docs/prevadzka/        @tarzanislav
+/scripts/               @tarzanislav
+/test/                  @tarzanislav
+/packages/*/scripts/    @tarzanislav
+
+# Závislosti a konfigurácie nástrojov / Dependencies and tool configuration
+/package.json           @tarzanislav
+/packages/*/package.json @tarzanislav
+/pnpm-workspace.yaml    @tarzanislav
+/pnpm-lock.yaml         @tarzanislav
+/tsconfig*.json         @tarzanislav
+/packages/*/tsconfig*.json @tarzanislav
+/.gitattributes         @tarzanislav
+/.gitignore             @tarzanislav
+/.editorconfig          @tarzanislav
+/wrangler.jsonc         @tarzanislav
+/packages/verejna/wrangler.jsonc @tarzanislav
+/packages/verejna/worker-configuration.d.ts @tarzanislav
+
+# Renderer, escaping a overenie vstupu / Renderer, escaping and input validation
+/packages/jadro/src/html.ts @tarzanislav
+/packages/jadro/src/page.ts @tarzanislav
+/packages/jadro/src/blocks/ @tarzanislav
+/packages/jadro/src/portal/ @tarzanislav
+/packages/jadro/src/stranky/ @tarzanislav
+
+# Tlač, brána HTML, CSP a hlavičky, úložisko / Printing, the HTML gate, CSP and headers, storage
+/packages/jadro/src/tlac/ @tarzanislav
+/packages/tlac/src/     @tarzanislav
+/packages/verejna/src/  @tarzanislav
+/site/_headers          @tarzanislav
+/site/.well-known/      @tarzanislav
+
+# Smerovanie a register portálov (aj vyhradené mená) / Routing and the portal registry
+/portaly/               @tarzanislav
+/packages/jadro/src/portals/ @tarzanislav
+
+# Poistka rozsahu Laboratória (ADR-0020) / The Laboratory scope guard
+/packages/laboratorium/src/poistka.ts @tarzanislav
