@@ -1,16 +1,16 @@
-// Manifest v1 a cesta → položka (ADR-0016, body 2 a 3): každý kód chyby, kanonické cesty, presmerovania a vlastnostné
+// Manifest v1 a v2 a cesta → položka (ADR-0016, body 2 a 3; ADR-0019, bod 3): každý kód chyby, kanonické cesty, presmerovania a vlastnostné
 // testy s deterministickým generátorom (nepriateľské cesty nikdy nevrátia nič mimo manifestu – T22).
-// Manifest v1 and path resolution: every issue code, canonical paths, redirects and property tests.
+// Manifest v1 and v2 and path resolution: every issue code, canonical paths, redirects and property tests.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-  LIMITY_TLACE, MANIFEST_ISSUE_CODES, REGISTRY_LIMITS, TYPY_OBSAHU, TYPY_SUBOROV, cestaObjektu, jeCestaStranky, jeKlucTlace, klucManifestu, klucObjektu,
-  limitTypu, parseManifest, resolvePath, uvodJazyka,
+  LIMITY_TLACE, MANIFEST_ISSUE_CODES, PRAVIDLA_VYBERU, REGISTRY_LIMITS, TYPY_OBSAHU, TYPY_SUBOROV, cestaObjektu, jeCestaStranky, jeKlucTlace, klucManifestu, klucObjektu,
+  limitTypu, oknoTlace, parseManifest, resolvePath, uvodJazyka,
 } from '../src/index.ts';
 import type { Manifest } from '../src/index.ts';
 import { LINEARNE, pomerRastu } from './support/cas.ts';
 import { Random } from './support/random.ts';
-import { DOMENA, H, chyby, manifest, portal, vstupManifestu } from './support/tlac.ts';
+import { DOMENA, H, chyby, manifest, portal, vstupManifestu, vstupManifestuDni } from './support/tlac.ts';
 
 const s = (zmena: (vstup: Record<string, unknown>) => void): string => {
   const vstup = vstupManifestu();
@@ -18,6 +18,18 @@ const s = (zmena: (vstup: Record<string, unknown>) => void): string => {
   return JSON.stringify(vstup);
 };
 const subory = (vstup: Record<string, unknown>): Record<string, unknown> => vstup['subory'] as Record<string, unknown>;
+
+/** Najmenší čas procesora z piatich pokusov po desať volaní. / The least CPU time of five tries, ten calls each. */
+const cpu = (f: () => unknown): number => {
+  let najmenej = Number.POSITIVE_INFINITY;
+  for (let i = 0; i < 5; i += 1) {
+    const start = process.cpuUsage();
+    for (let j = 0; j < 10; j += 1) f();
+    const { user, system } = process.cpuUsage(start);
+    najmenej = Math.min(najmenej, user + system);
+  }
+  return najmenej;
+};
 
 describe('parseManifest()', () => {
   it('accepts a valid manifest and returns a frozen, prototype-free copy', () => {
@@ -75,7 +87,7 @@ describe('parseManifest()', () => {
   });
 
   it('checks the schema and unknown fields, also __proto__', () => {
-    assert.deepEqual(chyby(s((v) => { v['schema'] = 2; })), ['/schema manifest.schemaUnsupported']);
+    assert.deepEqual(chyby(s((v) => { v['schema'] = 3; })), ['/schema manifest.schemaUnsupported']);
     assert.deepEqual(chyby(s((v) => { delete v['schema']; })), ['/schema field.missing']);
     assert.deepEqual(chyby(s((v) => { v['x'] = 1; })), ['/x field.unknown']);
     assert.deepEqual(chyby(s(() => undefined).replace(/^\{/, '{"__proto__":{"a":1},')), ['/__proto__ field.unknown']);
@@ -154,19 +166,31 @@ describe('parseManifest()', () => {
     assert.ok(text.length <= LIMITY_TLACE.manifest, `${text.length} B`);
     const pomer = pomerRastu((n) => naLimite(n), citaj, LIMITY_TLACE.cesty / 4);
     assert.ok(pomer < LINEARNE, `rast ${pomer.toFixed(2)}`);
-    const cpu = (f: () => unknown): number => {
-      let najmenej = Number.POSITIVE_INFINITY;
-      for (let i = 0; i < 5; i += 1) {
-        const start = process.cpuUsage();
-        for (let j = 0; j < 10; j += 1) f();
-        const { user, system } = process.cpuUsage(start);
-        najmenej = Math.min(najmenej, user + system);
-      }
-      return najmenej;
-    };
     const rozpocet = cpu(() => citaj(text)) / Math.max(cpu(() => JSON.parse(text)), 1);
     assert.ok(rozpocet < 20, `${rozpocet.toFixed(1)} × JSON.parse`);
     assert.deepEqual(chyby(naLimite(LIMITY_TLACE.cesty + 1)), ['/subory manifest.tooManyPaths']);
+  });
+
+  // To isté pre v2: 256 KiB s 1 000 stránkami a zvyškom vo variantoch dní má najviac položiek. / The same for v2.
+  it('parses a v2 manifest at the limits linearly and within 20 × JSON.parse', () => {
+    const naLimite = (stranok: number): string => {
+      const vstup = vstupManifestuDni();
+      const cesty = Array.from({ length: stranok }, (_, i) => `/s-${i}/`);
+      const polozka = { hash: H('1'), typ: 'html', velkost: 9999 };
+      for (const cesta of cesty.slice(Object.keys(subory(vstup)).length)) subory(vstup)[cesta] = polozka;
+      const volne = Math.floor(LIMITY_TLACE.manifest * (stranok / LIMITY_TLACE.cesty)) - JSON.stringify({ ...vstup, dni: {} }).length;
+      const okno = oknoTlace(String(vstup['vytlacene']));
+      const naDen = Math.floor(volne / okno.length / JSON.stringify({ [cesty.at(-1) ?? '']: polozka }).length) - 1;
+      return JSON.stringify({ ...vstup, dni: Object.fromEntries(okno.map((den) => [den, Object.fromEntries(cesty.slice(-naDen).map((cesta) => [cesta, polozka]))])) });
+    };
+    const citaj = (t: string): boolean => parseManifest(t, { portal: portal(), domena: DOMENA }).ok;
+    const text = naLimite(LIMITY_TLACE.cesty);
+    assert.ok(citaj(text));
+    assert.ok(text.length <= LIMITY_TLACE.manifest && text.length > 0.95 * LIMITY_TLACE.manifest, `${text.length} B`);
+    const pomer = pomerRastu(naLimite, citaj, LIMITY_TLACE.cesty / 4);
+    assert.ok(pomer < LINEARNE, `rast ${pomer.toFixed(2)}`);
+    const rozpocet = cpu(() => citaj(text)) / Math.max(cpu(() => JSON.parse(text)), 1);
+    assert.ok(rozpocet < 20, `${rozpocet.toFixed(1)} × JSON.parse`);
   });
 
   it('limits the number of paths before reading them and stops after 100 issues', () => {
@@ -185,6 +209,106 @@ describe('parseManifest()', () => {
   it('has stable issue codes', () => {
     assert.equal(new Set(MANIFEST_ISSUE_CODES).size, MANIFEST_ISSUE_CODES.length);
     assert.ok(Object.isFrozen(MANIFEST_ISSUE_CODES));
+  });
+});
+
+describe('parseManifest() – day variants, schema 2 (ADR-0019)', () => {
+  type Dni = Record<string, Record<string, unknown>>;
+  /** Manifest v2 so zmenenými dňami. / A v2 manifest with changed days. */
+  const d = (zmena: (dni: Dni, vstup: Record<string, unknown>) => void): string => {
+    const vstup = vstupManifestuDni();
+    zmena(vstup['dni'] as Dni, vstup);
+    return JSON.stringify(vstup);
+  };
+  const variant = { hash: H('a'), typ: 'html', velkost: 100 };
+
+  it('accepts days of the window and returns them frozen and prototype-free', () => {
+    const m = manifest(vstupManifestuDni());
+    assert.ok(m.schema === 2);
+    assert.deepEqual(Object.keys(m.dni), ['2026-12-04', '2026-12-18']);
+    const dnes = m.dni['2026-12-04'];
+    assert.equal(dnes?.['/cs/']?.hash, H('b'));
+    assert.equal(dnes?.['/en/'], undefined);
+    assert.ok(Object.isFrozen(m) && Object.isFrozen(m.dni) && Object.isFrozen(dnes) && Object.isFrozen(dnes?.['/']));
+    for (const o of [m, m.dni, dnes, dnes?.['/']]) assert.equal(Object.getPrototypeOf(o), null);
+    // Prázdne `dni` ostane po núdzovom vypnutí. / An empty `dni` is what the emergency switch leaves behind.
+    assert.ok(parseManifest(d((_, v) => { v['dni'] = {}; }), { portal: portal(), domena: DOMENA }).ok);
+    assert.ok(parseManifest(d((dni) => { dni['2026-12-05'] = {}; }), { portal: portal(), domena: DOMENA }).ok);
+  });
+
+  it('resolves paths exactly as without days', () => {
+    const v1 = manifest();
+    const v2 = manifest(vstupManifestuDni());
+    for (const cesta of ['/', '/cs/', '/novinky', '/sk/', '/nic/', '/2026-12-04/', '/.prometeum/den/2026-12-04/']) assert.deepEqual(resolvePath(cesta, v2), resolvePath(cesta, v1), cesta);
+  });
+
+  it('ties the field to the schema: mandatory in 2, unknown in 1', () => {
+    assert.deepEqual(chyby(d((_, v) => { delete v['dni']; })), ['/dni field.missing']);
+    assert.deepEqual(chyby(d((_, v) => { v['schema'] = 1; })), ['/dni field.unknown']);
+    assert.deepEqual(chyby(d((_, v) => { v['schema'] = '2'; })), ['/dni field.unknown', '/schema manifest.schemaUnsupported']);
+    assert.deepEqual(chyby(d((_, v) => { v['x'] = 1; })), ['/x field.unknown']);
+    for (const dni of [[], null, 'x']) assert.deepEqual(chyby(d((_, v) => { v['dni'] = dni; })), ['/dni type.notObject']);
+    assert.deepEqual(chyby(d((dni) => { dni['2026-12-04'] = [] as never; })), ['/dni/2026-12-04 type.notObject']);
+  });
+
+  it('allows only real days of the window [D0, D0 + 14] in Bratislava', () => {
+    const den = (kluc: string, vytlacene?: string): string[] => chyby(d((_, v) => {
+      v['dni'] = { [kluc]: { '/': variant } };
+      if (vytlacene !== undefined) v['vytlacene'] = vytlacene;
+    }));
+    for (const kluc of ['2026-12-03', '2026-12-19', '2025-12-04', '2027-12-04']) assert.deepEqual(den(kluc), [`/dni/${kluc} manifest.dayOutOfWindow`]);
+    for (const kluc of ['2026-02-30', '2026-12-4', '20261204', 'dnes', '', 'constructor', '0000-00-00']) assert.deepEqual(den(kluc), [`/dni/${kluc} manifest.dayInvalid`]);
+    assert.deepEqual(chyby(d(() => undefined).replace('"dni":{', '"dni":{"__proto__":{},')), ['/dni/__proto__ manifest.dayInvalid']);
+    // D0 je bratislavský deň: 23:00 UTC je v zime už zajtra, v lete už 22:00. / Late UTC evening is tomorrow.
+    assert.deepEqual(den('2026-12-04', '2026-12-04T23:00:00Z'), ['/dni/2026-12-04 manifest.dayOutOfWindow']);
+    assert.deepEqual(den('2026-12-20', '2026-12-04T23:00:00Z'), ['/dni/2026-12-20 manifest.dayOutOfWindow']);
+    assert.ok(parseManifest(d((_, v) => { v['vytlacene'] = '2026-07-01T22:00:00Z'; v['dni'] = { '2026-07-16': { '/': variant } }; }), { portal: portal(), domena: DOMENA }).ok);
+    // Čas mimo rozsahu hodín nemá žiadny deň (I2); chybný čas hlási len seba. / No clock, no days.
+    assert.deepEqual(den('1970-01-01', '1970-01-01T00:00:00Z'), ['/dni/1970-01-01 manifest.dayOutOfWindow']);
+    assert.deepEqual(den('2026-12-04', 'x'), ['/vytlacene manifest.printedInvalid']);
+  });
+
+  it('allows only page variants of known pages', () => {
+    const polozka = (cesta: string, zmena: Record<string, unknown> = {}): string[] => chyby(d((_, v) => { v['dni'] = { '2026-12-04': { [cesta]: { ...variant, ...zmena } } }; }));
+    const pointer = (cesta: string): string => `/dni/2026-12-04/${cesta.replaceAll('/', '~1')}`;
+    for (const cesta of ['/neznama/', '/en/novinky/', '404:sk', '/.prometeum/404/sk', `/o/${H('c')}.css`, `/o/${H('d')}.png`, 'toString']) {
+      assert.ok(polozka(cesta).every((issue) => issue.endsWith('manifest.dayPageUnknown')), cesta);
+    }
+    assert.deepEqual(polozka('/neznama/'), [`${pointer('/neznama/')} manifest.dayPageUnknown`]);
+    assert.deepEqual(polozka('/', { typ: 'css' }), [`${pointer('/')}/typ manifest.typeInvalid`]);
+    assert.deepEqual(polozka('/', { hash: 'x' }), [`${pointer('/')}/hash manifest.hashInvalid`]);
+    assert.deepEqual(polozka('/', { velkost: LIMITY_TLACE.html + 1 }), [`${pointer('/')}/velkost manifest.sizeInvalid`]);
+    assert.deepEqual(polozka('/', { x: 1 }), [`${pointer('/')}/x field.unknown`]);
+    // Keď neplatia samotné stránky, varianty ich chybu neopakujú. / Broken pages are reported once.
+    assert.deepEqual(chyby(d((_, v) => { v['subory'] = []; })), ['/subory type.notObject']);
+  });
+
+  it('counts days and entries before reading them', () => {
+    const zle = { hash: 0 };
+    assert.deepEqual(chyby(d((_, v) => { v['dni'] = Object.fromEntries(Array.from({ length: LIMITY_TLACE.dni + 1 }, (__, i) => [`x${i}`, zle])); })), ['/dni manifest.tooManyDays']);
+    const polozky = (pocet: number, polozka: unknown): string => d((_, v) => {
+      const cesty = Array.from({ length: Math.ceil(pocet / LIMITY_TLACE.dni) }, (__, i) => `/s-${i}/`);
+      for (const cesta of cesty) (v['subory'] as Record<string, unknown>)[cesta] = { hash: H('1'), typ: 'html', velkost: 1 };
+      let ostava = pocet;
+      v['dni'] = Object.fromEntries(oknoTlace(String(v['vytlacene'])).map((den) => {
+        const dnes = cesty.slice(0, ostava);
+        ostava -= dnes.length;
+        return [den, Object.fromEntries(dnes.map((cesta) => [cesta, polozka]))];
+      }));
+    });
+    assert.ok(parseManifest(polozky(LIMITY_TLACE.polozkyDni, { ...variant, velkost: 1 }), { portal: portal(), domena: DOMENA }).ok);
+    assert.deepEqual(chyby(polozky(LIMITY_TLACE.polozkyDni + 1, zle)), ['/dni manifest.tooManyDayEntries']);
+  });
+
+  it('oknoTlace(): fifteen Bratislava days across months, years and leap days', () => {
+    assert.equal(LIMITY_TLACE.dni, PRAVIDLA_VYBERU.okno, 'the manifest window equals the selection window');
+    const okno = oknoTlace('2027-12-22T12:00:00Z');
+    assert.deepEqual([okno.length, okno[0], okno[9], okno[10], okno[14]], [15, '2027-12-22', '2027-12-31', '2028-01-01', '2028-01-05']);
+    assert.equal(oknoTlace('2028-02-15T23:30:00Z')[13], '2028-02-29');
+    // Cez zmenu času (28. 3. 2027) sa dni počítajú kalendárom, nie po 24 hodinách. / Calendar days, not 24-hour steps.
+    assert.equal(oknoTlace('2027-03-20T22:30:00Z').at(-1), '2027-04-03');
+    assert.equal(oknoTlace('9999-12-30T12:00:00Z').length, 2);
+    for (const zle of ['1970-01-01T00:00:00Z', 'x', '']) assert.deepEqual(oknoTlace(zle), []);
   });
 });
 
