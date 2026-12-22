@@ -1,6 +1,6 @@
 # ADR-0018: Dodávateľský reťazec v2
 *English: Before install, CI rejects AI-agent, IDE and Git-hook configs (dot paths are allow-listed), symlinks and submodules, reads `wrangler.jsonc` and workflows from the git index and checks them against allow-lists, and limits `.gitattributes` to line endings – a second layer behind GitHub settings and review.*
-- Stav: navrhnuté · Dátum: 2026-12-04 · Schválil: vlastník (zlúčením PR) · Dopĺňa ADR-0003
+- Stav: navrhnuté · Dátum: 2026-12-04, dodatok 2026-12-22 · Schválil: vlastník (zlúčením PR) · Dopĺňa ADR-0003
 
 ## Kontext
 Červy v npm sa v roku 2026 šírili cez CI a nastavenia nástrojov (analýza v3, Z4 – Z6). Pri TanStacku (5/2026) `pull_request_target` otrávil vyrovnávaciu pamäť CI, z pamäte runnera ukradol token OIDC a vydal balíky s platnou provenance. ChainDrop (8/2026) spúšťal kód cez `preinstall`. Oba sa usadili v `.claude/settings.json` a `.vscode/tasks.json` – v súboroch, ktoré AI agent či editor po otvorení repozitára vykoná sám – a ChainDrop commitoval s autorom „claude“ do desiatok vetiev. Cloudflare pridal Workers Cache, ktorého kľúč nepozná hostiteľa (Z1), a väzba R2 nemá režim len na čítanie (Z16). ADR-0003 chráni inštaláciu balíkov; konfigurácie nástrojov, `wrangler.jsonc` a workflowy doteraz kontroloval len človek.
@@ -58,3 +58,24 @@ Je to **druhá vrstva**. Prvá: nastavenia GitHubu (PV-5 – vynútené SHA a zo
 - **Záplaty do 72 h (P2-5):** výnimka zo 7-dňového `minimumReleaseAge` cez ADR a Strážcu; zvážiť lockfily workflowov GitHubu. Riešime neskôr.
 - **Aktuálna vetva pred zlúčením:** Workers Builds nasadzuje `main` bez čakania na CI. Nastavenie GitHubu „vyžadovať aktuálnu vetvu pred zlúčením“ zaručí, že CI bežalo nad presne tým, čo sa nasadí – rieši vlastník.
 - Prah pokrytia v `package.json` nezahŕňa `scripts/` (dnes 100 % zvlášť) – pri najbližšej zmene `package.json`.
+
+## Dodatok 2026-12-22 – revízia Fable, krok 3
+*English: Exact allow-lists replace patterns that could be bypassed: the whole `.gitattributes`, files in `site/`, root dependencies, CI actions (name and commit) and commands. The checks still cannot protect themselves from the PR that changes them.*
+
+Revízia našla cesty, ktoré boli „mimo zoznamu“. Kde sa predtým hľadal zakázaný tvar, je teraz presný zoznam schváleného. Pri rozpore s textom vyššie platí dodatok.
+
+**Čo kontrola nevie (N1).** Beží z vetvy PR, takže PR, ktorý zmení `scripts/`, `test/` alebo `.github/`, ju vie vypnúť. `scripts/citlive-cesty.mjs` také zmeny vypíše na začiatku behu ako upozornenie – **nie je to ochrana**, umlčí ho ten istý PR. Riešením sú nastavenia GitHubu a revízia: [docs/prevadzka/github.md](../prevadzka/github.md).
+
+1. **`.gitattributes` (N2)** – celý súbor znak po znaku. `binary` a `-text` len pre `*.png`, `*.jpg`, `*.woff2`; pri `scripts/*.mjs` by zmenu v revízii skryli. Zakázané atribúty z bodu 1 platia ďalej.
+2. **Cesty (N3, N4, N11, N15)** – `pnpm-workspace.yaml` a `pnpm-lock.yaml` len v koreni, `pnpmfile` nikde; `package.yaml` a `package.json5` nikde, každý `packages/<meno>/` má `package.json`; súbory s kľúčmi (`.pem`, `.key`, `.env`, `.p12`…) nikde; len viditeľné ASCII bez `\ : * ? " < > |`. Riadiace znaky sa vo výpise kódujú.
+3. **Koreňový `package.json` a lockfile (N5)** – biely zoznam polí, presný `packageManager`, `engines` a závislosti s verziami; `resolutions`, `overrides`, `pnpm` v žiadnom `package.json`. V `pnpm-lock.yaml` len register npm s odtlačkom sha512 (nie `tarball:`, git, priečinok, adresa).
+4. **Poradie v CI** – `check-policy.mjs --staticke` beží pred `pnpm/action-setup`, lebo tá podľa `packageManager` sťahuje a spúšťa pnpm. Celá politika beží potom, ešte pred inštaláciou.
+5. **`site/` (N6)** – presný zoznam súborov; v `assets/` len `meno.<hash>.css|svg|woff2`. `_redirects`, `_worker.js`, `.assetsignore` nikdy. Číta sa zoznam z gitu aj disk (`check-site.mjs`), lebo Wrangler nahráva disk.
+6. **Workflowy (N14)** – akcie len z `ACTIONS`: meno **a** SHA **a** voľby `with:` (`persist-credentials: false` povinné, `node-version` presná). SHA samo nestačí, GitHub podľa neho nájde aj commit z forku. `run:` len príkazy z `COMMANDS` znak po znaku – zoznam zakázaných slov (`curl`, `npx`) by sa dal obísť zápisom. `env:` len `WRANGLER_SEND_METRICS`. `dependabot.yml` presne v schválenom tvare.
+7. **Kód (N10)** – `eval`, `Function`, `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `write(ln)` a `.constructor` sa hľadajú v tokenoch lexera, aj v hranatých zátvorkách, v konštantách zložených cez `+` a ako prezývky. `tsconfig*.json` cez čítač JSONC: základ presne, balíky len `extends` na základ, `include` a dve voľby.
+8. **Tajomstvá (N11)** – vzory súkromných kľúčov a bežných tokenov vo všetkých súboroch. Druhá vrstva za push protection GitHubu; hodnota sa nevypisuje.
+9. **R2 len na čítanie (N9, K1-N8)** – sprísňuje ADR-0016, bod 8: `put` a `delete` v celom `verejna/src` okrem Cache API a pamäte izolátu v `podavanie.ts`; importy len zo `src/`, `portaly/register.json` a `@prometeum/*`; `index.ts` nevyváža nič okrem `vytvorWorker`; meno cache `prometeum-tlac-…` smie použiť len `verejna`. **Naďalej to nie je bezpečnostná hranica.**
+10. **`wrangler.jsonc` (K1-N6)** – `observability` vo verejnom Workeri presne: hlásenia kódu áno, `invocation_logs` a trasovanie nie, `redact_query_string` áno.
+11. **CODEOWNERS (N13)** – celá trieda R3; test porovnáva zoznam so súbormi aj s `citlive-cesty.mjs`.
+
+**Dôsledky.** + Čo nie je v zozname, neprejde, nech je zapísané akokoľvek. − PR od Dependabota je červený, kým sa SHA nedoplní do `ACTIONS`; nová verzia Wranglera, pnpm či Node.js mení aj zoznam. − `write` a `Function` sú zakázané aj tam, kde by boli neškodné (`writer.write()`, typ `Function`); výnimka je zmena `scripts/kod.mjs`. − Meno poskladané až za behu zdrojová kontrola neuvidí.
