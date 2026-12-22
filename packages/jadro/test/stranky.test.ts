@@ -625,6 +625,29 @@ const PAGE_CASES: readonly Case[] = [
     ],
   ],
   [
+    // Strážca N3: česká stránka by ukázala A aj B „Slnko“ – druhé je náhrada zo slovenčiny. / A fallback repeats a translation.
+    'quiz options that look the same once fallbacks and white space are applied',
+    () => pageOf(
+      quiz(question({ moznosti: [{ sk: 'Mesiac', cs: 'Slnko' }, sk('Slnko')] })),
+      quiz(question({ moznosti: [sk('Slnko'), { sk: 'Mesiac', en: 'Slnko' }] })),
+      quiz(question({ moznosti: [sk('5 km'), sk('5\u00A0km'), sk('5  km ')] })),
+      quiz(question({ moznosti: [{ sk: 'Áno', en: 'Yes' }, { sk: 'Nie', en: 'Yes ' }] })),
+    ),
+    [
+      at(`${s1}/otazky/0/moznosti/1/cs`, 'option.duplicate'),
+      at('/sekcie/2/otazky/0/moznosti/1/en', 'option.duplicate'),
+      at('/sekcie/3/otazky/0/moznosti/1/sk', 'option.duplicate'),
+      at('/sekcie/3/otazky/0/moznosti/2/sk', 'option.duplicate'),
+      at('/sekcie/4/otazky/0/moznosti/1/en', 'option.duplicate'),
+    ],
+  ],
+  [
+    'quiz options are compared only in the languages of the portal',
+    () => ({ schema: 1, sekcie: [intro(), quiz(question({ moznosti: [sk('Slnko'), sk('slnko')] })), quiz(question({ moznosti: [sk('A'), sk('A')] }))] }),
+    [at('/sekcie/2/otazky/0/moznosti/1/sk', 'option.duplicate')],
+    { ...CONTEXT, languages: ['sk'] },
+  ],
+  [
     'anchors inside the new types are checked too',
     () => {
       const anchor = sk([{ type: 'link', href: '#s-x', content: [text('x')] }]);

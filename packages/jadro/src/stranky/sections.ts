@@ -405,17 +405,27 @@ const galeria = define<GallerySection>({
   },
 });
 
-/** Možnosti otázky: v žiadnom jazyku nie sú dve rovnaké. / Options are distinct in every language. */
+/**
+ * Možnosti otázky sú rôzne v každom jazyku portálu tak, ako sa zobrazia: chýbajúci preklad nahradí predvolený jazyk
+ * a biele znaky (aj nezlomiteľná medzera) sa zlúčia. Bez toho by dve možnosti vyzerali rovnako a správna len jedna.
+ * Options differ in every portal language as displayed: fallbacks included, white space collapsed.
+ */
 const questionOptions: Slot<readonly LocalizedText[]> = (c, value, path) => {
   const result = list(title, 2, PAGE_LIMITS.questionOptions)(c, value, path);
   if (!result) return undefined;
   const before = c.count;
-  const seen = new Set<string>();
+  const { languages, defaultLanguage } = c.context;
+  /** jazyk a zobrazený text → má ho niektorá možnosť priamo v tom jazyku? / shown text → is any of them a translation? */
+  const seen = new Map<string, boolean>();
   result.forEach((option, index) => {
-    for (const [language, text] of Object.entries(option)) {
-      const key = `${language} ${text}`;
-      if (seen.has(key)) c.report(`${path}/${index}/${language}`, 'option.duplicate');
-      seen.add(key);
+    for (const language of languages) {
+      const own = option[language] !== undefined;
+      const shown = (option[language] ?? option[defaultLanguage] ?? '').replace(/\s+/g, ' ').trim();
+      const key = `${language} ${shown}`;
+      const other = seen.get(key);
+      // Zhodu dvoch náhrad už hlási predvolený jazyk. / Two equal fallbacks are reported for the default language.
+      if (other !== undefined && (own || other)) c.report(`${path}/${index}/${language}`, 'option.duplicate');
+      seen.set(key, own || other === true);
     }
   });
   return c.count === before ? result : undefined;
