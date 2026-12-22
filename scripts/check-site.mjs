@@ -4,13 +4,14 @@
 // The rules live in the core (shared with the print gate); this script only reads files. Node.js runs .ts directly.
 import { createHash } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
-import { join, relative } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   ROBOTS_TXT, checkAssetName, checkHeadersFile, checkSecurityTxt, checkStaticCss, checkStaticHtml, hasHreflang, structureSignature,
 } from '../packages/jadro/src/index.ts';
 // Hlavičky, ktoré nastavuje Worker (ADR-0013) – jediný zdroj pravdy; _headers sa mu musí rovnať.
 import { SECURITY_HEADERS as WORKER_HEADERS, SECURITY_TXT_CONTENT_TYPE } from '../packages/verejna/src/headers.ts';
+import { checkSiteFiles } from './retazec.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const site = join(root, 'site');
@@ -26,6 +27,11 @@ async function listFiles(dir) {
   return out;
 }
 
+// 0) Presný zoznam súborov (ADR-0018, K3-N6). Tu podľa disku, nie gitu: Wrangler nahrá aj ignorovaný či nesledovaný
+//    súbor. / The exact file list, read from disk because Wrangler uploads ignored files too.
+const files = await listFiles(site);
+errors.push(...checkSiteFiles(files.map((file) => `site/${relative(site, file).split(sep).join('/')}`)));
+
 // 1) Bezpečnostné hlavičky v site/_headers, ich zhoda s Workerom a CSP (biely zoznam aj výslovné zákazy).
 errors.push(...checkHeadersFile(await readFile(join(site, '_headers'), 'utf8'), WORKER_HEADERS, SECURITY_TXT_CONTENT_TYPE));
 
@@ -35,7 +41,6 @@ if ((await readFile(join(site, 'robots.txt'), 'utf8')) !== ROBOTS_TXT) errors.pu
 
 // 3) Spoločné súbory site/assets/ (ADR-0016, bod 9): ploché mená s hashom obsahu; statické CSS načíta len existujúce
 //    súbory /assets/ s hashom. / Shared assets: flat names with a content hash; static CSS loads only those.
-const files = await listFiles(site);
 const assetsDir = join(site, 'assets');
 const assets = new Set();
 for (const file of files.filter((f) => relative(assetsDir, f).split(/[\\/]/).length === 1 && !relative(assetsDir, f).startsWith('..'))) {

@@ -46,6 +46,10 @@ describe('docs/prevadzka/zona.md (ADR-0017, bod 9)', () => {
     const [r2] = VEREJNA.r2_buckets;
     assert.ok(k2.includes(`väzba R2 \`${r2.binding}\``));
     assert.ok(k2.includes(`bucket \`${r2.bucket_name}\`, jurisdikcia ${r2.jurisdiction.toUpperCase()}`));
+    // Workers Logs (K1-N6): dokument hovorí to isté, čo konfigurácia. / The document matches the logging configuration.
+    assert.deepEqual([VEREJNA.observability.logs.invocation_logs, VEREJNA.observability.redact_query_string], [false, true]);
+    assert.match(k2, /záznam o každej požiadavke \(`invocation_logs`\) a trasovanie sú vypnuté/);
+    assert.match(k2, /`redact_query_string`/);
   });
 
   it('pravidlá WAF a rate limiting presne podľa ADR-0017', () => {
