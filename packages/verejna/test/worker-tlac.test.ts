@@ -63,12 +63,12 @@ before(async () => {
     for (const key of await subory(vystup)) await env.ZVEREJNENE.put(key, new Uint8Array(await readFile(join(vystup, key))));
     manifesty[slug] = JSON.parse(await readFile(join(vystup, slug, 'manifest.json'), 'utf8'));
     if (slug !== 'kniznica') continue;
-    // Portál „odchod“: kópia knižnice, ktorú pred testom odchodu nikto nečítal; „pretrhnuty“ potrebuje len manifest.
-    // An unread copy for the V-1 test; the broken-stream portal needs a manifest only.
+    // „odchod“ a „netrpezlivi“: kópie knižnice, ktoré pred testom odchodu nikto nečítal; „pretrhnuty“ potrebuje len
+    // manifest. / Unread copies for the V-1 tests; the broken-stream portal needs a manifest only.
     for (const key of await subory(join(vystup, slug))) {
       const bajty = await readFile(join(vystup, slug, key));
       const manifest = (portal: string): Uint8Array => Buffer.from(bajty.toString('utf8').replace('"portal":"kniznica"', `"portal":"${portal}"`));
-      await env.ZVEREJNENE.put(`odchod/${key}`, new Uint8Array(key === 'manifest.json' ? manifest('odchod') : bajty));
+      for (const portal of ['odchod', 'netrpezlivi']) await env.ZVEREJNENE.put(`${portal}/${key}`, new Uint8Array(key === 'manifest.json' ? manifest(portal) : bajty));
       if (key === 'manifest.json') await env.ZVEREJNENE.put(`pretrhnuty/${key}`, new Uint8Array(manifest('pretrhnuty')));
     }
   }
@@ -190,6 +190,22 @@ describe('printed portals in workerd (Miniflare R2 filled by the print driver)',
         assert.equal(druhy.headers.get('Cache-Control'), 'public, max-age=60', 'nie je to záloha');
       }
     }
+  });
+
+  it('V-1: twenty visitors in a row who leave during the call of the reader do not leave the page cold', async () => {
+    const adresa = 'https://netrpezlivi.prometeum.app/novinky/';
+    for (let i = 0; i < 20; i += 1) {
+      await get(adresa, { headers: { 'X-Test-Odide': 'dobehne' } });
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    const nacitane = async (): Promise<number> => Object.entries((await citac()).citania).reduce((n, [kluc, pocet]) => (kluc.startsWith('netrpezlivi/') ? n + pocet : n), 0);
+    // V ideálnom prípade manifest a stránka raz; rezerva je pre pomalý stroj, bez dobehnutia je ich 20.
+    // Ideally one manifest and one page read; the margin is for a slow machine, without waitUntil there are 20.
+    const pocet = await nacitane();
+    assert.ok(pocet >= 2 && pocet <= 6, `${pocet} čítaní`);
+    const dalsi = await get(adresa);
+    assert.deepEqual([dalsi.status, dalsi.headers.get('ETag')], [200, `"${hash('kniznica', '/novinky/')}"`]);
+    assert.equal(await nacitane(), pocet, 'ďalší návštevník číta z cache');
   });
 
   it('keeps preparing portals on the coming-soon page and fails closed without a manifest', async () => {
