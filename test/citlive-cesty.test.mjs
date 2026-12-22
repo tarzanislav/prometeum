@@ -19,7 +19,7 @@ describe('citlivé cesty / sensitive paths (K3-N1)', () => {
     for (const [path, skupina] of [
       ['scripts/check-policy.mjs', 'kontroly'], ['packages/dizajn/scripts/generuj.ts', 'kontroly'], ['.github/workflows/ci.yml', 'CI a GitHub'], ['.github/CODEOWNERS', 'CI a GitHub'],
       ['test/check-policy.test.mjs', 'testy kontrol'], ['package.json', 'závislosti a pnpm'], ['packages/jadro/package.json', 'závislosti a pnpm'], ['pnpm-lock.yaml', 'závislosti a pnpm'],
-      ['packages/x/.pnpmfile.cjs', 'závislosti a pnpm'], ['tsconfig.base.json', 'konfigurácie'], ['packages/verejna/wrangler.jsonc', 'konfigurácie'], ['.gitattributes', 'konfigurácie'],
+      ['packages/x/.pnpmfile.cjs', 'závislosti a pnpm'], ['tsconfig.base.json', 'konfigurácie'], ['packages/verejna/wrangler.jsonc', 'konfigurácie'], ['packages/citac/wrangler.jsonc', 'konfigurácie'], ['packages/citac/src/index.ts', 'čítač R2'], ['.gitattributes', 'konfigurácie'],
       ['CLAUDE.md', 'pravidlá'], ['docs/adr/0018-dodavatelsky-retazec-v2.md', 'pravidlá'], ['docs/prevadzka/zona.md', 'pravidlá'], ['site/_headers', 'hlavičky a portály'],
       ['portaly/register.json', 'hlavičky a portály'],
     ]) assert.deepEqual(citlive(zmeny(path)), [{ stav: 'M', path, skupina }], path);

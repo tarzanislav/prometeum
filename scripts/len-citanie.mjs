@@ -12,7 +12,9 @@
 // - nikde list, viacdielne nahrávanie, `cloudflare:` (globálne env), dynamický import, `globalThis[…]` ani escape,
 //   ktorý by meno skryl. Vstup Workera je pripnutý na src/index.ts (scripts/retazec.mjs).
 // Meno Cache API `prometeum-tlac-…` smie použiť len verejný Worker (K1-N8): telu z cache verí bez nového hashu, iný
-// Worker tej istej zóny by mu ho mohol podstrčiť. Zmena tohto súboru je trieda R3.
+// Worker tej istej zóny by mu ho mohol podstrčiť.
+// Čítač R2 (packages/citac) má prísnejšie pravidlá: jediný súbor, jediné použitie väzby a dve metódy (checkCitac).
+// Zmena tohto súboru je trieda R3.
 // NOT A SECURITY BOUNDARY: guards against mistakes only. The public Worker only reads R2: the binding appears only as
 // env.ZVEREJNENE.get(…) in src/index.ts, put/delete only on the Cache API and in-memory maps in src/podavanie.ts,
 // imports stay inside src/, and only the public Worker may use its Cache API name. Real read-only access comes in M1-6.
@@ -138,6 +140,69 @@ export function checkLenCitanie(subory, balik) {
   }
   for (const pole of ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies']) {
     if (balik?.[pole] && Object.hasOwn(balik[pole], '@prometeum/tlac')) chyby.push(`packages/verejna/package.json: ${pole} nesmie obsahovať @prometeum/tlac (ADR-0016, bod 8)`);
+  }
+  return [...new Set(chyby)];
+}
+
+export const CITAC_SRC = 'packages/citac/src/';
+export const CITAC_VSTUP = 'packages/citac/src/index.ts';
+// Povolené tvary, token po tokene. / The allowed shapes, token by token.
+const CITAC_IMPORT = ['import', '{', 'WorkerEntrypoint', '}', 'from'];
+const CITAC_TRIEDA = ['export', 'default', 'class', 'Citac', 'extends', 'WorkerEntrypoint', '<', 'Env', '>', '{'];
+const CITAC_VAZBA = ['this', '.', 'env', '.', 'ZVEREJNENE', '.', 'get', '(', 'kluc', ')'];
+const CITAC_MODULY = ['cloudflare:workers', '@prometeum/jadro'];
+const CITAC_METODY = ['fetch', 'get'];
+
+/**
+ * Čítač R2 (ADR-0016, bod 8): jediný súbor, z R2 len this.env.ZVEREJNENE.get(kluc) a navonok len fetch a get – každá
+ * metóda triedy sa dá zavolať cez väzbu služby. Poistka proti omylu, zámer zastaví revízia R3.
+ * The R2 reader: one file, one use of the binding and no method besides fetch and get (any class method is callable
+ * over the service binding). A guard against mistakes; intent is stopped by the R3 review.
+ */
+export function checkCitac(subory) {
+  const chyby = [];
+  for (const { path, text } of subory) {
+    if (!path.startsWith(CITAC_SRC)) continue;
+    const zle = (popis) => chyby.push(`${path}: ${popis} (ADR-0016, bod 8)`);
+    if (path !== CITAC_VSTUP) {
+      zle('čítač má jediný súbor src/index.ts');
+      continue;
+    }
+    let zoznam;
+    try {
+      zoznam = spojRetazce(tokeny(text));
+      if (ESCAPE[0].test(bezKomentarov(text, { rozvinutMena: false }))) zle(ESCAPE[1]);
+    } catch (e) {
+      zle(`kód sa nedá rozložiť – ${e.message}`);
+      continue;
+    }
+    const sedi = (i, vzor) => vzor.every((slovo, k) => zoznam[i + k]?.text === slovo && zoznam[i + k].druh !== 'retazec');
+    let pouziti = 0;
+    let hlbka = 0; // zložené zátvorky, 1 = telo triedy / braces, 1 is the class body
+    let okruhle = 0;
+    for (const [i, { druh, text: slovo, hodnota }] of zoznam.entries()) {
+      const pred = zoznam[i - 1];
+      if (hlbka === 0 && jeZnak(pred, '}') && slovo !== 'from') zle('za triedou už nič – vonku by sa dala doplniť');
+      if (druh === 'znak') {
+        // Čo je v tele triedy pred „(“, je meno metódy – aj v úvodzovkách, hranatých zátvorkách či s „#“. / A method name.
+        if (slovo === '(' && hlbka === 1 && okruhle === 0 && !(jeSlovo(pred) && CITAC_METODY.includes(pred.text))) zle(`metóda „${pred?.text ?? ''}“ – čítač má len ${CITAC_METODY.join(' a ')}`);
+        if (slovo === '{') hlbka += 1;
+        else if (slovo === '}') hlbka -= 1;
+        else if (slovo === '(') okruhle += 1;
+        else if (slovo === ')') okruhle -= 1;
+      } else if (METODY_R2.has(hodnota) || hodnota === 'head') zle(`„${hodnota}“ – čítač z R2 len číta (get)`);
+      else if (druh === 'retazec') {
+        if ((jeSlovo(pred, 'from') || jeSlovo(pred, 'import')) && !CITAC_MODULY.includes(hodnota)) zle(`import „${hodnota}“ – len ${CITAC_MODULY.join(' a ')}`);
+        // `env` z cloudflare:workers je tá istá väzba. / The global env of cloudflare:workers is the same binding.
+        if (hodnota.startsWith('cloudflare:') && !sedi(i - CITAC_IMPORT.length, CITAC_IMPORT)) zle('z cloudflare:workers len WorkerEntrypoint');
+      } else if (druh === 'slovo') {
+        if (slovo === 'export' && !sedi(i, CITAC_TRIEDA)) zle('vývoz len export default class Citac extends WorkerEntrypoint<Env>');
+        if (['arguments', 'globalThis', 'super'].includes(slovo)) zle(`${slovo} – väzba len cez this.env`);
+        if ((slovo === 'this' && !sedi(i, CITAC_VAZBA)) || (slovo === 'env' && !sedi(i - 2, CITAC_VAZBA)) || (slovo === 'ZVEREJNENE' && !sedi(i - 4, CITAC_VAZBA))) zle('väzba len ako this.env.ZVEREJNENE.get(kluc)');
+        if (slovo === 'ZVEREJNENE') pouziti += 1;
+      }
+    }
+    if (pouziti !== 1) zle(`väzba sa použije presne raz, nie ${pouziti}×`);
   }
   return [...new Set(chyby)];
 }

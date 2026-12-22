@@ -31,6 +31,8 @@
 /wrangler.jsonc         @tarzanislav
 /packages/verejna/wrangler.jsonc @tarzanislav
 /packages/verejna/worker-configuration.d.ts @tarzanislav
+/packages/citac/wrangler.jsonc @tarzanislav
+/packages/citac/worker-configuration.d.ts @tarzanislav
 
 # Renderer, escaping a overenie vstupu / Renderer, escaping and input validation
 /packages/jadro/src/html.ts @tarzanislav
@@ -43,6 +45,7 @@
 /packages/jadro/src/tlac/ @tarzanislav
 /packages/tlac/src/     @tarzanislav
 /packages/verejna/src/  @tarzanislav
+/packages/citac/src/    @tarzanislav
 /site/_headers          @tarzanislav
 /site/.well-known/      @tarzanislav
 

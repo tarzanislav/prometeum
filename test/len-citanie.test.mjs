@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { VEREJNA_KES, VEREJNA_VSTUP, bezKomentarov, checkLenCitanie, checkMenoKese } from '../scripts/len-citanie.mjs';
+import { CITAC_VSTUP, VEREJNA_KES, VEREJNA_VSTUP, bezKomentarov, checkCitac, checkLenCitanie, checkMenoKese } from '../scripts/len-citanie.mjs';
 import { checkWrangler, parseJsonc } from '../scripts/retazec.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -233,6 +233,65 @@ describe('verejný Worker z R2 len číta / read-only R2 (T34)', () => {
       assert.ok(chyby.some((riadok) => riadok.includes('väzba ZVEREJNENE len ako env.ZVEREJNENE.get')), bad.stderr);
     } finally {
       await rm(tmp, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('čítač R2 / the R2 reader (ADR-0016, bod 8)', async () => {
+  const CITAC = await readFile(join(root, CITAC_VSTUP), 'utf8');
+  const VOLANIE = 'this.env.ZVEREJNENE.get(kluc)';
+  const citac = (text) => checkCitac([{ path: CITAC_VSTUP, text }]);
+
+  it('dnešný kód prejde a je to jediný súbor', () => {
+    assert.deepEqual(citac(CITAC), []);
+    const files = execFileSync('git', ['ls-files', 'packages/citac/src'], { cwd: root, encoding: 'utf8' }).split('\n').filter(Boolean);
+    assert.deepEqual(files, [CITAC_VSTUP]);
+    assert.match(checkCitac([{ path: 'packages/citac/src/iny.ts', text: 'export const a = 1;' }]).join(), /čítač má jediný súbor/);
+    assert.deepEqual(checkCitac([{ path: 'packages/tlac/src/x.ts', text: 'env.ZVEREJNENE.put()' }]), []);
+  });
+
+  it('väzba len raz a len ako this.env.ZVEREJNENE.get(kluc)', () => {
+    for (const [podvrh, sprava] of [
+      ['this.env.ZVEREJNENE.put(kluc, "x")', /„put“ – čítač z R2 len číta/],
+      ['this.env.ZVEREJNENE.delete(kluc)', /„delete“ – čítač/],
+      ['this.env.ZVEREJNENE.list()', /„list“ – čítač/],
+      ['this.env.ZVEREJNENE.head(kluc)', /„head“ – čítač/],
+      ['this.env.ZVEREJNENE["pu" + "t"](kluc, "x")', /„put“ – čítač/],
+      ['this.env["ZVEREJNENE"].get(kluc)', /väzba len ako this\.env/],
+      ['this.env.ZVEREJNENE.get(`x/${kluc}`)', /väzba len ako this\.env/],
+      ['this.env.ZVEREJNENE.get("_platforma/register.json")', /väzba len ako this\.env/],
+      ['(({ ZVEREJNENE }) => ZVEREJNENE.get(kluc))(this.env)', /väzba len ako this\.env/],
+      ['Object.values(this)[1].ZVEREJNENE.get(kluc)', /väzba len ako this\.env/],
+      ['super.env.ZVEREJNENE.get(kluc)', /super – väzba len cez this\.env/],
+      ['this.\\u0065nv.ZVEREJNENE.get(kluc)', /escape/],
+      ['null', /presne raz, nie 0×/],
+      [`${VOLANIE} ?? await ${VOLANIE}`, /presne raz, nie 2×/],
+    ]) {
+      const chyby = citac(replace(CITAC, VOLANIE, podvrh));
+      assert.ok(chyby.some((e) => sprava.test(e)), `${podvrh}: ${JSON.stringify(chyby)}`);
+    }
+  });
+
+  it('navonok len fetch a get, nič za triedou, importy len dva', () => {
+    const metoda = (text) => citac(replace(CITAC, '  override fetch(): Response {', `  ${text}\n  override fetch(): Response {`));
+    for (const podvrh of ['zapis(k: string): void {}', 'async kluce() { return []; }', 'get bucket() { return 1; }', "'zapis'() {}", "['za' + 'pis']() {}", 'static nic() {}', '#tajna() {}', 'x = () => 1;', 'constructor(a: never, b: never) { super(a, b); }']) {
+      assert.ok(metoda(podvrh).some((e) => /metóda „.*“ – čítač má len fetch a get/.test(e)), `${podvrh}: ${JSON.stringify(metoda(podvrh))}`);
+    }
+    for (const podvrh of ['Object.assign(Citac.prototype, {});', 'export const ine = 1;', "export * from '@prometeum/jadro';", 'export class Iny extends WorkerEntrypoint<Env> {}']) {
+      assert.ok(citac(`${CITAC}\n${podvrh}\n`).some((e) => /za triedou už nič/.test(e)), podvrh);
+    }
+    assert.ok(citac(replace(CITAC, 'export default class Citac', 'export default class Iny')).some((e) => /vývoz len export default class Citac/.test(e)));
+    for (const [podvrh, sprava] of [
+      ["import { env } from 'cloudflare:workers';", /z cloudflare:workers len WorkerEntrypoint/],
+      ["import * as w from 'cloudflare:workers';", /z cloudflare:workers len WorkerEntrypoint/],
+      ["import { WorkerEntrypoint, env } from 'cloudflare:workers';", /z cloudflare:workers len WorkerEntrypoint/],
+      ["import { tlacPortal } from '@prometeum/tlac';", /import „@prometeum\/tlac“ – len/],
+      ["import './iny.ts';", /import „\.\/iny\.ts“ – len/],
+      ["const w = await import('cloudflare:workers');", /z cloudflare:workers len WorkerEntrypoint/],
+      ['const g = globalThis;', /globalThis – väzba/],
+      ['const nedokoncene = "x;', /kód sa nedá rozložiť/],
+    ]) {
+      assert.ok(citac(`${podvrh}\n${CITAC}`).some((e) => sprava.test(e)), podvrh);
     }
   });
 });

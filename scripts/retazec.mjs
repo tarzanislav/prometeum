@@ -83,7 +83,7 @@ const TOOL_FILES = new Map([
 // Cesty s bodkou sú zakázané, ak nie sú tu: nové nástroje pribúdajú rýchlejšie, než by rástol menovitý zoznam.
 const DOT_ALLOWED = new Set(['.editorconfig', '.gitattributes', '.gitignore', '.github/', 'site/.well-known/']);
 const GITHUB_ALLOWED = /^\.github\/(?:CODEOWNERS|dependabot\.yml|workflows\/[A-Za-z0-9_-]+\.ya?ml)$/;
-export const WRANGLER_FILES = Object.freeze(['wrangler.jsonc', 'packages/verejna/wrangler.jsonc']);
+export const WRANGLER_FILES = Object.freeze(['wrangler.jsonc', 'packages/citac/wrangler.jsonc', 'packages/verejna/wrangler.jsonc']);
 
 // Windows a macOS nerozlišujú veľkosť písmen a Windows navyše zahodí bodky a medzery na konci mena.
 // Ručné skracovanie namiesto /[. ]+$/: regulárny výraz by na dlhom mene trval kvadraticky dlho.
@@ -137,7 +137,7 @@ function forbiddenPath(path) {
   if (last.endsWith('.code-workspace')) return 'pracovný priestor VS Code (úlohy a nastavenia)';
   if (last === 'claude.md' && path !== 'CLAUDE.md') return 'CLAUDE.md smie byť len v koreni repozitára';
   // Wrangler by súbor wrangler.json(c) či wrangler.toml našiel skôr alebo inde a kontrola nižšie by čítala iný súbor.
-  if (/^wrangler\.(?:jsonc?|toml)$/.test(last) && !WRANGLER_FILES.includes(path)) return 'konfigurácia Wranglera mimo dvoch kontrolovaných súborov';
+  if (/^wrangler\.(?:jsonc?|toml)$/.test(last) && !WRANGLER_FILES.includes(path)) return 'konfigurácia Wranglera mimo kontrolovaných súborov (WRANGLER_FILES v scripts/retazec.mjs)';
   const packageFile = packageManagerFile(path, last, parts.at(-1));
   if (packageFile) return packageFile;
   if (jeSuborTajomstiev(last)) return 'súbor s kľúčom alebo premennými prostredia – tajomstvá patria len do nastavení Cloudflare';
@@ -294,9 +294,19 @@ export function parseJsonc(text) {
 
 // ---------------------------------------------------------------------------------------------------------------------
 // 3) wrangler.jsonc (P0-6): biely zoznam kľúčov podľa dnešných súborov, väzby len zo zoznamu, bez Workers Cache.
-const COMMON_KEYS = ['$schema', 'name', 'compatibility_date', 'send_metrics', 'assets', 'workers_dev', 'preview_urls', 'routes'];
+const COMMON_KEYS = ['$schema', 'name', 'compatibility_date', 'send_metrics', 'workers_dev', 'preview_urls'];
+// Statické súbory a adresa – čítač R2 nemá ani jedno. / Static files and an address; the R2 reader has neither.
+const PUBLIC_KEYS = [...COMMON_KEYS, 'assets', 'routes'];
 const ASSETS_KEYS = ['directory', 'binding', 'html_handling', 'not_found_handling'];
 const ROUTE_KEYS = ['pattern', 'zone_name', 'custom_domain'];
+const PRINTED_BUCKET = Object.freeze({ binding: 'ZVEREJNENE', bucket_name: 'prometeum-tlac', jurisdiction: 'eu' });
+// Workers Logs (K1-N6): záznamy chýb áno, záznam o každej požiadavke (s jej adresou) a trasovanie nie.
+const OBSERVABILITY = Object.freeze({
+  enabled: true,
+  redact_query_string: true,
+  logs: { enabled: true, invocation_logs: false },
+  traces: { enabled: false },
+});
 // Hodnoty zo zoznamov (routes, run_worker_first, limits) sa porovnávajú celé; undefined = kľúč smie chýbať.
 export const WRANGLER_PROFILES = Object.freeze({
   // Statická brána prometeum.app (ADR-0013): bez kódu (main), premenných, úložísk a limitov; run_worker_first nikdy.
@@ -304,13 +314,28 @@ export const WRANGLER_PROFILES = Object.freeze({
     name: 'prometeum-pripravujeme',
     main: undefined,
     directory: './site',
-    keys: COMMON_KEYS,
+    keys: PUBLIC_KEYS,
     assets: ASSETS_KEYS,
     routes: [undefined, [{ pattern: 'prometeum.app', custom_domain: true }]],
     runWorkerFirst: [undefined],
     vars: [],
     r2: [],
     limits: [undefined],
+  },
+  // Čítač R2 (ADR-0016, bod 8): bez adresy, statických súborov, premenných a iných väzieb; volá ho len väzba služby.
+  // The R2 reader: no address, no static files, no variables, no other binding; reached over a service binding only.
+  'packages/citac/wrangler.jsonc': {
+    name: 'prometeum-citac',
+    main: 'src/index.ts',
+    directory: undefined,
+    keys: [...COMMON_KEYS, 'main', 'r2_buckets', 'limits', 'observability'],
+    assets: [],
+    routes: [undefined],
+    runWorkerFirst: [undefined],
+    vars: [],
+    r2: [PRINTED_BUCKET],
+    limits: [{ cpu_ms: 50 }],
+    observability: OBSERVABILITY,
   },
   // Verejný Worker: dnes run_worker_first: true; krok 3 podá statiku bez Workera (P0-5), číta tlač z R2 (ADR-0016)
   // a dostane limit CPU (P0-11).
@@ -319,20 +344,14 @@ export const WRANGLER_PROFILES = Object.freeze({
     // Pripnutý vstup: kontrola „R2 len na čítanie“ (T34) číta len src/ – vstup inde by ju obišiel (Strážca S2).
     main: 'src/index.ts',
     directory: '../../site',
-    keys: [...COMMON_KEYS, 'main', 'vars', 'r2_buckets', 'limits', 'observability'],
+    keys: [...PUBLIC_KEYS, 'main', 'vars', 'r2_buckets', 'limits', 'observability'],
     assets: [...ASSETS_KEYS, 'run_worker_first'],
     routes: [[{ pattern: '*.prometeum.app/*', zone_name: 'prometeum.app' }]],
     runWorkerFirst: [true, ['/*', '!/assets/*', '!/favicon.svg']],
     vars: ['PLATFORM_DOMAIN'],
-    r2: [{ binding: 'ZVEREJNENE', bucket_name: 'prometeum-tlac', jurisdiction: 'eu' }],
+    r2: [PRINTED_BUCKET],
     limits: [undefined, { cpu_ms: 50 }],
-    // Workers Logs (K1-N6): záznamy chýb áno, záznam o každej požiadavke (s jej adresou) a trasovanie nie.
-    observability: {
-      enabled: true,
-      redact_query_string: true,
-      logs: { enabled: true, invocation_logs: false },
-      traces: { enabled: false },
-    },
+    observability: OBSERVABILITY,
   },
 });
 
@@ -446,11 +465,15 @@ export const COMMANDS = new Set([
   'rm packages/verejna/worker-configuration.d.ts',
   'pnpm exec wrangler types -c packages/verejna/wrangler.jsonc packages/verejna/worker-configuration.d.ts',
   'git diff --exit-code -- packages/verejna/worker-configuration.d.ts',
+  'rm packages/citac/worker-configuration.d.ts',
+  'pnpm exec wrangler types -c packages/citac/wrangler.jsonc packages/citac/worker-configuration.d.ts',
+  'git diff --exit-code -- packages/citac/worker-configuration.d.ts',
   'pnpm run typecheck',
   'pnpm run test',
   'pnpm run check',
   'pnpm exec wrangler deploy --dry-run',
   'pnpm exec wrangler deploy --dry-run -c packages/verejna/wrangler.jsonc',
+  'pnpm exec wrangler deploy --dry-run -c packages/citac/wrangler.jsonc',
 ]);
 // Premenné prostredia: NODE_OPTIONS, BASH_ENV, PATH či npm_config_registry by schválený príkaz zmenili na iný.
 // Environment variables could turn an approved command into another one.
