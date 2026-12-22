@@ -11,9 +11,9 @@ import { LYCEUM } from '../src/temy-sablon/lyceum.ts';
 import { FAREBNE_TOKENY, MIN_KONTRAST, MIN_KONTRAST_VYSOKY, TEMY_ID, jeVysokyKontrast, type FarebnyToken, type Tema } from '../src/temy.ts';
 
 const css = (await readFile(new URL('../css/portal.css', import.meta.url), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '');
-const NOVE = /\.(?:scena|uvod-na-pozadi|uvod-typograficky|rozvrhnutie-mozaika|medzery-ciary|fakt|galeria|kviz|otazk|moznost|pismeno|odpoved|spravna|rozvrh|volno|stlpcov)/;
-/** Pozadia bez textu: čiara typografického úvodu. / Backgrounds that never carry text. */
-const OZDOBA = new Set(['.uvod-typograficky .uvod-text::before']);
+const NOVE = /\.(?:scena|uvod-na-pozadi|uvod-typograficky|rozvrhnutie-mozaika|medzery-ciary|fakt|galeria|kviz|otazk|moznost|pismeno|odpoved|spravna|rozvrh|volno|stlpcov|dnes|lista-den)/;
+/** Pozadia bez textu: čiara typografického úvodu, väzba kalendárneho listu. / Backgrounds that never carry text. */
+const OZDOBA = new Set(['.uvod-typograficky .uvod-text::before', '.dnes-listok::before']);
 
 const pravidla = [...css.matchAll(/([^{};]+)\{([^{}]*)\}/g)].map(([, selektor = '', telo = '']) => [selektor.trim().replace(/\s+/g, ' '), telo] as const).filter(([selektor]) => NOVE.test(selektor));
 
