@@ -187,7 +187,7 @@ BEGIN
   SELECT RAISE(ABORT, 'version.immutable');
 END;
 
--- Obrázok alebo PDF v buckete prometeum-subory (kľúč <slug>/<hash>.<typ>). Pôvodné meno súboru sa neukladá.
+-- Obrázok alebo PDF (materiál) v buckete prometeum-subory (kľúč <slug>/<hash>.<typ>). Pôvodné meno súboru sa neukladá.
 CREATE TABLE subor (
   id            TEXT PRIMARY KEY CHECK (length(id) = 22),
   hash          TEXT NOT NULL CHECK (length(hash) = 64 AND hash NOT GLOB '*[^0-9a-f]*'),
@@ -203,8 +203,8 @@ CREATE TABLE subor (
   nahraty       INTEGER NOT NULL,
   kos_od        INTEGER,
   CHECK ((typ = 'pdf') = (sirka IS NULL) AND (typ = 'pdf') = (vyska IS NULL)),
-  -- Pravidlo vlastníka: fotky žiakov smú na web len vnútri PDF časopisu (ADR-0023).
-  CHECK (osoby IN ('ziadne', 'verejne-znama') OR (osoby = 'so-suhlasom' AND typ = 'pdf')),
+  -- Pravidlo vlastníka: fotky žiakov na Prometeum nepatria, ani v PDF (ADR-0023).
+  CHECK (osoby IN ('ziadne', 'verejne-znama')),
   UNIQUE (hash, typ)
 ) STRICT;
 

@@ -1,7 +1,7 @@
-# Časopis na web a správa portálu – čo urobí vlastník a kedy
-*English: Step-by-step list for the owner: security keys, publishing the first magazine by hand, what to set up for the admin and in which order, backups, and what to do in an emergency. No secrets, addresses or IDs belong here.*
+# Knižnica, časopis a správa portálu – čo urobí vlastník a kedy
+*English: Step-by-step list for the owner: security keys, publishing the first portal by hand, what to set up for the admin and in which order, backups, and what to do in an emergency. No secrets, addresses or IDs belong here.*
 
-Najprv kľúče (kap. 1), potom časopis (kap. 2). Správa (kap. 3 a ďalej) príde neskôr. Dôvody sú v [ADR-0021](../adr/0021-sprava-a-prihlasenie.md), [ADR-0022](../adr/0022-databazy-zverejnenie-zalohy.md) a [ADR-0023](../adr/0023-casopis-na-webe.md).
+Najprv kľúče (kap. 1), potom knižnica a časopis (kap. 2). Správa (kap. 3 a ďalej) príde neskôr. Dôvody sú v [ADR-0021](../adr/0021-sprava-a-prihlasenie.md), [ADR-0022](../adr/0022-databazy-zverejnenie-zalohy.md) a [ADR-0023](../adr/0023-casopis-na-webe.md).
 
 **Tri pravidlá**
 1. PIN, kódy obnovy a tajomstvá nikomu neposielajte – ani koordinátorovi, ani na snímke obrazovky.
@@ -25,34 +25,27 @@ Najprv kľúče (kap. 1), potom časopis (kap. 2). Správa (kap. 3 a ďalej) pr�
 8. Zapnite **šifrovanie disku:** Nastavenia → Súkromie a zabezpečenie → Šifrovanie zariadenia (alebo BitLocker). Kľúč na obnovenie disku vytlačte a dajte ku kódom.
 9. V prehliadači založte profil **„Správa“** bez doplnkov, bez uložených hesiel a bez AI asistenta. Používajte ho len na Cloudflare, GitHub a neskôr správu.
 
-## 2. Časopis na web – čo urobí vlastník
+## 2. Knižnica a časopis na web – čo urobí vlastník
 
 **Príprava** (koordinátor vždy napíše, že je krok na rade)
 1. Dokončite kap. 1.
 2. Zlúčte **PR 1** a pripojte nový Worker `prometeum-citac` (kap. 4). Počkajte na zelené nasadenie.
 3. Zlúčte **PR 2**. Otvorte knižnicu a `www` – majú vyzerať ako predtým.
-4. Zlúčte **PR 3**. Na webe sa nič nezmení.
+4. V **Email Routing** pridajte adresu `kontakt@prometeum.app` a pošlite na ňu skúšobný e-mail.
 
-**Skúška s vymysleným PDF**
-5. Od koordinátora dostanete priečinok so stránkami a skúšobným PDF.
-6. Cloudflare → **R2 → prometeum-tlac**. Nahrajte priečinok s objektmi. Porovnajte počet súborov s číslom od koordinátora.
-7. Až potom nahrajte súbor `manifest.json`. **Vždy posledný.**
-8. Zlúčte PR **Prepnutie**. Knižnica je na webe, zatiaľ so skúšobným PDF.
-9. Na PC aj mobile prejdite všetky stránky, PDF otvorte aj stiahnite. Čo nesedí, napíšte koordinátorovi.
+**Časopis na webe školy**
+5. Webové PDF zo Sadzača dajte na web školy ako doteraz. V názve súboru nesmie byť meno žiaka.
+6. Koordinátorovi pošlite **odkaz** na PDF. Súbor samotný nikdy.
 
-**Skutočný časopis**
-10. Webové PDF zo Sadzača otvorte v nástroji od koordinátora. Skontrolujte názov, autora a počet strán. Nástroj uloží kópiu s dlhým menom.
-11. Prejdite PDF očami a potvrďte si: **všetci na fotkách majú súhlas**. Toto za vás nikto iný nespraví.
-12. Koordinátorovi pošlite len **dlhé meno a veľkosť**. PDF nikdy.
-13. Dostanete nový priečinok. Nahrajte objekty, k nim svoje PDF s dlhým menom do toho istého priečinka `o` a nakoniec `manifest.json`.
-14. Do 2 minút otvorte stránku čísla na PC aj mobile a PDF otvorte.
-15. Zmažte v R2 skúšobné PDF a zapíšte deň do denníka v [zona.md](zona.md).
+**Zverejnenie knižnice**
+7. Od koordinátora dostanete priečinok so stránkami. Pozrite si náhľad a povedzte, čo zmeniť.
+8. Cloudflare → **R2 → prometeum-tlac**. Nahrajte priečinok s objektmi. Porovnajte počet súborov s číslom od koordinátora.
+9. Až potom nahrajte súbor `manifest.json`. **Vždy posledný.**
+10. Zlúčte PR **Prepnutie**. Knižnica je na webe.
+11. Na PC aj mobile prejdite všetky stránky a otvorte časopis. Čo nesedí, napíšte koordinátorovi.
+12. Zapíšte deň do denníka v [zona.md](zona.md).
 
-**Treba časopis hneď stiahnuť**
-1. Na stránke čísla skopírujte adresu PDF. Cloudflare → `prometeum.app` → **Security → Security rules** → nové pravidlo: **URI Path equals** a časť adresy od `/o/` → **Block**. Platí hneď.
-2. Napíšte koordinátorovi „Stiahni obsah hneď“. Pripraví manifest bez PDF a zahodenie uložených kópií.
-3. Nahrajte nový manifest a potom PDF v R2 zmažte.
-4. Ak ide o fotku alebo osobný údaj, povedzte to hneď škole. Kto si PDF už stiahol, tomu ho nezmaže nikto.
+**Keď treba niečo hneď stiahnuť:** postup [Stiahnuť obsah hneď](stiahnut-obsah-hned.md). O fotkách v časopise rozhoduje škola – PDF zmaže na svojom webe a vy odkaz z Prometea odstránite s koordinátorom.
 
 ## 3. Správa – poradie krokov
 

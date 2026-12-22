@@ -16,7 +16,7 @@ ADR-0016 určil, ako sa portál tlačí a číta; ADR-0021, kto smie do správy.
 
 Portál = vlastná databáza: obnova, export aj zmazanie jedného portálu sa iných nedotkne. `zverejnenie`, `stiahnute` a `audit` sú v platforme zámerne – obnova portálu na včerajšok ich nevráti späť.
 
-**Pravidlá v databáze** (nemenné verzie, rastúce čísla, jeden posledný vlastník, fotky so súhlasom len v PDF, nikdy SVG) sú `CHECK`, jedinečné indexy a spúšťače. **Chránia pred omylom, nie pred útočníkom** – kto má väzbu, spúšťač zmaže. `INSERT OR REPLACE` spúšťače `UPDATE` a `DELETE` obchádza, preto má každá nemenná tabuľka aj spúšťač pri `INSERT` a kontrola kódu `OR REPLACE` zakazuje.
+**Pravidlá v databáze** (nemenné verzie, rastúce čísla, jeden posledný vlastník, žiadne fotky žiakov, nikdy SVG) sú `CHECK`, jedinečné indexy a spúšťače. **Chránia pred omylom, nie pred útočníkom** – kto má väzbu, spúšťač zmaže. `INSERT OR REPLACE` spúšťače `UPDATE` a `DELETE` obchádza, preto má každá nemenná tabuľka aj spúšťač pri `INSERT` a kontrola kódu `OR REPLACE` zakazuje.
 
 **Register portálov ostáva v repozitári** (`portaly/register.json`). Nový portál aj tak potrebuje PR (väzba D1, DNS, `zona.md`) a prepnutie na `published` má byť viditeľné rozhodnutie vlastníka.
 
@@ -38,7 +38,7 @@ Portál = vlastná databáza: obnova, export aj zmazanie jedného portálu sa in
 - **Zmazanie jednej staršej verzie** (osobný údaj v histórii): nesmie byť aktuálna ani zverejnená; zmažú sa jej riadky v `snimka` (také zverejnenie dostane `bez_navratu`), potom verzia, a do `stiahnute` sa zapíše natrvalo.
 - **Obrázky:** prehliadač ich pred odoslaním zmenší a prekóduje, originál ostáva v počítači. Server overí podpis súboru, rozmery, ≤ 1 MiB a odmietne súbor s EXIF či XMP. Bucket `prometeum-subory` je súkromný (EÚ).
 
-**3. Čo sa neukladá (GDPR).** Údaje návštevníkov, IP adresy, typ prehliadača, heslá, tokeny v čistom tvare, pôvodné mená súborov, metadáta fotiek. Meno autora diela je nepovinné. **Fotky žiakov smú na web len vnútri PDF časopisu** ([ADR-0023](0023-casopis-na-webe.md)) – iný obrázok s osobami databáza neprijme. Audit nesie len id a po 2 rokoch sa maže. Natrvalo zmazaný údaj ostáva ešte v Time Travel (do 30 dní) a v stiahnutých zálohách, kým sa neprepíšu.
+**3. Čo sa neukladá (GDPR).** Údaje návštevníkov, IP adresy, typ prehliadača, heslá, tokeny v čistom tvare, pôvodné mená súborov, metadáta fotiek. Meno autora diela je nepovinné. **Fotky žiakov na Prometeum nepatria** (časopis je na webe školy, [ADR-0023](0023-casopis-na-webe.md)) – obrázok s osobami okrem verejne známych databáza neprijme. Audit nesie len id a po 2 rokoch sa maže. Natrvalo zmazaný údaj ostáva ešte v Time Travel (do 30 dní) a v stiahnutých zálohách, kým sa neprepíšu.
 
 **4. Čítač R2 – podmienka prvého ostrého zápisu.** Worker `prometeum-citac`: vlastný balík (R3), vlastné nasadenie, žiadna adresa ani iná funkcia, jediná väzba R2 a **jediná metóda `get(kluc)`** pre kľúče tvaru `<slug>/manifest.json` (neskôr aj `manifest.podpisany`) a `<slug>/o/<sha256>.<typ>`; ostatné odmietne bez čítania. Verejná časť väzbu R2 stratí a dostane len službu `CITAC`. Kód, ktorý počúva celý internet, tak nedrží nič, čím sa dá zapisovať – hranicu robí platforma, nie kontrola zdrojového kódu. Akákoľvek výnimka z volania = chyba R2 (záloha, 503 podľa ADR-0016). Kľúč S3 „Object Read only“ odmietame: trvalé tajomstvo vo verejnom Workeri.
 
@@ -72,13 +72,13 @@ Portál = vlastná databáza: obnova, export aj zmazanie jedného portálu sa in
 - **Skúška obnovy štvrťročne a pred každou migráciou:** nástroj – stránka bez siete v prehliadači – overí každý dokument jadrom, portál vytlačí a porovná hash s manifestom v zálohe. Ostrá obnova ide len do prázdnej databázy.
 - **Podozrenie na prienik:** zablokovať `sprava.`, v ten istý deň uložiť záznamy Accessu (zmiznú po 24 hodinách), skontrolovať, čo ostalo zmenené (Workery, tokeny, pravidlá, kľúče), potom vymeniť všetky tokeny buildov a prístupy. Postupy: [sprava.md](../prevadzka/sprava.md).
 
-**9. Plán PR,** všetky R3 (CI + Strážca + koordinátor). PR 1 – 3 a prepnutie sú prvé zverejnenie časopisu ([ADR-0023](0023-casopis-na-webe.md)); správa pokračuje číslom 4.
+**9. Plán PR,** všetky R3 (CI + Strážca + koordinátor). PR 1, 2 a prepnutie sú prvé zverejnenie knižnice ([ADR-0023](0023-casopis-na-webe.md)); správa pokračuje číslom 4 (číslo 3 malo patriť PDF, odpadlo).
 
 | PR | Obsah | Testy navyše | Nesmie sa zlúčiť bez |
 |---|---|---|---|
 | **1. Čítač** | `packages/citac`, zoznamy v `scripts/retazec.mjs`; `CLAUDE.md` kap. 3 „každý `wrangler.jsonc`“ | len `get`; cudzí tvar kľúča, `..`, `_platforma/` = 0 čítaní; väzba R2 nikde inde (T34) | – |
 | **2. Verejná časť cez čítač** | služba `CITAC` namiesto R2, nálezy V-1 a V-2; `manifest.json` ostáva | T20 – T22 cez čítač; výnimka čítača; prvý návštevník odíde | nasadený PR 1 |
-| **3. PDF**, prepnutie, „Číslo ako text“ | ADR-0023 | ADR-0023 | ADR-0023 |
+| **Prepnutie** | ADR-0023 | stránky platformy existujú | ADR-0023 |
 | **4. Kostra správy** | Worker, Access, JWT, hlavičky, `vykonaj()`, WAF a `zona.md` aj s testom; bez databázy, každý dostane 403 | **T24**, T17; každá akcia bez každej z podmienok; CSP náhľadu | O2; Access nastavený **pred** DNS |
 | **4a. Kľúče** | `prometeum-kluce` a jeho D1, WebAuthn, kód obnovy, podpis; správa ho ešte nevolá | vektory W3C; UV = 0, BE = 1, opakovaná výzva, iná akcia, nižšie počítadlo, druhé použitie kódu; iné číslo, slug či kľúč v podpise; `OR REPLACE` | **vlastná identita Clauda a 1 povinné schválenie (ADR-0009)**; O8, O10, O11, O19; vlastný token; po nasadení vypnuté automatické buildy |
 | **4b. Vlastník** | väzba `KLUCE`, D1 platformy, prvý riadok s kódom, relácia, CSRF, audit | **T25, T26**; druhý „prvý“ vlastník; relácia po odobratí kľúča | nasadený PR 4a |

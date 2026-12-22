@@ -3,7 +3,7 @@
 - Stav: navrhnuté, čiastočne nahrádza [ADR-0003](0003-tri-kruhy-a-zavislosti.md) (overenie WebAuthn: vlastný kód namiesto knižnice), dopĺňa ADR-0009 (kedy je povinné schválenie), ADR-0017 (výnimky WAF pre `sprava.`) a ADR-0018 (nové Workery, väzby a `wrangler.jsonc`) · Dátum: 2026-12-22 · Schválil: vlastník (zlúčením PR)
 
 ## Kontext
-Obsah portálov zatiaľ nemá kto bezpečne zapisovať: ADR-0016 čaká na správu (M1-6). Kto ju ovládne, píše v mene školy. Analýza v3 (P1-1 – P1-7) určila hranice: Access nevie overiť druhý faktor pri prihlásení cez Google či GitHub, portály a správa sú „same-site“, väzba R2 vždy vie aj zapisovať. Správcom je zatiaľ **jediný človek** – vlastník, nie programátor, s dvoma kľúčmi Yubico Security Key C NFC (FIDO2). Návrh zjednodušila revízia Strážcu (22. 12. 2026). Databázy, zverejnenie, podpis, zálohy a plán PR sú v [ADR-0022](0022-databazy-zverejnenie-zalohy.md). Prvý časopis správu nepotrebuje ([ADR-0023](0023-casopis-na-webe.md)). Trieda R3. **(O2)** = ešte neoverený údaj o Cloudflare, zoznam na konci.
+Obsah portálov zatiaľ nemá kto bezpečne zapisovať: ADR-0016 čaká na správu (M1-6). Kto ju ovládne, píše v mene portálu. Analýza v3 (P1-1 – P1-7) určila hranice: Access nevie overiť druhý faktor pri prihlásení cez Google či GitHub, portály a správa sú „same-site“, väzba R2 vždy vie aj zapisovať. Správcom je zatiaľ **jediný človek** – vlastník, nie programátor, s dvoma kľúčmi Yubico Security Key C NFC (FIDO2). Návrh zjednodušila revízia Strážcu (22. 12. 2026). Databázy, zverejnenie, podpis, zálohy a plán PR sú v [ADR-0022](0022-databazy-zverejnenie-zalohy.md). Prvé zverejnenie ju nepotrebuje ([ADR-0023](0023-casopis-na-webe.md)). Trieda R3. **(O2)** = ešte neoverený údaj o Cloudflare, zoznam na konci.
 
 ## Rozhodnutie
 **1. Tri nové Workery, každý s najmenšími právami.** Vlastný balík, `wrangler.jsonc` aj prepojenie Workers Builds, nasadenie len z `main`; `workers_dev`, `preview_urls`, `send_metrics` = `false`; do záznamov len kódy chýb.
@@ -91,4 +91,4 @@ Odmietnuté:
 - **O19** (pred PR 4a) Či sa token buildu dá obmedziť na jeden Worker.
 
 ## Otázka pre vlastníka
-1. **Kedy dať Claudovi vlastnú identitu na GitHube?** Bez nej by zmanipulovaný agent vedel zmeny zlúčiť sám. Odporúčam hneď po zverejnení časopisu, najneskôr pred PR 4a; koordinátor pripraví kroky. Potom každý PR schválite vy a zlúčiť ho bez vás nepôjde.
+1. **Kedy dať Claudovi vlastnú identitu na GitHube?** Bez nej by zmanipulovaný agent vedel zmeny zlúčiť sám. Odporúčam hneď po zverejnení knižnice, najneskôr pred PR 4a; koordinátor pripraví kroky. Potom každý PR schválite vy a zlúčiť ho bez vás nepôjde.
