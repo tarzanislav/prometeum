@@ -60,20 +60,23 @@ function moznosti(zaznamy: Json[] | DnesData, jazyk: Language = 'sk', den = D, z
   return kontext('dnes', jazyk, { datum: den, denne: vyberDna(den, jazyk, vstup), suborDna: () => OBRAZOK, vzhlad: VZHLAD, ...zmena });
 }
 
-/** Manifest, ktorý pozná stránky odkazované zo základného variantu – aby brána overila aj denný obsah. */
-function overBranou(html: string, page: ReturnType<typeof pageOf>, jazyk: Language): void {
+/**
+ * Manifest, ktorý pozná stránky odkazované zo základného variantu – aby brána overila aj denný obsah. Bez značky dňa je
+ * stránka základná, inak musí niesť deň `den` (rovnako rozhoduje tlač). / Without a day mark the page is a base page.
+ */
+function overBranou(html: string, page: ReturnType<typeof pageOf>, jazyk: Language, den: string): void {
   const polozka = (typ: string): unknown => ({ typ, hash: 'ab'.repeat(32), velkost: 1 });
   const subory: Record<string, unknown> = { [`/o/${'ab'.repeat(32)}.css`]: polozka('css'), [OBRAZOK.src]: { typ: 'webp', hash: 'cd'.repeat(32), velkost: 1 }, '/dnes/': polozka('html') };
   for (const j of LANGUAGES) for (const [, cesta = ''] of renderPortalPage(page, kontext('dnes', j)).matchAll(/href="(?:https:\/\/kniznica\.prometeum\.app)?(\/(?!o\/|assets\/|favicon)[^"#]*)/g)) subory[cesta] = polozka('html');
   const manifest = { portal: 'kniznica', domena: 'prometeum.app', jazyky: LANGUAGES, predvolenyJazyk: 'sk', subory } as unknown as Manifest;
-  assert.deepEqual(checkHtml(html, { manifest, jazyk, nenajdene: false, assets: new Set([ASSET_CSS, ASSET_PISMO]) }), []);
+  assert.deepEqual(checkHtml(html, { manifest, jazyk, nenajdene: false, assets: new Set([ASSET_CSS, ASSET_PISMO]), ...(html.includes('class="den-variantu"') && { den }) }), []);
   checkAnchors(checkDocument(html));
 }
 
 function vykresli(zaznamy: Json[] | DnesData, sekcie: Json[] = [sekcia(DAILY_SOURCES)], jazyk: Language = 'sk', den = D, zmena: Partial<PortalRenderContext> = {}): string {
   const page = stranka(sekcie);
   const html = renderPortalPage(page, moznosti(zaznamy, jazyk, den, zmena));
-  overBranou(html, page, jazyk);
+  overBranou(html, page, jazyk, den);
   return html;
 }
 

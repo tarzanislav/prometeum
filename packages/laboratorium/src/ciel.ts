@@ -16,8 +16,7 @@ import { LIMITY_TLACE, oknoTlace, parseRegistry } from '@prometeum/jadro';
 import type { PortalRegistry } from '@prometeum/jadro';
 import { tlacPortal } from '@prometeum/tlac';
 import type { MoznostiTlace, VstupTlace } from '@prometeum/tlac';
-import { nacitajVstup } from '../../tlac/scripts/tlac.ts';
-import { dnesUkazky } from '../../tlac/test/support/dnes.ts';
+import { nacitajDnes, nacitajVstup } from '../../tlac/scripts/tlac.ts';
 import { OBRAZKY, vstup as testovaciVstup, vstupneSubory } from '../../tlac/test/support/portal.ts';
 import { RIADENIE, posli, spustiWorkerd, zostavWorkera } from './poistka.ts';
 import type { Ciel, KonfiguraciaWorkerd, Odpoved, Poziadavka } from './poistka.ts';
@@ -265,7 +264,8 @@ export async function obsahR2(register: PortalRegistry): Promise<{ objekty: Map<
   // T01c: skutočné varianty dňa ukážky vytlačené teraz, aby manifest mal variant aj pre dnešok hodín Workera (I11).
   // Real day variants printed now, so that the manifest covers the Worker clock's today.
   const teraz = `${new Date().toISOString().slice(0, 19)}Z`;
-  const sDnami = await vytlac({ ...(await nacitajVstup(join(KOREN, 'ukazky/kniznica'))), dnes: await dnesUkazky() }, register, teraz);
+  const { dnes } = await nacitajDnes(join(KOREN, 'ukazky/dnes'));
+  const sDnami = await vytlac({ ...(await nacitajVstup(join(KOREN, 'ukazky/kniznica'))), dnes }, register, teraz);
   for (const [kluc, bajty] of kopiaPortalu(sDnami, 'kniznica', 'varianty')) objekty.set(kluc, bajty);
   // T22: deň mimo okna tlače – neplatí celý manifest. / A day outside the print window invalidates the manifest.
   for (const [kluc, bajty] of kopiaPortalu(sDnami, 'kniznica', 'zlyden', (manifest) => (manifest.dni = { ...manifest.dni, '2020-01-01': {} }))) objekty.set(kluc, bajty);
