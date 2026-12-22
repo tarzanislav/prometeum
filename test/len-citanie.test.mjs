@@ -9,12 +9,13 @@ import { dirname, join } from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { VEREJNA_VSTUP, bezKomentarov, checkLenCitanie } from '../scripts/len-citanie.mjs';
+import { VEREJNA_KES, VEREJNA_VSTUP, bezKomentarov, checkLenCitanie, checkMenoKese } from '../scripts/len-citanie.mjs';
 import { checkWrangler, parseJsonc } from '../scripts/retazec.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const INDEX = await readFile(join(root, VEREJNA_VSTUP), 'utf8');
 const BALIK = JSON.parse(await readFile(join(root, 'packages/verejna/package.json'), 'utf8'));
+const PODAVANIE = await readFile(join(root, VEREJNA_KES), 'utf8');
 const VEREJNA_WRANGLER = await readFile(join(root, 'packages/verejna/wrangler.jsonc'), 'utf8');
 const replace = (text, from, to) => {
   assert.ok(text.includes(from), `vzor „${from}“ v texte chýba`);
@@ -22,6 +23,7 @@ const replace = (text, from, to) => {
 };
 const index = (text) => checkLenCitanie([{ path: VEREJNA_VSTUP, text }], BALIK);
 const iny = (text) => checkLenCitanie([{ path: 'packages/verejna/src/handler.ts', text }], BALIK);
+const podavanie = (text) => checkLenCitanie([{ path: VEREJNA_KES, text }], BALIK);
 
 describe('verejný Worker z R2 len číta / read-only R2 (T34)', () => {
   it('dnešný kód prejde / today\'s code passes', async () => {
@@ -36,7 +38,7 @@ describe('verejný Worker z R2 len číta / read-only R2 (T34)', () => {
     const wrapper = 'env.ZVEREJNENE.get(kluc)';
     for (const [podvrh, sprava] of [
       ['env.ZVEREJNENE.put(kluc, "x")', /len ako env\.ZVEREJNENE\.get/],
-      ['env.ZVEREJNENE.delete(kluc)', /delete\(\) vo vstupnom bode/],
+      ['env.ZVEREJNENE.delete(kluc)', /delete\(\) – zápis a mazanie len/],
       ['env.ZVEREJNENE.list()', /list\(\)/],
       ['env.ZVEREJNENE.createMultipartUpload(kluc)', /viacdielne nahrávanie/],
       ['env["ZVEREJNENE"].get(kluc)', /env len ako/],
@@ -48,7 +50,7 @@ describe('verejný Worker z R2 len číta / read-only R2 (T34)', () => {
     }
     assert.ok(index(replace(INDEX, 'assets: env.ASSETS,', 'assets: env.ASSETS, env,')).some((e) => /env len ako/.test(e)));
     for (const podvrh of ['k.put?.(1)', 'k["put"](1)', 'k . delete(1)', "k['delete']"]) {
-      assert.ok(index(`${INDEX}\nconst k = new Map(); ${podvrh};`).some((e) => /(put|delete)\(\) vo vstupnom bode/.test(e)), podvrh);
+      assert.ok(index(`${INDEX}\nconst k = new Map(); ${podvrh};`).some((e) => /(put|delete)(\(\) – zápis a mazanie|“\] – metóda R2)/.test(e)), podvrh);
     }
     assert.ok(iny('export const f = (b) => b.list?.();').some((e) => /list\(\)/.test(e)));
     assert.ok(iny('export const f = (b) => b["list"]();').some((e) => /list\(\)/.test(e)));
@@ -64,10 +66,92 @@ describe('verejný Worker z R2 len číta / read-only R2 (T34)', () => {
     ]) {
       assert.ok(iny(text).some((e) => sprava.test(e)), text);
     }
-    // Cache API (kes.put) a Map.delete mimo vstupného bodu – väzba R2 tam nie je dosiahnuteľná. / Allowed elsewhere.
-    assert.deepEqual(iny('export const f = (kes, m) => { kes.put("k", new Response("x")); m.delete("k"); };'), []);
     assert.deepEqual(iny('// env.ZVEREJNENE.put(k) v komentári\n/* ZVEREJNENE.list() */ export const a = 1;'), []);
     assert.deepEqual(checkLenCitanie([{ path: 'packages/jadro/src/x.ts', text: 'env.ZVEREJNENE.put()' }], BALIK), []);
+  });
+
+  // K3-N9: put a delete vo všetkých súboroch; Cache API a pamäť izolátu len v podavanie.ts. / Only where they are today.
+  it('put a delete len v podavanie.ts nad Cache API a pamäťou izolátu', () => {
+    assert.match(PODAVANIE, /kes\.put\(kluc, odpoved\)/);
+    assert.deepEqual(podavanie(PODAVANIE), []);
+    assert.deepEqual(podavanie('export interface K { put(kluc: string): void; delete(kluc: string): void }\nexport const f = (kes, manifesty) => { kes?.put("k", 1); kes.delete("k"); manifesty.delete("k"); };'), []);
+    for (const text of [
+      'export const f = (kes) => { kes.put("k", new Response("x")); };', 'export const f = (m) => m.delete("k");',
+      'export const f = ({ put }) => put("k");', 'export const f = (o) => { delete o.x; };', 'export const f = (v) => v["pu" + "t"]("k", "x");',
+    ]) {
+      assert.ok(iny(text).some((e) => /handler\.ts: (?:(?:put|delete)\(\) – zápis|\[„put“\] – metóda R2)/.test(e)), text);
+    }
+    // Ani v podavanie.ts nie na inom objekte, cez zátvorky či prezývku metódy. / Not on anything else there either.
+    for (const text of [
+      'export const f = (zverejnene) => zverejnene.put("k", "x");', 'export const f = (zdroje) => zdroje.zverejnene.delete("k");',
+      'export const f = (manifesty) => manifesty.put("k", "x");', 'export const f = (kes) => kes["put"]("k", "x");',
+      'export const f = (kes) => { const p = kes.put; p("k"); };', 'export const f = (kes) => kes[("de" + "le") + "te"]("k");', 'export const f = () => najdi().put("k");',
+    ]) {
+      assert.ok(podavanie(text).some((e) => /podavanie\.ts: (?:(?:put|delete)\(\) – zápis|\[„(?:put|delete)“\] – metóda R2)/.test(e)), text);
+    }
+  });
+
+  // Tri zápisy zo správy revízie (K3-N9 a, b, c), ktoré doteraz prešli. / The three writes that used to pass.
+  it('obchádzky K3-N9: opätovný vývoz, iné meno parametra, import mimo src/', () => {
+    const vyvoz = replace(INDEX, 'export default vytvorWorker(registerData);', "export { default } from './zly.ts';");
+    assert.ok(index(vyvoz).some((e) => /vývoz zo vstupného bodu len vytvorWorker/.test(e)));
+    const zly = 'export default { async fetch(request, prostredie) { const [v] = Object.values(prostredie); await v.put("k", "x"); return new Response(""); } };';
+    assert.ok(checkLenCitanie([{ path: 'packages/verejna/src/zly.ts', text: zly }], BALIK).some((e) => /zly\.ts: put\(\) – zápis/.test(e)));
+    const parameter = replace(INDEX, 'fetch(request, env, ctx)', 'fetch(request, prostredie, ctx)');
+    assert.ok(index(parameter).some((e) => /len ako fetch\(request, env, ctx\)/.test(e)));
+    assert.ok(index(replace(INDEX, 'fetch(request, env, ctx)', 'fetch(...vsetko)')).some((e) => /len ako fetch/.test(e)));
+    const mimo = replace(INDEX, "from './podavanie.ts'", "from '../ine/podavanie.ts'");
+    assert.ok(index(mimo).some((e) => /import „\.\.\/ine\/podavanie\.ts“ – len moduly zo src\//.test(e)));
+  });
+
+  it('vývoz a obsluhy vstupného bodu', () => {
+    for (const pridane of [
+      "export * from './handler.ts';", "export { handle } from './handler.ts';", 'export const ine = 1;', 'export class Ine {}', 'export { registerData };',
+      "export { registerData as 'ine' };",
+    ]) {
+      assert.ok(index(`${INDEX}\n${pridane}\n`).some((e) => /vývoz zo vstupného bodu/.test(e)), pridane);
+    }
+    assert.ok(index(replace(INDEX, 'vytvorWorker(registerData);', 'vytvorWorker(registerData) as unknown;')).some((e) => /vývoz zo vstupného bodu/.test(e)));
+    for (const obsluha of ['scheduled', 'queue', 'email', 'tail', 'trace']) {
+      assert.ok(index(replace(INDEX, '  return {\n    fetch(', `  return {\n    ${obsluha}(a, b) {},\n    fetch(`)).some((e) => e.includes(`obsluha ${obsluha}`)), obsluha);
+    }
+    assert.ok(iny('export function f() { return Reflect.get(arguments[1], "x"); }').some((e) => /arguments/.test(e)));
+  });
+
+  it('importy len zo src/, register.json a balíky @prometeum', () => {
+    assert.deepEqual(iny("import { a } from './headers.ts';\nimport type { B } from '@prometeum/jadro';\nimport c from './x/../pages.ts';\nexport { d } from '@prometeum/dizajn';\nexport const e = Array.from('abc');"), []);
+    for (const ciel of [
+      '../ine/zly.ts', '../test/support/tlac.ts', './../../jadro/src/index.ts', '../../../portaly/register.json', 'node:fs', 'hono', '@aws-sdk/client-s3',
+      '@prometeum/jadro/src/x.ts', '/etc/x.ts', 'https://evil.example/x.ts', './data.json', './../src/../ine.ts',
+    ]) {
+      assert.ok(iny(`import x from '${ciel}';`).some((e) => e.includes(`import „${ciel}“`)), ciel);
+      assert.ok(iny(`export * from "${ciel}";`).some((e) => e.includes(`import „${ciel}“`)), `export ${ciel}`);
+      assert.ok(iny(`import '${ciel}';`).some((e) => e.includes(`import „${ciel}“`)), `import bez mena ${ciel}`);
+    }
+    assert.ok(index(replace(INDEX, '../../../portaly/register.json', '../../../ukazky/kniznica/web.json')).some((e) => /len moduly zo src\//.test(e)));
+  });
+
+  // K1-N8: telu z cache verí bez nového hashu, preto jej meno nesmie použiť iný balík. / The cache name is private.
+  it('meno cache prometeum-tlac-… len vo verejnom Workeri', async () => {
+    const files = execFileSync('git', ['ls-files', 'packages'], { cwd: root, encoding: 'utf8' }).split('\n').filter((f) => /\.(?:ts|mjs)$/.test(f));
+    const subory = await Promise.all(files.map(async (path) => ({ path, text: await readFile(join(root, path), 'utf8') })));
+    assert.deepEqual(checkMenoKese(subory), []);
+    const v = (path, text) => checkMenoKese([{ path, text }]);
+    for (const text of [
+      "caches.open('prometeum-tlac-v1');", "caches.open('prometeum-' + 'tlac-v2');", 'caches.open(`prometeum-tlac-${v}`);', "caches.open('prometeum\\x2dtlac-v1');",
+      "import { NAZOV_KESE } from '../../verejna/src/podavanie.ts';", "const nerozlozitelne = 'prometeum-tlac-v1", 'const x = "neuzavrete; NAZOV_KESE',
+    ]) {
+      assert.ok(v('packages/sprava/src/x.ts', text).some((e) => /^packages\/sprava\/src\/x\.ts: cache „prometeum-tlac-…“/.test(e)), text);
+      assert.deepEqual(v(VEREJNA_KES, text), [], `verejna: ${text}`);
+    }
+    assert.ok(v('packages/laboratorium/worker/vstup.mjs', "caches.open('prometeum-tlac-v1');").length === 1);
+    // Komentár, meno bucketu a testy v poriadku. / Comments, the bucket name and tests are fine.
+    assert.deepEqual(v('packages/tlac/src/x.ts', "// prometeum-tlac-v1\nexport const bucket = 'prometeum-tlac';"), []);
+    assert.deepEqual(v('packages/tlac/test/x.ts', "mkdtemp('prometeum-tlac-');"), []);
+  });
+
+  it('súbor sám hovorí, že nie je bezpečnostná hranica / the header says so', async () => {
+    assert.match((await readFile(join(root, 'scripts/len-citanie.mjs'), 'utf8')).split('\n')[0], /NIE JE TO BEZPEČNOSTNÁ HRANICA/);
   });
 
   it('package.json verejného Workera nesmie závisieť od tlače', () => {
@@ -83,7 +167,7 @@ describe('verejný Worker z R2 len číta / read-only R2 (T34)', () => {
     vstup.main = 'vstup.ts';
     assert.ok(checkWrangler(JSON.stringify(vstup), 'packages/verejna/wrangler.jsonc').some((e) => /main musí byť presne „src\/index\.ts“/.test(e)));
     const vRetazcoch = index(replace(INDEX, 'export default', 'const a = "/*"; void env.ZVEREJNENE.put(kluc, "x"); const b = "*/";\nexport default'));
-    assert.ok(vRetazcoch.some((e) => /put\(\) vo vstupnom bode/.test(e)), JSON.stringify(vRetazcoch));
+    assert.ok(vRetazcoch.some((e) => /put\(\) – zápis a mazanie/.test(e)), JSON.stringify(vRetazcoch));
     const globalne = iny("import * as w from 'cloudflare:workers';\nexport const f = (k) => w['e' + 'nv']['ZVEREJ' + 'NENE']['pu' + 't'](k, 'x');");
     assert.ok(globalne.some((e) => /modul cloudflare:/.test(e)), JSON.stringify(globalne));
   });
