@@ -3,14 +3,14 @@
 // Serving printed portals with a fake R2 and a fake Cache API with a clock; the fast suite of step 3.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { beforeEach, describe, it, mock } from 'node:test';
+import { afterEach, beforeEach, describe, it, mock } from 'node:test';
 import { klucManifestu } from '@prometeum/jadro';
 import { handle } from '../src/handler.ts';
 import type { Assets, Context } from '../src/handler.ts';
 import { SECURITY_HEADERS } from '../src/headers.ts';
-import { CERSTVOST_MS, LIMIT_KESE_MS, LIMIT_R2_MS, MAX_MANIFESTOV, MAX_POKUSOV_IZOLATU, MAX_POKUSOV_KLUCA, PamatIzolatu, ZALOHA_MS, textNedostupne, zapamatajOtvorenie, zhodaEtag } from '../src/podavanie.ts';
+import { CERSTVOST_MS, LIMIT_KESE_MS, LIMIT_R2_MS, MAX_MANIFESTOV, ODKLAD_BEZ_ZALOHY_MS, ODKLAD_SO_ZALOHOU_MS, PamatIzolatu, ZALOHA_MS, textNedostupne, zhodaEtag } from '../src/podavanie.ts';
 import type { ZdrojeTlace } from '../src/podavanie.ts';
-import { DOMAIN, FalosnaKes, FalosneR2, Hodiny, NIKDY, registerPublikovanych, vytlac } from './support/tlac.ts';
+import { DOMAIN, FalosnaKes, FalosneR2, Hodiny, registerPublikovanych, vytlac } from './support/tlac.ts';
 import type { Vytlacene } from './support/tlac.ts';
 
 const NEDOSTUPNE_HTML = '<!doctype html><title>Dočasne nedostupné</title>';
@@ -271,16 +271,17 @@ describe('304, HEAD and Range (T14)', () => {
 });
 
 describe('T13 – concurrency and repeated reads', () => {
-  it('coalesces 1 000 concurrent reads of one object into one R2 read and caches it', async () => {
+  it('1 000 concurrent first visitors all get the page; afterwards it costs no R2 read', async () => {
     // Skúša počet čítaní, nie čas: 1 000 súbežných požiadaviek zamestná stroj dlhšie než testový limit 40 ms (ako T18).
     // Counts reads, not time: a thousand requests at once can keep the machine busy for more than the 40 ms test limit.
-    const pomaly = { tlac: { ...p.context().tlac!, limitR2: 5000 } };
+    const pomaly = { tlac: { ...p.context().tlac!, limitR2: 20_000, limitKese: 20_000 } };
     const responses = await Promise.all(Array.from({ length: 1000 }, () => p.get(`${KNIZNICA}/novinky/`, {}, pomaly)));
     assert.ok(responses.every((response) => response.status === 200));
-    assert.equal(p.r2.pocty.get(`kniznica/o/${hashOf(p.kniznica, '/novinky/')}.html`), 1);
-    assert.equal(p.r2.pocty.get('kniznica/manifest.json'), 1);
+    // Každý číta sám (V-1), no najviac raz manifest a raz stránku. / At most one read of each per request.
+    const reads = p.r2.celkom;
+    assert.ok(p.r2.pocty.size === 2 && [...p.r2.pocty.values()].every((n) => n >= 1 && n <= 1000), JSON.stringify([...p.r2.pocty]));
     for (let i = 0; i < 100; i += 1) await p.get(`${KNIZNICA}/novinky/`);
-    assert.equal(p.r2.pocty.get(`kniznica/o/${hashOf(p.kniznica, '/novinky/')}.html`), 1);
+    assert.equal(p.r2.celkom, reads, 'po prvej vlne 0 čítaní');
   });
 
   it('10 000 different paths cost at most one R2 read per existing object', async () => {
@@ -550,95 +551,40 @@ describe('a hanging Cache API never holds a response (K1-N2)', { timeout: 20_000
     assert.equal(p.kes.deletov, 1);
   });
 
-  it('a stuck caches.open is replaced after the limit, a failed one at once, a successful one is remembered', async () => {
-    const hodiny = new Hodiny();
-    const odpovede = [NIKDY, Promise.reject(new Error('x')), Promise.resolve(p.kes)];
-    let otvoreni = 0;
-    const kes = zapamatajOtvorenie(() => odpovede[otvoreni++] ?? assert.fail('zbytočné otvorenie'), hodiny.teraz);
-    void kes();
-    void kes();
-    assert.equal(otvoreni, 1, 'súbežné otvorenia sa zlúčia');
-    hodiny.posun(LIMIT_KESE_MS + 1);
-    await assert.rejects(kes());
-    assert.equal(await kes(), p.kes);
-    assert.equal(await kes(), p.kes);
-    assert.equal(otvoreni, 3);
-  });
-
   it('keeps the default limits of ADR-0016 (points 4 and 6)', () => {
     assert.deepEqual([LIMIT_KESE_MS, LIMIT_R2_MS], [300, 1500]);
   });
 });
 
-// K1-N2: prvý návštevník zrušil spojenie a s ním zaniklo aj čítanie, na ktoré čakajú ostatní – jeho práca sa nikdy
-// nedokončí. / The first visitor is gone and the shared refresh with them; it never settles.
-describe('waiters of a manifest refresh whose first visitor has left (K1-N2)', { timeout: 20_000 }, () => {
-  const NOVINKY = `${KNIZNICA}/novinky/`;
-  const zrusenaObnova = (pamat: PamatIzolatu): void => void pamat.obnovy.set('kniznica', { zaciatok: p.hodiny.cas, praca: NIKDY });
-  const s = (pamat: PamatIzolatu): Partial<Context> => ({ tlac: { ...p.context().tlac!, limitKese: 10, limitR2: 100, pamat } });
-
-  it('with R2 down use the last good manifest from memory, or from the Cache API in a new isolate', async () => {
-    await (await p.get(NOVINKY)).text();
-    p.hodiny.posun(CERSTVOST_MS + 1);
-    p.r2.vypadok = true;
-    const novy = new PamatIzolatu();
-    for (const pamat of [p.pamat, novy]) {
-      zrusenaObnova(pamat);
-      const reads = p.r2.celkom;
-      const odpovede = await Promise.all([1, 2, 3, 4, 5].map(() => p.get(NOVINKY, {}, s(pamat))));
-      for (const odpoved of odpovede) assert.equal(odpoved.status, 200);
-      const pokusy = p.r2.celkom - reads;
-      assert.ok(pokusy >= 1 && pokusy <= MAX_POKUSOV_KLUCA, `vlastných pokusov: ${pokusy}`);
-    }
-    assert.ok(zalogovane().includes('r2.abandoned'));
-  });
-
-  it('answer 503 without a good manifest ≤ 24 h, and the next visitor starts a new refresh', async () => {
-    p.r2.vypadok = true;
-    zrusenaObnova(p.pamat);
-    assert.equal((await p.get(NOVINKY, {}, s(p.pamat))).status, 503);
-    p.r2.vypadok = false;
-    p.hodiny.posun(10_001);
-    assert.equal((await p.get(NOVINKY, {}, s(p.pamat))).status, 200);
-    // Manifest starší než 24 h sa nepoužije ani z pamäte, ani z cache. / Nothing older than 24 h is used.
-    p.r2.vypadok = true;
-    p.hodiny.posun(ZALOHA_MS + 1);
-    zrusenaObnova(p.pamat);
-    assert.equal((await p.get(NOVINKY, {}, s(p.pamat))).status, 503);
-  });
-});
-
-// V-1: zlúčená práca nesmie zaniknúť s návštevníkom, ktorý ju začal; čakateľ má najviac jeden vlastný pokus so stropom.
-// Coalesced work outlives the visitor who started it; a waiter gets at most one capped read of its own.
-describe('coalesced work and the visitor who started it (V-1)', { timeout: 60_000 }, () => {
+// V-1: každá požiadavka číta sama a zdieľajú sa len hotové dáta – kto odíde alebo uviazne, ovplyvní len seba.
+// Every request reads for itself and only finished data is shared: a visitor who leaves or gets stuck affects nobody else.
+describe('every visitor reads for themselves (V-1)', { timeout: 60_000 }, () => {
   const NOVINKY = `${KNIZNICA}/novinky/`;
   const MANIFEST_R2 = 'kniznica/manifest.json';
-  const s = (zmena: Partial<ZdrojeTlace> = {}): Partial<Context> => ({ tlac: { ...p.context().tlac!, limitR2: 60, limitKese: 10, ...zmena } });
-  const klucObjektu = (v: Vytlacene, cesta: string): string => `kniznica/o/${hashOf(v, cesta)}.${/\.(\w+)$/.exec(cesta)?.[1] ?? 'html'}`;
-  const klucCitania = (v: Vytlacene, cesta: string): string => `${KNIZNICA}${cesta}\n${klucObjektu(v, cesta)}`;
-  /** Práca, ktorej požiadavka zanikla: nikdy sa neozve. / Work whose request is gone: it never settles. */
-  const opustena = (): { zaciatok: number; praca: Promise<never> } => ({ zaciatok: p.hodiny.cas, praca: NIKDY });
-  /** Niekto iný je vždy prvý a vždy odíde: zlúčená práca práve začala a nikdy sa neozve. / Someone else is always first. */
-  class VzdyOpustene<T> extends Map<string, { zaciatok: number; praca: Promise<T> }> {
-    override get(): { zaciatok: number; praca: Promise<T> } {
-      return { zaciatok: Date.now(), praca: NIKDY };
-    }
-  }
-  const vzdyDruhy = (): PamatIzolatu => Object.assign(new PamatIzolatu(), { obnovy: new VzdyOpustene(), citania: new VzdyOpustene() }) as PamatIzolatu;
-  /** R2 odpovie, až keď to test dovolí. / R2 answers only when the test lets it. */
-  const vytvorBranu = (): { brana: Promise<void>; pust: () => void } => {
-    let pust = (): void => undefined;
-    const brana = new Promise<void>((resolve) => {
-      pust = resolve;
-    });
-    return { brana, pust: () => pust() };
-  };
-  const nahraj = (v: Vytlacene): void => {
+  const s = (zmena: Partial<ZdrojeTlace> = {}): Partial<Context> => ({ tlac: { ...p.context().tlac!, limitR2: 20_000, ...zmena } });
+  const klucStranky = (v: Vytlacene, cesta: string): string => `kniznica/o/${hashOf(v, cesta)}.html`;
+  const nahraj = (verzia: number): Vytlacene => {
+    const v = vytlac('kniznica', ['sk', 'cs', 'en'], verzia);
     for (const [kluc, bajty] of v.objekty) p.r2.objekty.set(kluc, bajty);
+    return v;
   };
+  /** R2, ktoré na kľúč `kluc` do konca testu neodpovie; `ziadane` = čítanie sa začalo. / R2 stuck on one key. */
+  let uvolni: (() => void)[] = [];
+  const uviaznute = (kluc: string): { get: FalosneR2['get']; ziadane: Promise<void> } => {
+    let zacalo = (): void => undefined;
+    const ziadane = new Promise<void>((resolve) => {
+      zacalo = resolve;
+    });
+    const visi = new Promise<null>((resolve) => uvolni.push(() => resolve(null)));
+    return { get: (k) => (k === kluc ? (zacalo(), visi) : p.r2.get(k)), ziadane };
+  };
+  afterEach(() => {
+    for (const pust of uvolni) pust();
+    uvolni = [];
+  });
 
-  // Virtuálny čas: časovače aj Date posúva test, takže limity sú presné a nezávisia od rýchlosti stroja.
-  // Virtual time: the test advances timers and Date, so the limits are exact on any machine.
+  // Virtuálny čas: časovače aj Date posúva test, takže limity sú presné a nezávisia od rýchlosti stroja. Limity sú
+  // predvolené a `waitUntil` nik nečaká, ako v prevádzke. / Virtual time with the production limits and waitUntil.
   const skutocnyCasovac = globalThis.setTimeout;
   const KROK_MS = 50;
   async function virtualne<T>(vytvor: (zdroje: Partial<Context>) => Promise<T>, zmena: Partial<ZdrojeTlace> = {}): Promise<{ vysledok: T; ms: number }> {
@@ -665,196 +611,161 @@ describe('coalesced work and the visitor who started it (V-1)', { timeout: 60_00
     }
   }
 
-  it('hands the work to waitUntil at once, before R2 answers, including the cache write', async () => {
-    for (const [url, hotove] of [
-      [`${KNIZNICA}/robi-sa-manifest/`, () => p.pamat.manifesty.has('kniznica') && p.kes.zaznamy.has(`${KNIZNICA}/.prometeum/manifest`)],
-      [NOVINKY, () => p.kes.zaznamy.has(NOVINKY)],
-    ] as const) {
-      const prace: Promise<unknown>[] = [];
-      const { brana, pust } = vytvorBranu();
-      let ziadane = false;
-      const zverejnene = { get: (kluc: string) => ((ziadane = true), brana.then(() => p.r2.get(kluc))) };
-      // Návštevník odišiel: na jeho odpoveď nik nečaká, dobehne len to, čo dostal waitUntil. / Nobody awaits the response.
-      const odpoved = p.get(url, {}, s({ zverejnene, limitR2: 20_000, waitUntil: (praca) => void prace.push(praca) }));
-      while (!ziadane) await new Promise((resolve) => setImmediate(resolve));
-      assert.equal(prace.length, 1, 'odovzdané ešte pred odpoveďou R2');
-      assert.equal(hotove(), false);
-      pust();
-      for (const praca of prace) await praca; // aj uloženie, ktoré pribudne počas nej / also the cache write it adds
-      assert.equal(hotove(), true, url);
-      await odpoved;
-    }
-  });
-
-  it('a failed read inside waitUntil never becomes an unhandled rejection and still blocks the key', async () => {
-    await p.get(NOVINKY);
-    p.r2.vypadok = true;
-    const prace: Promise<unknown>[] = [];
-    await p.get(`${KNIZNICA}/en/`, {}, s({ waitUntil: (praca) => void prace.push(praca) }));
-    assert.equal(prace.length, 1);
-    await assert.doesNotReject(Promise.all(prace));
-    assert.deepEqual([...p.pamat.neuspechy.keys()], [klucObjektu(p.kniznica, '/en/')]);
-  });
-
-  it('the first visitor always leaves, on the manifest and on the page: the next one still gets the new print', async () => {
-    const pamat = vzdyDruhy();
+  it('the first visitor always leaves, on the manifest and on the page: the next one gets the new print', async () => {
     for (let verzia = 1; verzia <= 4; verzia += 1) {
-      nahraj(vytlac('kniznica', ['sk', 'cs', 'en'], verzia));
-      const { vysledok } = await virtualne((zdroje) => p.get(NOVINKY, {}, zdroje), { pamat });
-      assert.equal(vysledok.status, 200);
-      assert.match(await vysledok.text(), new RegExp(`v${verzia}<`));
-      assert.equal(vysledok.headers.get('Cache-Control'), 'public, max-age=60', 'nie je to záloha');
-      assert.equal(pamat.neuspechy.size, 0, 'cudzia uviaznutá práca kľúč neblokuje');
+      const nova = nahraj(verzia);
+      // Prvý začne čítať a už sa neozve; limit R2 je 20 s, takže kto by naňho čakal, test nestihne.
+      // The first one starts reading and is never heard of again; waiting for them would exceed the test limit.
+      for (const kluc of [MANIFEST_R2, klucStranky(nova, '/novinky/')]) {
+        const r2 = uviaznute(kluc);
+        void p.get(NOVINKY, {}, s({ zverejnene: r2 }));
+        await r2.ziadane;
+        if (kluc === MANIFEST_R2) assert.equal((await p.get(`${KNIZNICA}/`, { method: 'HEAD' }, s())).headers.get('ETag'), `"${hashOf(nova, '/')}"`);
+      }
+      const druhy = await p.get(NOVINKY, {}, s());
+      assert.match(await druhy.text(), new RegExp(`v${verzia}<`));
+      assert.equal(druhy.headers.get('Cache-Control'), 'public, max-age=60', 'nie je to záloha');
+      assert.equal(p.pamat.neuspechy.size, 0, 'cudzie čítanie kľúč neblokuje');
       p.hodiny.posun(CERSTVOST_MS + 1);
     }
-    assert.ok(zalogovane().includes('r2.abandoned'));
   });
 
-  it('a crowd of waiters costs at most two reads per key and everybody gets the page', async () => {
-    const [stranka, uvod] = [klucObjektu(p.kniznica, '/novinky/'), klucObjektu(p.kniznica, '/')];
-    p.pamat.obnovy.set('kniznica', opustena());
-    p.r2.oneskorenie = 5;
-    const dav = (url: string) => (zdroje: Partial<Context>) => Promise.all(Array.from({ length: 300 }, () => p.get(url, {}, zdroje)));
-    const prvy = await virtualne(dav(NOVINKY));
-    assert.ok(prvy.vysledok.every((response) => response.status === 200));
-    assert.deepEqual([...p.r2.pocty], [[MANIFEST_R2, MAX_POKUSOV_KLUCA], [stranka, 1]]);
-    // Opustené čítanie stránky pri čerstvom manifeste. / An abandoned page read under a fresh manifest.
-    p.pamat.citania.set(klucCitania(p.kniznica, '/'), opustena());
-    const druhy = await virtualne(dav(`${KNIZNICA}/`));
-    assert.ok(druhy.vysledok.every((response) => response.status === 200));
-    assert.deepEqual([...p.r2.pocty], [[MANIFEST_R2, MAX_POKUSOV_KLUCA], [stranka, 1], [uvod, MAX_POKUSOV_KLUCA]]);
+  it('shares finished data only: with a read in flight the isolate holds no promise and waitUntil has nothing', async () => {
+    const prace: Promise<unknown>[] = [];
+    for (const kluc of [MANIFEST_R2, klucStranky(p.kniznica, '/novinky/')]) {
+      const r2 = uviaznute(kluc);
+      void p.get(NOVINKY, {}, s({ zverejnene: r2, waitUntil: (praca) => void prace.push(praca) }));
+      await r2.ziadane;
+      // Prísľub, funkciu ani objekt I/O štruktúrované klonovanie neprijme. / Cloning rejects promises and I/O objects.
+      assert.doesNotThrow(() => structuredClone(Object.values(p.pamat)));
+      assert.equal(prace.length, 0, 'waitUntil dostane až zápis hotových dát');
+      await p.get(`${KNIZNICA}/`, {}, s());
+    }
   });
 
-  it('one stuck read proves nothing about R2: the next visitor reads for themselves and the key is free again', async () => {
+  it('a stuck R2 costs one read per waiting visitor and one time limit; then the back-off stops the reads', async () => {
+    const dav = (url: string) => (zdroje: Partial<Context>) => Promise.all(Array.from({ length: 50 }, () => p.get(url, {}, zdroje)));
     assert.match(await (await p.get(NOVINKY)).text(), /v1/);
-    const nova = vytlac('kniznica', ['sk', 'cs', 'en'], 2);
-    nahraj(nova);
+    const nova = nahraj(2);
     p.hodiny.posun(CERSTVOST_MS + 1);
-    // Prvé čítanie kľúča uviazne, ďalšie odpovedajú: najprv manifest, potom stránka, ktorá v cache nie je.
-    // The first read of a key hangs, later ones answer: the manifest first, then a page that is not cached.
-    for (const [kluc, url, prveho, druheho] of [
-      [MANIFEST_R2, NOVINKY, /v1/, /v2/],
-      [klucObjektu(nova, '/en/'), `${KNIZNICA}/en/`, new RegExp(NEDOSTUPNE_HTML), /v2/],
+    assert.equal((await p.get(`${KNIZNICA}/`)).status, 200); // nový manifest / the new manifest
+    // Stránka so staršou kópiou, stránka bez kópie a manifest: záloha, 503 a posledný dobrý manifest.
+    // A page with an older copy, a page without one, and the manifest: backup, 503 and the last good manifest.
+    for (const [kluc, url, status, telo, odklad] of [
+      [klucStranky(nova, '/novinky/'), NOVINKY, 200, /v1/, ODKLAD_SO_ZALOHOU_MS],
+      [klucStranky(nova, '/en/'), `${KNIZNICA}/en/`, 503, new RegExp(NEDOSTUPNE_HTML), ODKLAD_BEZ_ZALOHY_MS],
+      [MANIFEST_R2, `${KNIZNICA}/`, 200, /v2/, ODKLAD_SO_ZALOHOU_MS],
     ] as const) {
-      let uviaznute = false;
-      const zverejnene = { get: (k: string) => (k === kluc && !uviaznute ? ((uviaznute = true), NIKDY) : p.r2.get(k)) };
-      const { vysledok, ms } = await virtualne((zdroje) => Promise.all([p.get(url, {}, zdroje), p.get(url, {}, zdroje)]), { zverejnene });
-      const [prvy, druhy] = await Promise.all(vysledok.map((response) => response.text()));
-      assert.match(prvy ?? '', prveho, 'kto čítal sám, dostane zálohu alebo 503');
-      assert.match(druhy ?? '', druheho, 'čakateľ prečítal novú verziu');
-      assert.ok(ms <= 2 * LIMIT_R2_MS + LIMIT_KESE_MS, `${ms} ms`);
-      assert.equal(p.pamat.neuspechy.size, 0, 'úspešný vlastný pokus kľúč odblokoval');
+      if (kluc === MANIFEST_R2) p.hodiny.posun(CERSTVOST_MS + 1);
+      p.r2.visi = true;
+      const pred = p.r2.celkom;
+      const zaciatok = p.hodiny.cas;
+      const { vysledok, ms } = await virtualne(dav(url));
+      for (const odpoved of vysledok) {
+        assert.equal(odpoved.status, status, url);
+        assert.match(await odpoved.text(), telo);
+      }
+      assert.ok(ms >= LIMIT_R2_MS && ms < 2 * LIMIT_R2_MS, `${url}: ${ms} ms`);
+      assert.equal(p.r2.celkom - pred, 50);
+      const doKedy = p.pamat.neuspechy.get(kluc) ?? 0;
+      assert.ok(doKedy >= zaciatok + odklad && doKedy < zaciatok + odklad + LIMIT_R2_MS, `${url}: ${doKedy - zaciatok}`);
+      // Počas odkladu odpoveď hneď a bez R2; po ňom sa číta znova. / No read during the back-off, then reads resume.
+      const pocas = await virtualne(dav(url));
+      assert.ok(pocas.ms < LIMIT_R2_MS && pocas.vysledok.every((odpoved) => odpoved.status === status), `${pocas.ms} ms`);
+      assert.equal(p.r2.celkom - pred, 50, 'počas odkladu sa nečíta');
+      p.r2.visi = false;
+      p.hodiny.posun(doKedy - p.hodiny.cas);
       assert.match(await (await p.get(url)).text(), /v2/);
+      assert.equal(p.pamat.neuspechy.has(kluc), false, 'úspešné čítanie odklad zrušilo');
     }
   });
 
-  it('a stuck R2 is read at most three times per key, then the answer is 503 and a back-off; an error answers everybody', async () => {
-    await p.get(`${KNIZNICA}/`);
-    const kluc = klucObjektu(p.kniznica, '/novinky/');
-    const dav = (zdroje: Partial<Context>): Promise<Response[]> => Promise.all(Array.from({ length: 200 }, () => p.get(NOVINKY, {}, zdroje)));
-    p.r2.visi = true;
-    const uviaznute = await virtualne(dav);
-    assert.ok(uviaznute.vysledok.every((response) => response.status === 503));
-    assert.equal(p.r2.pocty.get(kluc), 1 + MAX_POKUSOV_KLUCA);
-    assert.ok(uviaznute.ms <= 2 * LIMIT_R2_MS + LIMIT_KESE_MS, `${uviaznute.ms} ms`);
-    assert.deepEqual([...p.pamat.neuspechy.keys()], [kluc]);
-    assert.equal((await p.get(NOVINKY)).status, 503);
-    assert.equal(p.r2.pocty.get(kluc), 1 + MAX_POKUSOV_KLUCA, 'počas odkladu sa nečíta');
-    // Chyba od R2 je odpoveď – platí pre všetkých čakateľov bez ďalšieho čítania. / An R2 error is an answer.
-    p.hodiny.posun(10_001);
-    p.r2.visi = false;
-    p.r2.vypadok = true;
-    assert.ok((await virtualne(dav)).vysledok.every((response) => response.status === 503));
-    assert.equal(p.r2.pocty.get(kluc), 2 + MAX_POKUSOV_KLUCA);
-  });
-
-  it('a stuck R2 behind abandoned work: at most eight own reads at a time in the isolate, then 503 and a back-off', async () => {
-    await p.get(`${KNIZNICA}/nic/`);
-    const cesty = Object.keys((JSON.parse(p.kniznica.manifest) as { subory: object }).subory);
-    assert.ok(cesty.length > MAX_POKUSOV_IZOLATU);
-    for (const cesta of cesty) p.pamat.citania.set(klucCitania(p.kniznica, cesta), opustena());
-    p.r2.visi = true;
-    const reads = p.r2.celkom;
-    const { vysledok, ms } = await virtualne((zdroje) => Promise.all(cesty.flatMap((cesta) => Array.from({ length: 20 }, () => p.get(`${KNIZNICA}${cesta}`, {}, zdroje)))));
-    assert.ok(vysledok.every((response) => response.status === 503));
-    assert.equal(p.r2.celkom - reads, MAX_POKUSOV_IZOLATU);
-    assert.ok(ms <= 2 * LIMIT_R2_MS + LIMIT_KESE_MS, `${ms} ms`);
-    // Kľúče bez vlastného pokusu ostali voľné, ostatné majú odklad. / Only keys whose own read failed are blocked.
-    assert.equal(p.pamat.neuspechy.size, MAX_POKUSOV_IZOLATU / MAX_POKUSOV_KLUCA);
-    assert.ok(zalogovane().includes('r2.busy'));
-    assert.equal(p.pamat.pokusyObjektu.size, 0, 'miesta sú znova voľné');
-  });
-
-  it('the whole wait has a fixed bound even when somebody else is always first and everything hangs', async () => {
-    await p.get(NOVINKY);
-    const l1 = p.pamat.manifesty.get('kniznica')!;
+  it('one stuck read holds up only its own visitor, who still gets the manifest somebody else has read meanwhile', async () => {
+    assert.match(await (await p.get(NOVINKY)).text(), /v1/);
+    const nova = nahraj(2);
     p.hodiny.posun(CERSTVOST_MS + 1);
-    p.r2.visi = true;
-    const NAJVIAC = 4 * LIMIT_R2_MS + 12 * LIMIT_KESE_MS;
-    assert.equal(NAJVIAC, 9600, 'hodnota v ADR-0016');
-    for (const [visi, manifestVPamati] of [['telo', true], ['otvorenie', true], [null, false], ['match', false]] as const) {
-      p.kes.visi.clear();
-      if (visi) p.kes.visi.add(visi);
-      const pamat = vzdyDruhy();
-      if (manifestVPamati) pamat.manifesty.set('kniznica', l1);
-      const { vysledok, ms } = await virtualne((zdroje) => p.get(`${KNIZNICA}/en/`, {}, zdroje), { pamat });
-      assert.equal(vysledok.status, 503, `${visi} ${manifestVPamati}`);
-      assert.ok(ms > 2 * LIMIT_R2_MS && ms <= NAJVIAC, `${visi} ${manifestVPamati}: ${ms} ms`);
+    for (const [kluc, url, prveho] of [
+      [MANIFEST_R2, NOVINKY, /v2/],
+      [klucStranky(nova, '/en/'), `${KNIZNICA}/en/`, new RegExp(NEDOSTUPNE_HTML)],
+    ] as const) {
+      const r2 = uviaznute(kluc);
+      const { vysledok } = await virtualne(async (zdroje) => {
+        const prvy = p.get(url, {}, { tlac: { ...zdroje.tlac!, zverejnene: r2 } });
+        await r2.ziadane;
+        const druhy = await (await p.get(url, {}, zdroje)).text();
+        return [await (await prvy).text(), druhy];
+      });
+      assert.match(vysledok[0] ?? '', prveho);
+      assert.match(vysledok[1] ?? '', /v2/);
+      assert.match(await (await p.get(url)).text(), /v2/, 'hotová kópia platí aj po cudzom neúspechu');
     }
   });
 
-  it('waits for a running own read when both slots are taken; if those are abandoned too, the backup answers in time', async () => {
+  it('an invalid manifest blocks the key like a failed read, also next to a stuck one (D-4)', async () => {
+    const zle = { get: () => Promise.resolve({ size: 1, arrayBuffer: () => Promise.resolve(new TextEncoder().encode('{').buffer) }) };
+    for (const [odklad, status] of [[ODKLAD_BEZ_ZALOHY_MS, 503], [ODKLAD_SO_ZALOHOU_MS, 200]] as const) {
+      const r2 = uviaznute(MANIFEST_R2);
+      void p.get(NOVINKY, {}, s({ zverejnene: r2 }));
+      await r2.ziadane;
+      assert.equal((await p.get(NOVINKY, {}, s({ zverejnene: zle }))).status, status);
+      assert.equal(p.pamat.neuspechy.get(MANIFEST_R2), p.hodiny.cas + odklad);
+      const reads = p.r2.celkom;
+      assert.equal((await p.get(NOVINKY, {}, s())).status, status);
+      assert.equal(p.r2.celkom, reads, 'počas odkladu sa nečíta');
+      // Po odklade dobrý manifest, ktorý v druhom kole poslúži ako záloha. / A good one, the backup of round two.
+      p.hodiny.posun(odklad);
+      assert.equal((await p.get(NOVINKY, {}, s())).status, 200);
+      p.hodiny.posun(CERSTVOST_MS + 1);
+    }
+  });
+
+  it('the whole wait has a fixed bound even when R2 hangs and the Cache API is as slow as its limits allow', async () => {
+    const NAJVIAC = 2 * (LIMIT_R2_MS + 3 * LIMIT_KESE_MS);
+    assert.equal(NAJVIAC, 4800, 'hodnota v ADR-0016');
+    // Najdlhšia cesta: manifest v pamäti je starý, v cache čerstvý (obnovil ho iný izolát) a stránka je v cache, no telá
+    // neprídu; otvorenie a vyhľadanie odpovedia tesne pred limitom. / The longest path: bodies hang, the rest is slow.
     await p.get(NOVINKY);
-    const nova = vytlac('kniznica', ['sk', 'cs', 'en'], 2);
-    nahraj(nova);
     p.hodiny.posun(CERSTVOST_MS + 1);
-    assert.equal((await p.get(`${KNIZNICA}/nic/`)).status, 404); // nový manifest / the new manifest
-    const kluc = klucCitania(nova, '/novinky/');
-    const obsad = (): void => {
-      p.pamat.citania.set(kluc, opustena());
-      for (let i = 0; i < MAX_POKUSOV_KLUCA; i += 1) p.pamat.pokusyObjektu.set(`${kluc}\n${i}`, opustena());
-    };
-    obsad();
+    await p.get(NOVINKY, {}, { tlac: { ...p.context().tlac!, pamat: new PamatIzolatu() } });
+    p.kes.visi.add('telo');
+    p.kes.oneskorenie = LIMIT_KESE_MS - KROK_MS;
+    p.r2.visi = true;
     const reads = p.r2.celkom;
-    const zaloha = await p.get(NOVINKY, {}, s());
-    assert.match(await zaloha.text(), /v1/);
-    assert.equal(zaloha.headers.get('Cache-Control'), 'no-store');
-    assert.equal(p.r2.celkom, reads, 'nad strop sa nečíta');
-    assert.equal(p.pamat.neuspechy.size, 0);
-    // Opustené miesta sa po limite uvoľnia. / Abandoned slots are free again after the limit.
-    obsad();
-    p.hodiny.posun(LIMIT_R2_MS + 1);
-    p.pamat.citania.set(kluc, opustena());
-    const { vysledok } = await virtualne((zdroje) => p.get(NOVINKY, {}, zdroje));
-    assert.match(await vysledok.text(), /v2/);
+    const { vysledok, ms } = await virtualne((zdroje) => p.get(NOVINKY, {}, zdroje));
+    assert.equal(vysledok.status, 503);
+    assert.equal(p.r2.celkom - reads, 2, 'manifest aj stránka');
+    assert.ok(ms >= NAJVIAC - 4 * KROK_MS && ms <= NAJVIAC, `${ms} ms`);
   });
 
-  it('a key blocked by a real failure meanwhile is not read again', async () => {
-    await p.get(`${KNIZNICA}/`);
-    p.pamat.citania.set(klucCitania(p.kniznica, '/novinky/'), opustena());
-    const reads = p.r2.celkom;
-    const odpoved = p.get(NOVINKY, {}, s());
-    await new Promise((resolve) => setImmediate(resolve));
-    p.pamat.neuspechy.set(klucObjektu(p.kniznica, '/novinky/'), p.hodiny.cas + 10_000);
-    assert.equal((await odpoved).status, 503);
-    assert.equal(p.r2.celkom, reads);
-  });
-
-  it('a late refresh never replaces a newer manifest in memory', async () => {
-    const { brana, pust } = vytvorBranu();
+  it('a late read never replaces a newer manifest, neither in memory nor in the Cache API', async () => {
     const stary = p.r2.objekty.get(MANIFEST_R2)!;
+    let pust = (): void => undefined;
+    const brana = new Promise<void>((resolve) => {
+      pust = resolve;
+    });
     const pomale = { get: () => brana.then(() => ({ size: stary.length, arrayBuffer: () => Promise.resolve(stary.slice().buffer) })) };
-    const prvy = p.get(`${KNIZNICA}/`, { method: 'HEAD' }, s({ zverejnene: pomale, limitR2: 20_000 }));
+    const prvy = p.get(`${KNIZNICA}/`, { method: 'HEAD' }, s({ zverejnene: pomale }));
     await new Promise((resolve) => setImmediate(resolve));
-    const nova = vytlac('kniznica', ['sk', 'cs', 'en'], 2);
-    nahraj(nova);
+    const nova = nahraj(2);
     p.hodiny.posun(1);
-    const { vysledok } = await virtualne((zdroje) => p.get(NOVINKY, {}, zdroje));
-    assert.match(await vysledok.text(), /v2/);
-    const ziskane = p.pamat.manifesty.get('kniznica')?.ziskane;
+    assert.match(await (await p.get(NOVINKY, {}, s())).text(), /v2/);
+    const { ziskane } = p.pamat.manifesty.get('kniznica')!;
     pust();
     assert.equal((await prvy).headers.get('ETag'), `"${hashOf(nova, '/')}"`);
     assert.equal(p.pamat.manifesty.get('kniznica')?.ziskane, ziskane);
+    assert.equal(new TextDecoder().decode(p.kes.zaznamy.get(`${KNIZNICA}/.prometeum/manifest`)?.bajty), nova.manifest);
+  });
+
+  it('a read that fails only after its time limit is no unhandled rejection', async () => {
+    await p.get(`${KNIZNICA}/`);
+    let zlyhaj = (_: Error): void => undefined;
+    const neskoro = new Promise<never>((_, reject) => {
+      zlyhaj = reject;
+    });
+    assert.equal((await p.get(NOVINKY, {}, s({ limitR2: 10, zverejnene: { get: () => neskoro } }))).status, 503);
+    zlyhaj(new Error('late'));
+    await new Promise((resolve) => setImmediate(resolve)); // neošetrené odmietnutie by test zhodilo / would fail the test
+    assert.deepEqual(zalogovane(), ['r2.timeout']);
   });
 });
 

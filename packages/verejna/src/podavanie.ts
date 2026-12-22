@@ -2,12 +2,13 @@
 // s limitom 0,3 s, R2 s limitom 1,5 s), objekty cez Cache API s kľúčom `https://<hostiteľ><kanonická cesta>`, 304 a HEAD
 // len z manifestu, overenie veľkosti a SHA-256 pred uložením (HTML a CSS aj pri každom čítaní z Cache API), záloha
 // ≤ 24 h, inak 503. Kľúč R2 vzniká len z overenej položky manifestu – nikdy z textu požiadavky. Z R2 sa len číta
-// (väzba je zabalená v index.ts, len `get`). Súbežné čítania sa zlúčia a dobehnú cez waitUntil aj po odchode návštevníka,
-// ktorý ich začal; kto sa ich nedočká, má najviac jeden vlastný pokus a jeho čakanie má pevný strop (V-1).
+// (väzba je zabalená v index.ts, len `get`). Každá požiadavka číta sama: medzi požiadavkami sa zdieľajú len hotové dáta
+// (overený manifest, odklady, záznamy v Cache API), nikdy prísľub ani iný objekt I/O – vo workerd patrí požiadavke, ktorá
+// ho vytvorila, a zanikne s ňou (V-1). Odpoveď sa začne najneskôr po 2 × (R2 1,5 s + 3 × cache 0,3 s) = 4,8 s.
 // Serving a printed portal from R2: a three-level manifest, per-host Cache API entries, 304/HEAD from the manifest,
 // size and SHA-256 checks before caching (HTML and CSS also on every cached read), time limits on R2 and the Cache API,
-// a ≤ 24 h backup copy or 503. R2 keys only come from validated entries. Coalesced reads are kept alive by waitUntil; a
-// waiter whose shared read never settles gets at most one capped read of its own.
+// a ≤ 24 h backup copy or 503. R2 keys only come from validated entries. Every request reads for itself: requests share
+// finished data only, never a promise or another I/O object, so a visitor who leaves affects nobody else.
 import { LIMITY_TLACE, TYPY_OBSAHU, klucManifestu, klucObjektu, limitTypu, message, parseManifest, resolvePath } from '@prometeum/jadro';
 import type { Language, Manifest, PolozkaManifestu, Portal } from '@prometeum/jadro';
 import { secure } from './headers.ts';
@@ -25,14 +26,6 @@ export const MAX_MANIFESTOV = 8;
 /** Po zlyhaní R2 sa ten istý kľúč znova skúsi až po tomto čase (so zálohou / bez nej). / Retry back-off. */
 export const ODKLAD_SO_ZALOHOU_MS = 60_000;
 export const ODKLAD_BEZ_ZALOHY_MS = 10_000;
-/**
- * Strop vlastných pokusov čakateľov (V-1). Na kľúč dva: druhý pre prípad, že by zaniklo aj prvé čítanie; viac nepridá nič,
- * ostatní počkajú na bežiaci pokus. V izoláte osem naraz: najviac 8 × 1 MiB zo 128 MB pamäte. Uviaznuté R2 tak dostane
- * najviac tri čítania na kľúč, potom má odklad – nech čaká koľkokoľvek návštevníkov. Zvlášť pre manifesty a objekty.
- * Caps on the waiters' own R2 reads: two per key, eight at a time per isolate, however many visitors are waiting.
- */
-export const MAX_POKUSOV_KLUCA = 2;
-export const MAX_POKUSOV_IZOLATU = 8;
 /** Interné hlavičky záznamov v Cache API – klient ich nikdy nedostane. / Internal cache headers. */
 const ZISKANE = 'X-Prometeum-Ziskane';
 const VELKOST = 'X-Prometeum-Velkost';
@@ -70,58 +63,15 @@ interface ZaznamManifestu {
 }
 
 /**
- * Stav izolátu: manifesty podľa slugu z registra (nikdy podľa vstupu), zlúčené súbežné obnovy a čítania a odklad
- * po zlyhaní R2. `pokusy…` sú vlastné pokusy čakateľov mimo zlúčenia (kľúč má na konci číslo miesta), `bezManifestu`
- * portály bez platného manifestu aj zálohy → do kedy sa nehľadá ani v Cache API.
- * Per-isolate state: manifests by registry slug, coalesced reads, the waiters' own reads by slot, retry back-off and
- * portals without any manifest or backup. (Comments inside the class body would end up in the Worker bundle.)
+ * Stav izolátu – len hotové dáta: manifesty podľa slugu z registra (nikdy podľa vstupu), odklad po zlyhaní R2 (kľúč →
+ * do kedy sa nečíta) a `bezManifestu`, portály bez platného manifestu aj zálohy → do kedy sa nehľadá ani v Cache API.
+ * Per-isolate state, finished data only: manifests by registry slug, retry back-off by R2 key and portals without any
+ * manifest or backup. (Comments inside the class body would end up in the Worker bundle.)
  */
 export class PamatIzolatu {
   readonly manifesty = new Map<string, ZaznamManifestu>();
-  readonly obnovy = new Map<string, Spolocne<ZaznamManifestu | null>>();
-  readonly citania = new Map<string, Spolocne<Uint8Array<ArrayBuffer>>>();
-  readonly pokusyManifestu = new Map<string, Spolocne<ZaznamManifestu | null>>();
-  readonly pokusyObjektu = new Map<string, Spolocne<Uint8Array<ArrayBuffer>>>();
   readonly neuspechy = new Map<string, number>();
   readonly bezManifestu = new Map<string, number>();
-}
-
-/**
- * Otvorenie Cache API zapamätané pre celý izolát. Zapamätá sa len úspech: zlyhané otvorenie skúsi ďalšia požiadavka
- * znova (Strážca N2) a uviaznuté nahradí novým po LIMIT_KESE_MS (K1-N2) – inak by izolát ostal bez cache natrvalo.
- * Remembers a successful Cache API open for the isolate; a failed or stuck open is tried again by later requests.
- */
-export function zapamatajOtvorenie(otvor: () => Promise<KesTlace>, hodiny: () => number = Date.now): () => Promise<KesTlace> {
-  let otvorena: KesTlace | undefined;
-  const otvaranie = new Map<string, Spolocne<KesTlace>>();
-  return async () => (otvorena ??= await zluc(otvaranie, 'kes', hodiny(), LIMIT_KESE_MS, otvor).praca);
-}
-
-/** Zlúčená práca so začiatkom – staršiu než limit už nik nečaká (mohla uviaznuť). / Shared work with its start. */
-interface Spolocne<T> {
-  readonly zaciatok: number;
-  readonly praca: Promise<T>;
-}
-
-type WaitUntil = (praca: Promise<unknown>) => void;
-
-/**
- * Zlúči súbežné volania s tým istým kľúčom; `nova` = prácu začalo toto volanie. Nová práca sa hneď odovzdá do `waitUntil`,
- * aby dobehla aj po odchode návštevníka, ktorý ju začal (V-1). Práca staršia než `limit` sa nahradí novou – ak predsa
- * uviazla, ďalší nečakajú navždy. / Coalesces calls; new work is handed to waitUntil, overdue work is replaced.
- */
-function zluc<T>(mapa: Map<string, Spolocne<T>>, kluc: string, teraz: number, limit: number, vytvor: () => Promise<T>, waitUntil?: WaitUntil): Spolocne<T> & { readonly nova: boolean } {
-  const bezi = mapa.get(kluc);
-  if (bezi && teraz - bezi.zaciatok <= limit) return { ...bezi, nova: false };
-  const zaznam: Spolocne<T> = {
-    zaciatok: teraz,
-    praca: vytvor().finally(() => {
-      if (mapa.get(kluc) === zaznam) mapa.delete(kluc);
-    }),
-  };
-  mapa.set(kluc, zaznam);
-  waitUntil?.(zaznam.praca.catch(() => undefined));
-  return { ...zaznam, nova: true };
 }
 
 /** Zdroje podávania tlače; `hodiny`, limity a `waitUntil` menia len testy a vstupný bod. / Serving resources. */
@@ -132,7 +82,7 @@ export interface ZdrojeTlace {
   readonly hodiny?: () => number;
   readonly limitR2?: number;
   readonly limitKese?: number;
-  readonly waitUntil?: WaitUntil;
+  readonly waitUntil?: (praca: Promise<unknown>) => void;
 }
 
 const cas = (zdroje: ZdrojeTlace): number => (zdroje.hodiny ?? Date.now)();
@@ -328,64 +278,6 @@ function zablokuj(zdroje: ZdrojeTlace, kluc: string, teraz: number, ms: number):
   neuspechy.set(kluc, teraz + ms);
 }
 
-/** Zlúčené čítanie a vlastný pokus toho istého výsledku. / A coalesced read and the waiter's own read of the same. */
-interface Citanie<T> {
-  readonly spolocne: Map<string, Spolocne<T>>;
-  readonly pokusy: Map<string, Spolocne<T>>;
-  /** kľúč zlúčenia a kľúč R2 (odklad po zlyhaní) / the coalescing key and the R2 key */
-  readonly kluc: string;
-  readonly klucR2: string;
-  /** najdlhšie trvanie zlúčenej práce; sama skončí skôr, takže po ňom je opustená / past this the work is abandoned */
-  readonly limit: number;
-  readonly zlucene: (teraz: number) => Promise<T>;
-  readonly vlastne: (teraz: number) => Promise<T>;
-}
-
-/**
- * Výsledok čítania pre jednu požiadavku (V-1). Kto prácu začal, čaká na jej koniec (má vlastné limity). Ostatní čakajú len
- * do konca jej limitu. Ak R2 odpovedalo chybou, platí to aj pre nich. Ak cudzia práca uviazla (`r2.timeout`) alebo sa vôbec
- * neozvala (`r2.abandoned` – zanikla s cudzou požiadavkou), o R2 to nič nedokazuje: skúsia najviac jeden vlastný pokus.
- * Čakanie má pevný strop: limit práce + limit R2.
- * One request's result: the starter awaits its own work, a waiter only until the work is overdue. An error answered by R2
- * holds for everyone; stuck or silent foreign work proves nothing, so the waiter makes at most one read of its own.
- */
-async function ziskaj<T>(zdroje: ZdrojeTlace, citanie: Citanie<T>): Promise<T> {
-  const { limit } = citanie;
-  const teraz = cas(zdroje);
-  const spolocna = zluc(citanie.spolocne, citanie.kluc, teraz, limit, () => citanie.zlucene(teraz), zdroje.waitUntil);
-  if (spolocna.nova) return spolocna.praca;
-  try {
-    return await sLimitom(spolocna.praca, limit - (teraz - spolocna.zaciatok), 'r2.abandoned');
-  } catch (error) {
-    const kod = kodChyby(error, '');
-    if (kod !== 'r2.abandoned' && kod !== 'r2.timeout') throw error;
-    zaloguj(kod);
-    // Odklad po uviaznutom čítaní práve nastavila tá istá práca – čakateľ ju smie overiť. / Set by that very work.
-    if (kod === 'r2.abandoned' && blokovane(zdroje, citanie.klucR2, cas(zdroje))) throw new ChybaTlace('r2.backoff');
-  }
-  const potom = cas(zdroje);
-  const pokus = vlastnyPokus(citanie, potom, zdroje);
-  if (!pokus) throw new ChybaTlace('r2.busy');
-  return pokus.nova ? pokus.praca : sLimitom(pokus.praca, limitR2(zdroje) - (potom - pokus.zaciatok), 'r2.abandoned');
-}
-
-/**
- * Voľné miesto = nový vlastný pokus, plné = bežiaci pokus toho istého kľúča, inak null. Miesto pokusu, ktorý prekročil
- * limit R2, je znova voľné. / A new own read if a slot is free, else a running one of the same key, else null.
- */
-function vlastnyPokus<T>({ pokusy: mapa, kluc, vlastne }: Citanie<T>, teraz: number, zdroje: ZdrojeTlace): (Spolocne<T> & { readonly nova: boolean }) | null {
-  const limit = limitR2(zdroje);
-  for (const [miesto, { zaciatok }] of mapa) if (teraz - zaciatok > limit) mapa.delete(miesto);
-  let bezi: Spolocne<T> | null = null;
-  for (let i = 0; i < MAX_POKUSOV_KLUCA; i += 1) {
-    const miesto = `${kluc}\n${i}`;
-    const obsadene = mapa.get(miesto);
-    if (!obsadene && mapa.size < MAX_POKUSOV_IZOLATU) return zluc(mapa, miesto, teraz, limit, () => vlastne(teraz), zdroje.waitUntil);
-    bezi = obsadene ?? bezi;
-  }
-  return bezi && { ...bezi, nova: false };
-}
-
 /** Prečíta objekt z R2 a overí veľkosť a SHA-256 tela. / Reads an R2 object and checks its size and SHA-256. */
 async function precitajZR2(zdroje: ZdrojeTlace, kluc: string, velkost: number, hash: string | null, limit: number): Promise<Uint8Array<ArrayBuffer>> {
   let objekt: ObjektR2 | null;
@@ -402,21 +294,6 @@ async function precitajZR2(zdroje: ZdrojeTlace, kluc: string, velkost: number, h
   if (bajty.length !== velkost) throw new ChybaTlace('object.sizeMismatch');
   if ((await sha256(bajty)) !== hash) throw new ChybaTlace('object.hashMismatch');
   return bajty;
-}
-
-/**
- * Čítanie z R2 v limite. Kľúč zablokuje len toto – vlastný neúspech pri R2, nie čakanie na cudziu prácu (V-1) – a úspech
- * ho hneď odblokuje. / A limited R2 read; only its own failure blocks the key, and a success unblocks it.
- */
-async function sOdkladom<T>(zdroje: ZdrojeTlace, kluc: string, teraz: number, odklad: number, praca: Promise<T>): Promise<T> {
-  try {
-    const vysledok = await sLimitom(praca, limitR2(zdroje), 'r2.timeout');
-    zdroje.pamat.neuspechy.delete(kluc);
-    return vysledok;
-  } catch (error) {
-    zablokuj(zdroje, kluc, teraz, odklad);
-    throw error;
-  }
 }
 
 /**
@@ -472,8 +349,8 @@ async function overenaKopia(odpoved: Response, polozka: PolozkaManifestu, hash: 
 }
 
 /**
- * Obsah objektu: aktuálna verzia z Cache API, inak z R2 (zlúčené súbežné čítania, limit 1,5 s, overenie pred uložením,
- * po opustenom čítaní najviac jeden vlastný pokus), pri chybe posledná kópia tej istej stránky (záloha), inak null.
+ * Obsah objektu: aktuálna verzia z Cache API, inak z R2 (limit 1,5 s, overenie pred uložením), pri chybe posledná kópia
+ * tej istej stránky (záloha), inak null. Odklad kľúča nastaví len vlastné neúspešné čítanie, úspešné ho zruší.
  * Zálohu inej verzie má len HTML: adresa `/o/<hash>` nesie hash v mene, iný obsah na nej nemá čo hľadať.
  * Current copy, R2, backup (HTML only) or null.
  */
@@ -497,37 +374,27 @@ async function precitaj(portal: Portal, polozka: PolozkaManifestu, klucKese: str
   // Poškodený záznam nie je ani záloha. / A damaged entry is no backup either.
   const zaloha = ulozene && polozka.typ === 'html' && hashKopie !== undefined && hashKopie !== polozka.hash ? { odpoved: ulozene, hash: hashKopie } : null;
   const kluc = klucObjektu(portal.slug, polozka);
-  const odklad = zaloha ? ODKLAD_SO_ZALOHOU_MS : ODKLAD_BEZ_ZALOHY_MS;
-  // Aj uloženie do Cache API patrí k práci – objekt sa uloží, aj keď návštevník medzitým odíde. / Includes the cache write.
-  const nacitaj = async (teraz: number): Promise<Uint8Array<ArrayBuffer>> => {
-    const bajty = await sOdkladom(zdroje, kluc, teraz, odklad, precitajZR2(zdroje, kluc, polozka.velkost, polozka.hash, LIMITY_TLACE.obrazok));
-    const hlavicky = { ETag: `"${polozka.hash}"`, [VELKOST]: String(bajty.length), 'Cache-Control': `max-age=${ZALOHA_MS / 1000}` };
-    await doKese(kes, klucKese, new Response(bajty, { headers: hlavicky }), zdroje);
-    return bajty;
-  };
+  const teraz = cas(zdroje);
   try {
-    if (blokovane(zdroje, kluc, cas(zdroje))) throw new ChybaTlace('r2.backoff');
-    // Limit práce: čítanie a uloženie. / The limit covers the read and the cache write.
-    const telo = await ziskaj(zdroje, {
-      spolocne: zdroje.pamat.citania,
-      pokusy: zdroje.pamat.pokusyObjektu,
-      kluc: `${klucKese}\n${kluc}`,
-      klucR2: kluc,
-      limit: limitR2(zdroje) + limitKese(zdroje),
-      zlucene: nacitaj,
-      vlastne: nacitaj,
-    });
+    if (blokovane(zdroje, kluc, teraz)) throw new ChybaTlace('r2.backoff');
+    const telo = await sLimitom(precitajZR2(zdroje, kluc, polozka.velkost, polozka.hash, LIMITY_TLACE.obrazok), limitR2(zdroje), 'r2.timeout');
+    zdroje.pamat.neuspechy.delete(kluc);
+    const hlavicky = { ETag: `"${polozka.hash}"`, [VELKOST]: String(telo.length), 'Cache-Control': `max-age=${ZALOHA_MS / 1000}` };
+    await doKese(kes, klucKese, new Response(telo, { headers: hlavicky }), zdroje);
     return { telo, zaloha: false };
   } catch (error) {
     const kod = kodChyby(error, 'r2.error');
-    if (kod !== 'r2.backoff') zaloguj(kod);
+    if (kod !== 'r2.backoff') {
+      zaloguj(kod);
+      zablokuj(zdroje, kluc, teraz, zaloha ? ODKLAD_SO_ZALOHOU_MS : ODKLAD_BEZ_ZALOHY_MS);
+    }
     const telo = zaloha && (await overenaKopia(zaloha.odpoved, polozka, zaloha.hash, zdroje, oznac));
     if (poskodeny) zmaz();
     return telo ? { telo, zaloha: true } : null;
   }
 }
 
-/** Uloží manifest do pamäte; oneskorená práca neprepíše novší (V-1). / Late work never replaces a newer manifest. */
+/** Uloží manifest do pamäte a vráti platný: oneskorené čítanie neprepíše novší. / A late read never replaces a newer one. */
 function dotykni(zdroje: ZdrojeTlace, slug: string, novy: ZaznamManifestu): ZaznamManifestu {
   const { manifesty } = zdroje.pamat;
   const doterajsi = manifesty.get(slug);
@@ -541,61 +408,15 @@ function dotykni(zdroje: ZdrojeTlace, slug: string, novy: ZaznamManifestu): Zazn
   return zaznam;
 }
 
-/** Manifest: L1 (pamäť izolátu) → L2 (Cache API) → L3 (R2); zlúčené obnovy. / Manifest from L1, L2 or L3. */
-async function nacitajManifest(portal: Portal, domena: string, hostitel: string, zdroje: ZdrojeTlace): Promise<ZaznamManifestu | null> {
-  const l1 = zdroje.pamat.manifesty.get(portal.slug);
-  const teraz = cas(zdroje);
-  if (l1 && teraz - l1.ziskane < CERSTVOST_MS) return dotykni(zdroje, portal.slug, l1);
-  // Portál bez manifestu aj zálohy počas odkladu nehľadá ani v Cache API (Laboratórium, T22). / No lookups at all.
-  const bez = zdroje.pamat.bezManifestu.get(portal.slug);
-  if (bez !== undefined) {
-    if (bez > teraz) return null;
-    zdroje.pamat.bezManifestu.delete(portal.slug);
-  }
-  // Najdlhšia obnova: Cache API (otvorenie, záznam, telo, uloženie, záloha) a R2 – predvolene spolu 3 s.
-  // The longest refresh: five Cache API steps and one R2 read, 3 s with the default limits.
-  const limit = limitR2(zdroje) + 5 * limitKese(zdroje);
-  try {
-    // Kto sa cudzej obnovy nedočká, prečíta R2 sám (Cache API sa otvára súbežne, len na uloženie) a až potom siahne po
-    // zálohe (K1-N2, V-1). / A waiter whose refresh was abandoned reads R2 once by itself before using the backup.
-    return await ziskaj(zdroje, {
-      spolocne: zdroje.pamat.obnovy,
-      pokusy: zdroje.pamat.pokusyManifestu,
-      kluc: portal.slug,
-      klucR2: klucManifestu(portal.slug),
-      limit,
-      zlucene: (od) => obnovManifest(portal, domena, hostitel, zdroje, l1, od),
-      vlastne: (od) => manifestZR2(portal, domena, hostitel, zdroje, otvorKes(zdroje), od),
-    });
-  } catch (error) {
-    zaloguj(kodChyby(error, 'manifest.error'));
-    return poslednyManifest(portal, domena, hostitel, zdroje, teraz);
-  }
-}
-
-const klucManifestuVKesi = (hostitel: string): string => `https://${hostitel}/.prometeum/manifest`;
-
-/** Čas získania manifestu z hlavičky záznamu; chýbajúci, nečíselný či z budúcnosti = null. / The fetch time or null. */
-function casZiskania(ulozene: Response | undefined, teraz: number): number | null {
+/** Čas získania manifestu z hlavičky záznamu; chýbajúci, nečíselný či z budúcnosti = prastarý. / Unusable = ancient. */
+function casZiskania(ulozene: Response | undefined, teraz: number): number {
   const cas = Number(ulozene?.headers.get(ZISKANE) ?? Number.NaN);
-  return Number.isSafeInteger(cas) && cas <= teraz + ODCHYLKA_HODIN_MS ? cas : null;
+  return Number.isSafeInteger(cas) && cas <= teraz + ODCHYLKA_HODIN_MS ? cas : Number.NEGATIVE_INFINITY;
 }
 
-/** Posledný dobrý manifest ≤ 24 h pre čakateľa, ktorý sa obnovy nedočkal: L1, inak vlastné čítanie L2. / Last good one. */
-async function poslednyManifest(portal: Portal, domena: string, hostitel: string, zdroje: ZdrojeTlace, teraz: number): Promise<ZaznamManifestu | null> {
-  const l1 = zdroje.pamat.manifesty.get(portal.slug);
-  if (l1 && teraz - l1.ziskane <= ZALOHA_MS) return dotykni(zdroje, portal.slug, l1);
-  const l2 = await zKese(await otvorKes(zdroje), klucManifestuVKesi(hostitel), zdroje);
-  const ziskane = casZiskania(l2, teraz);
-  const zaznam = l2 && ziskane !== null && teraz - ziskane <= ZALOHA_MS ? await zManifestovejKese(l2, ziskane, portal, domena, zdroje) : null;
-  return zaznam && dotykni(zdroje, portal.slug, zaznam);
-}
-
-/** Manifest z R2 v limite, overený a uložený do pamäte aj Cache API. / The manifest from R2, validated and cached. */
-async function manifestZR2(portal: Portal, domena: string, hostitel: string, zdroje: ZdrojeTlace, kes: KesTlace | null | Promise<KesTlace | null>, teraz: number): Promise<ZaznamManifestu> {
-  const kluc = klucManifestu(portal.slug);
-  const odklad = zdroje.pamat.manifesty.has(portal.slug) ? ODKLAD_SO_ZALOHOU_MS : ODKLAD_BEZ_ZALOHY_MS;
-  const bajty = await sOdkladom(zdroje, kluc, teraz, odklad, precitajZR2(zdroje, kluc, 0, null, LIMITY_TLACE.manifest));
+/** Manifest z R2 a jeho overenie; neplatný je chyba ako nedostupný. / Reads and validates the manifest from R2. */
+async function manifestZR2(portal: Portal, domena: string, zdroje: ZdrojeTlace): Promise<{ manifest: Manifest; text: string }> {
+  const bajty = await precitajZR2(zdroje, klucManifestu(portal.slug), 0, null, LIMITY_TLACE.manifest);
   let text: string;
   try {
     text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bajty);
@@ -604,51 +425,67 @@ async function manifestZR2(portal: Portal, domena: string, hostitel: string, zdr
   }
   const vysledok = parseManifest(text, { portal, domena });
   if (!vysledok.ok) throw new ChybaTlace(`manifest.invalid ${vysledok.issues.map((issue) => issue.code).join(',')}`);
-  const zaznam = dotykni(zdroje, portal.slug, { manifest: vysledok.manifest, ziskane: teraz });
-  await doKese(await kes, klucManifestuVKesi(hostitel), new Response(text, { headers: { [ZISKANE]: String(teraz), 'Cache-Control': `max-age=${ZALOHA_MS / 1000}` } }), zdroje);
-  return zaznam;
+  return { manifest: vysledok.manifest, text };
 }
 
-async function obnovManifest(portal: Portal, domena: string, hostitel: string, zdroje: ZdrojeTlace, l1: ZaznamManifestu | undefined, teraz: number): Promise<ZaznamManifestu | null> {
-  const kluc = klucManifestu(portal.slug);
-  const platny = (zaznam: ZaznamManifestu | null | undefined): zaznam is ZaznamManifestu => zaznam != null && teraz - zaznam.ziskane <= ZALOHA_MS;
+/**
+ * Manifest: L1 (pamäť izolátu) → L2 (Cache API) → L3 (R2), pri chybe posledný dobrý ≤ 24 h, inak null.
+ * The manifest from L1, L2 or R2; on failure the last good one (≤ 24 h) or null.
+ */
+async function nacitajManifest(portal: Portal, domena: string, hostitel: string, zdroje: ZdrojeTlace): Promise<ZaznamManifestu | null> {
+  const { manifesty, neuspechy, bezManifestu } = zdroje.pamat;
+  const { slug } = portal;
+  const teraz = cas(zdroje);
+  const l1 = manifesty.get(slug);
+  if (l1 && teraz - l1.ziskane < CERSTVOST_MS) return dotykni(zdroje, slug, l1);
+  // Portál bez manifestu aj zálohy počas odkladu nehľadá ani v Cache API (Laboratórium, T22). / No lookups at all.
+  const bez = bezManifestu.get(slug);
+  if (bez !== undefined) {
+    if (bez > teraz) return null;
+    bezManifestu.delete(slug);
+  }
+  const kluc = klucManifestu(slug);
+  const platny = (zaznam: ZaznamManifestu | undefined): zaznam is ZaznamManifestu => zaznam !== undefined && teraz - zaznam.ziskane <= ZALOHA_MS;
   const odlozene = blokovane(zdroje, kluc, teraz);
   if (odlozene && platny(l1)) return l1;
   const kes = await otvorKes(zdroje);
-  const klucKese = klucManifestuVKesi(hostitel);
+  const klucKese = `https://${hostitel}/.prometeum/manifest`;
   // L2 sa parsuje, len ak je čerstvý alebo ak R2 zlyhá – najprv sa prečíta len čas získania (Strážca S1).
   // L2 is parsed only when fresh or when R2 fails; first only its fetch time is read.
   let l2 = await zKese(kes, klucKese, zdroje);
-  const cas = casZiskania(l2, teraz);
-  if (cas === null) l2 = undefined;
-  const l2Ziskane = cas ?? 0;
+  const l2Ziskane = casZiskania(l2, teraz);
   if (l2 && teraz - l2Ziskane < CERSTVOST_MS) {
     const cerstvy = await zManifestovejKese(l2, l2Ziskane, portal, domena, zdroje);
     l2 = undefined; // telo je prečítané / the body is consumed
-    if (cerstvy) return dotykni(zdroje, portal.slug, cerstvy);
+    if (cerstvy) return dotykni(zdroje, slug, cerstvy);
   }
   const zaloha = async (): Promise<ZaznamManifestu | null> => {
-    let najlepsi = platny(l1) ? l1 : null;
+    // Pamäť sa číta znova: hotový manifest mohol medzitým uložiť iný návštevník. / Another visitor may have stored one.
+    const pamatany = manifesty.get(slug);
+    let najlepsi = platny(pamatany) ? pamatany : null;
     if (l2 && teraz - l2Ziskane <= ZALOHA_MS && (!najlepsi || l2Ziskane > najlepsi.ziskane)) {
       najlepsi = (await zManifestovejKese(l2, l2Ziskane, portal, domena, zdroje)) ?? najlepsi;
     }
-    return najlepsi ? dotykni(zdroje, portal.slug, najlepsi) : null;
+    return najlepsi && dotykni(zdroje, slug, najlepsi);
   };
   if (odlozene) {
     const z = await zaloha();
-    if (!z) bezZalohy(zdroje, portal.slug, zdroje.pamat.neuspechy.get(kluc) ?? teraz);
+    if (!z) bezZalohy(zdroje, slug, neuspechy.get(kluc) ?? teraz);
     return z;
   }
   try {
-    return await manifestZR2(portal, domena, hostitel, zdroje, kes, teraz);
+    const { manifest, text } = await sLimitom(manifestZR2(portal, domena, zdroje), limitR2(zdroje), 'r2.timeout');
+    neuspechy.delete(kluc);
+    const novy = { manifest, ziskane: teraz };
+    const zaznam = dotykni(zdroje, slug, novy);
+    // Do Cache API ide len manifest, ktorý platí v pamäti. / Only the manifest that became current is cached.
+    if (zaznam === novy) await doKese(kes, klucKese, new Response(text, { headers: { [ZISKANE]: String(teraz), 'Cache-Control': `max-age=${ZALOHA_MS / 1000}` } }), zdroje);
+    return zaznam;
   } catch (error) {
     zaloguj(kodChyby(error, 'manifest.error'));
     const z = await zaloha();
     zablokuj(zdroje, kluc, teraz, z ? ODKLAD_SO_ZALOHOU_MS : ODKLAD_BEZ_ZALOHY_MS);
-    if (!z) bezZalohy(zdroje, portal.slug, teraz + ODKLAD_BEZ_ZALOHY_MS);
-    // Uviaznuté čítanie nie je odpoveď: čakatelia skúsia vlastné, začínajúci vezme zálohu z pamäte (V-1).
-    // A stuck read is no answer: waiters try their own, the starter takes the backup from memory.
-    if (kodChyby(error, '') === 'r2.timeout') throw error;
+    if (!z) bezZalohy(zdroje, slug, teraz + ODKLAD_BEZ_ZALOHY_MS);
     return z;
   }
 }
