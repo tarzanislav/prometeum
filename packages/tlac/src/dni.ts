@@ -2,7 +2,7 @@
 // portálu a núdzové vypnutie dní v hotovom manifeste. Stránky vykresľuje tlac.ts, manifest a bránu rieši zostava.ts.
 // Day variants: the daily picks of the print window, daily images as portal objects and the emergency switch.
 import { LIMITY_DNES, LIMITY_TLACE, MANIFEST_SCHEMA_DNI, cestaObjektu, parseManifest, rozmeryObrazka, vyberDna, vyberOkno } from '@prometeum/jadro';
-import type { DenneUdaje, DnesData, KontextManifestu, Language, ManifestIssue, Page, SuborObrazka, TypObrazka } from '@prometeum/jadro';
+import type { DenneUdaje, DnesData, KontextManifestu, Language, ManifestIssue, ObrazokDna, Page, SuborObrazka, TypObrazka } from '@prometeum/jadro';
 import { objekt } from './zostava.ts';
 import type { ChybaTlace, ObjektVystupu } from './zostava.ts';
 
@@ -69,17 +69,20 @@ export async function obrazkyDni(dni: ReadonlyMap<string, ReadonlyMap<Language, 
   const obrazky = new Map<string, ObrazokDnes>();
   for (const { obrazok } of [...dni.values()].flatMap((jazyky) => [...jazyky.values()].flatMap(({ vyrocia }) => vyrocia))) {
     if (obrazok === undefined || obrazky.has(obrazok.subor)) continue;
-    const subor = await Promise.resolve(obrazok.subor).then(nacitaj).catch(() => undefined);
-    const rozmery = subor && subor.bajty.length <= LIMITY_TLACE.obrazok ? rozmeryObrazka(subor.bajty, subor.typ) : null;
-    if (!subor) obrazky.set(obrazok.subor, 'input.fileMissing');
-    else if (subor.bajty.length > LIMITY_TLACE.obrazok) obrazky.set(obrazok.subor, 'input.fileTooLarge');
-    else if (rozmery?.sirka !== obrazok.sirka || rozmery.vyska !== obrazok.vyska) obrazky.set(obrazok.subor, 'input.imageMismatch');
-    else {
-      const o = await objekt(subor.typ, subor.bajty);
-      obrazky.set(obrazok.subor, { objekt: o, subor: Object.freeze({ src: cestaObjektu(o.polozka), ...rozmery }) });
-    }
+    obrazky.set(obrazok.subor, await obrazokDna(obrazok, nacitaj).catch(() => 'input.fileUnreadable'));
   }
   return obrazky;
+}
+
+async function obrazokDna({ subor, sirka, vyska }: ObrazokDna, nacitaj: VstupDnes['obrazok']): Promise<ObrazokDnes> {
+  const nacitany = await nacitaj(subor);
+  if (nacitany === undefined) return 'input.fileMissing';
+  const { typ, bajty } = nacitany;
+  if (bajty.length > LIMITY_TLACE.obrazok) return 'input.fileTooLarge';
+  const rozmery = rozmeryObrazka(bajty, typ);
+  if (rozmery?.sirka !== sirka || rozmery.vyska !== vyska) return 'input.imageMismatch';
+  const o = await objekt(typ, bajty);
+  return { objekt: o, subor: Object.freeze({ src: cestaObjektu(o.polozka), sirka, vyska }) };
 }
 
 /**

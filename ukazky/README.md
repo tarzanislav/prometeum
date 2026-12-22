@@ -68,8 +68,13 @@ Záznamy „Dnes v Prometeu“ sú spoločné pre všetky portály, preto nie s�
   skutočné záznamy do repozitára nikdy nepatria.
 - `subory/silueta.webp` – vlastná kresba, nikoho nezobrazuje; odkaz na zbierku v jej popise nikam nevedie.
 
-Test `packages/tlac/test/dnes-ukazka.test.ts` z nich vytlačí variant dňa stránok `domov` a `dnes` cez skutočnú tlač
-a bránu.
+Je to zároveň vzor priečinka pre prepínač ovládača `--dnes <priečinok>`: jedna alebo viac dávok `*.json`
+(`{ "zaznamy", "rozpis" }`, spolu ≤ 10 000 záznamov a 16 MiB; iný súbor je chyba) a obrázky `subory/<subor>.<typ>` podľa
+poľa `subor` záznamu. Dávky overí naraz `parseDnes()`: neplatný záznam sa vynechá a ovládač ho ohlási, na stránku idú len
+publikované záznamy. **Skutočné dávky sú vždy mimo repozitára.** S prepínačom dostanú stránky so sekciou `dnes` alebo
+`pas-dnes` varianty pre deň tlače a 14 ďalších dní (manifest v2, ADR-0019); bez neho sa tlačí len základ.
+
+`node packages/tlac/scripts/tlac.ts ukazky/kniznica <výstup> --datum 2026-12-04 --dnes ukazky/dnes`
 
 ## Kontext vykreslenia (čo z toho tlač odvodí)
 
@@ -94,6 +99,7 @@ a bránu.
   samostatné vytlačené stránky (rovnaká stránka, iný výber položiek).
 - `denne: null` – základný variant: sekcie `dnes` a `pas-dnes` sa nevykreslia (kotva ostane) a dátum ani meniny sa
   nevymýšľajú. `odkazDnes` – prvá stránka v poradí `stranky.json` so sekciou `dnes` (s kotvou `#s-<id>`, ak ju sekcia
-  má); lišta na ňu odkazuje, ak to téma chce (`hlavicka.lista.den`). Tlač variantov dňa pribudne s manifestom v2
-  (ADR-0019, bod 3); dovtedy ich vykresľuje len test nižšie.
+  má); lišta na ňu odkazuje, ak to téma chce (`hlavicka.lista.den`).
+- Variant dňa: `datum` je jeho deň (aj pre dotazy a kalendár), `denne` výsledok `vyberDna()` pre deň a jazyk a
+  `suborDna(id)` obrázok „Dnes“ ako objekt portálu `/o/<sha256>.<typ>`.
 - `vzhlad` z `vzhladTemy(tema)` (dizajn).
