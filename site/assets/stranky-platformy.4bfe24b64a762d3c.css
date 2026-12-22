@@ -1,5 +1,5 @@
 /* Prometeum – stránky platformy (prístupnosť, ochrana údajov, nahlásenie chyby). Dopĺňa pripravujeme.css: pokojnejšie
-   nadpisy pre dlhší text, zoznamy, kontakt, odkazy v päte a tlač. / Text pages; loaded after pripravujeme.css. */
+   nadpisy pre dlhší text, zoznamy, kontakt a tlač. / Text pages; loaded after pripravujeme.css. */
 .znacka {
   margin: 0 0 1.5rem;
   font-family: var(--serif);
@@ -85,26 +85,6 @@ main .datum {
   margin-top: 2.25rem;
   font-size: 0.9em;
   color: var(--tlmeny);
-}
-
-.odkazy {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0 1.25rem;
-  margin: 0 0 0.5rem;
-  padding: 0;
-  list-style: none;
-}
-
-.odkazy a {
-  display: inline-block;
-  padding: 0.6rem 0;
-}
-
-.odkazy a[aria-current="page"] {
-  color: var(--text);
-  text-decoration: none;
 }
 
 /* Na papieri vždy svetlé farby, bez ponúk a päty; pri odkazoch von aj adresa. / Print: light colours, link addresses. */

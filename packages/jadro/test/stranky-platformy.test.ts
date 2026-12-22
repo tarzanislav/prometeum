@@ -63,6 +63,14 @@ describe('stránky platformy / platform pages (audit V2)', () => {
     }
   });
 
+  it('the home page links to all platform pages in its own language', async () => {
+    for (const jazyk of JAZYKY) {
+      const uvod = jazyk === 'sk' ? '/' : `/${jazyk}/`;
+      const odkazy = (await znacky(uvod)).filter((z) => z.meno === 'a').map((z) => z.atributy.get('href'));
+      for (const slug of Object.values(PLATFORM_PAGES)) assert.ok(odkazy.includes(cestaStranky(slug, jazyk)), `${uvod}: ${slug}`);
+    }
+  });
+
   it('gives one contact address, visible as text and as a mailto: link, on the privacy and report pages', async () => {
     const adresy = new Set<string>();
     for (const slug of [PLATFORM_PAGES.privacy, PLATFORM_PAGES.report]) {
