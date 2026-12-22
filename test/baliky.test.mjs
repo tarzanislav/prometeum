@@ -2,6 +2,7 @@
 // pravidlo má prípad „prejde“ aj „zlyhá“ a dnešný repozitár prejde. / Every rule passes and fails; today's repo passes.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
@@ -9,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 import { LINEARNE, pomerRastu } from '../packages/jadro/test/support/cas.ts';
 import {
-  PACKAGE_MANAGER, ROOT_DEPENDENCIES, SCRIPTS, checkLockfile, checkManifest, checkPackageDirs, checkRootPackage, checkScripts, checkTsconfig, isTsconfig,
+  LOCKFILE_SHA256, PACKAGE_MANAGER, ROOT_DEPENDENCIES, SCRIPTS, checkLockfile, checkLockfileHash, checkManifest, checkPackageDirs, checkRootPackage, checkScripts, checkTsconfig, isTsconfig,
 } from '../scripts/baliky.mjs';
 import { parseJsonc } from '../scripts/retazec.mjs';
 
@@ -163,6 +164,30 @@ describe('pnpm-lock.yaml (K3-N5)', () => {
     expectError(checkLockfile('    deprecated: >-\n      https://x\n'), /:2: adresa/, 'viacriadkové');
     expectError(checkLockfile('a: 1\r\n'), /U\+000D/, 'CR');
     expectError(checkLockfile(Buffer.from([0xff])), /nie je platné UTF-8/, 'UTF-8');
+  });
+});
+
+describe('odtlačok pnpm-lock.yaml / the lockfile fingerprint (O-2)', () => {
+  it('dnešný súbor má schválený odtlačok', async () => {
+    assert.match(LOCKFILE_SHA256, /^[0-9a-f]{64}$/);
+    assert.deepEqual(checkLockfileHash(await readFile(join(root, 'pnpm-lock.yaml'))), []);
+    assert.deepEqual(checkLockfileHash(LOCK), []);
+  });
+
+  it('zmena, ktorú tvar riadkov nezachytí, zlyhá na odtlačku', () => {
+    const balik = `\npackages:\n\n  novy-balik@1.0.0:\n    resolution: {integrity: sha512-${'B'.repeat(86)}==}\n`;
+    for (const zmeneny of [replace(LOCK, '\npackages:\n', balik), `${LOCK}\n`, LOCK.slice(0, -1)]) {
+      assert.deepEqual(checkLockfile(zmeneny), [], 'tvar je v poriadku');
+      assert.equal(checkLockfileHash(zmeneny).length, 1);
+    }
+  });
+
+  it('chyba povie, ako súbor vrátiť aj ako schváliť zmenu', () => {
+    const [chyba] = checkLockfileHash('a: 1\n', 'l');
+    const hash = createHash('sha256').update('a: 1\n').digest('hex');
+    assert.ok(chyba.startsWith('l: súbor sa líši od schváleného.'), chyba);
+    for (const cast of ['git checkout origin/main -- pnpm-lock.yaml', 'ADR-0003', 'LOCKFILE_SHA256 v scripts/baliky.mjs', hash]) assert.ok(chyba.includes(cast), cast);
+    assert.deepEqual(checkLockfileHash('a: 1\n', 'l', hash), []);
   });
 });
 

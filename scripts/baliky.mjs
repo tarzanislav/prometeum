@@ -2,6 +2,7 @@
 // pre scripts/check-policy.mjs. Všetko je statické a beží skôr než pnpm: pole packageManager totiž pnpm číta ako prvé
 // a pri inej verzii ju stiahne a spustí. Nová závislosť či verzia = zmena zoznamu nižšie, teda trieda R3 so Strážcom.
 // The root manifest, the lockfile and every tsconfig, checked statically before pnpm starts. Risk class R3.
+import { createHash } from 'node:crypto';
 import { asText, badCharacter, own, parseJsonc, same } from './retazec.mjs';
 
 /** Presný správca balíkov a presné priame závislosti (kruh 3, ADR-0003). / The exact toolchain. */
@@ -138,6 +139,18 @@ export function checkLockfile(input, label = 'pnpm-lock.yaml') {
     else if (line.includes('link:') && !LOCK_LINK.test(line)) fail('link: smie ukazovať len na balík workspace (link:../<balík>)');
   }
   return errors;
+}
+
+// Odtlačok celého pnpm-lock.yaml (O-2). Tvar riadkov vyššie nepovie, či balík z registra v lockfile naozaj má byť, a pnpm
+// s --frozen-lockfile lockfilu verí; takto je každá jeho zmena aj zmenou tohto súboru, teda trieda R3 so Strážcom.
+// The fingerprint of the whole lockfile: any change of it is also a change of this file, reviewed as risk class R3.
+export const LOCKFILE_SHA256 = '52589637c8ca0ec4e9616c29c4c75392f0b3621dba72e0b89246b57b24e91d40';
+
+/** Lockfile je presne ten schválený; chyba povie, čo s tým. / The lockfile is exactly the approved one. */
+export function checkLockfileHash(input, label = 'pnpm-lock.yaml', expected = LOCKFILE_SHA256) {
+  const actual = createHash('sha256').update(input).digest('hex');
+  if (actual === expected) return [];
+  return [`${label}: súbor sa líši od schváleného. Ak závislosti meniť nemal, vráť ho: git checkout origin/main -- pnpm-lock.yaml. Ak áno (ADR-0003, trieda R3): skontroluj v rozdiele každý pridaný a zmenený balík a do LOCKFILE_SHA256 v scripts/baliky.mjs zapíš ${actual}`];
 }
 
 // tsconfig: `extends` len na koreňový základ, kľúče len zo zoznamu. „exclude“, „files“ či iné „extends“ by súbory

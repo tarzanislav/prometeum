@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { lstat, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkLockfile, checkManifest, checkPackageDirs, checkRootPackage, checkScripts, checkTsconfig, isTsconfig } from './baliky.mjs';
+import { checkLockfile, checkLockfileHash, checkManifest, checkPackageDirs, checkRootPackage, checkScripts, checkTsconfig, isTsconfig } from './baliky.mjs';
 import { zakazaneApi } from './kod.mjs';
 import { VEREJNA_SRC, checkLenCitanie, checkMenoKese, jeMimoVerejnej } from './len-citanie.mjs';
 import {
@@ -72,10 +72,11 @@ const checkFile = async (f, check) => {
 };
 
 // 2) Čo číta pnpm ako prvé: pnpm-workspace.yaml (biely zoznam kľúčov – configDependencies, pnpmfile, nodeOptions…
-//    neprejdú, V1), koreňový package.json (packageManager, presné závislosti) a lockfile (len register npm).
+//    neprejdú, V1), koreňový package.json (packageManager, presné závislosti) a lockfile (len register npm a schválený
+//    odtlačok celého súboru, O-2).
 await checkFile('pnpm-workspace.yaml', checkPnpmWorkspace);
 await checkFile('package.json', checkRootPackage);
-await checkFile('pnpm-lock.yaml', checkLockfile);
+await checkFile('pnpm-lock.yaml', (bytes, label) => [...checkLockfile(bytes, label), ...checkLockfileHash(bytes, label)]);
 
 // 3) Každý package.json: len vymenované skripty po balíkoch (L-I2), a to znak po znaku (O-1, SCRIPTS v baliky.mjs).
 //    Ostatné (postinstall, prepare, pnpm:devPreinstall…) by pnpm mohol spustiť sám pri inštalácii alebo zverejnení.

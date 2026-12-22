@@ -988,6 +988,7 @@ describe('scripts/check-policy.mjs volá nové kontroly / wiring', () => {
         /obchadzka-r3-15\.ts:\d+: zakázané API/,
         /- package\.json(?: \(pracovná kópia\))?: závislosť „wrangler“ musí mať presnú verziu z registra/,
         /pnpm-lock\.yaml \(pracovná kópia\):\d+: tarball: .* je zakázaný/,
+        /pnpm-lock\.yaml \(pracovná kópia\): súbor sa líši od schváleného/,
         /packages\/jadro\/tsconfig\.json \(pracovná kópia\): compilerOptions\.lib: balík jadro pozná len ECMAScript/,
         /\.github\/dependabot\.yml \(pracovná kópia\):\d+: „ +interval: daily“ sa líši/,
         /packages\/jadro\/pnpm-workspace\.yaml: zakázaná cesta – pnpm-workspace\.yaml smie byť len v koreni/,
