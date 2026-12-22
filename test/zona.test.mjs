@@ -1,7 +1,7 @@
 // docs/prevadzka/zona.md (ADR-0017, bod 9; audit S11): želaný stav zóny sa nesmie rozísť s kódom – každý portál registra
 // má záznam DNS (a žiadny navyše), Workery, route a R2 sedia s wrangler.jsonc, blokované AI roboty sú v robots.txt,
 // pravidlá WAF sú presne tie z ADR – a v súbore nie sú tvary ID, adries ani overovacích hodnôt.
-// The zone document matches the registry, both wrangler.jsonc files, robots.txt and ADR-0017, and holds no secrets.
+// The zone document matches the registry, every wrangler.jsonc file, robots.txt and ADR-0017, and holds no secrets.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -9,7 +9,7 @@ import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { ROBOTS_TXT } from '../packages/jadro/src/index.ts';
-import { parseJsonc } from '../scripts/retazec.mjs';
+import { COMMANDS, parseJsonc } from '../scripts/retazec.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const citaj = (cesta) => readFile(join(root, cesta), 'utf8');
@@ -18,6 +18,7 @@ const ADR = await citaj('docs/adr/0017-zona-dns-a-vydavky.md');
 const REGISTER = JSON.parse(await citaj('portaly/register.json'));
 const BRANA = parseJsonc(await citaj('wrangler.jsonc'));
 const VEREJNA = parseJsonc(await citaj('packages/verejna/wrangler.jsonc'));
+const CITAC = parseJsonc(await citaj('packages/citac/wrangler.jsonc'));
 
 /** Riadky tabuľky ako polia buniek bez okrajových `|`. / Markdown table rows as cells. */
 const bunky = (text) => text.split('\n').filter((r) => r.startsWith('| ')).map((r) => r.slice(2, -2).split(' | '));
@@ -41,15 +42,37 @@ describe('docs/prevadzka/zona.md (ADR-0017, bod 9)', () => {
     const k2 = kapitola(2);
     assert.ok(BRANA.routes.some((r) => r.custom_domain === true && k2.includes(`Custom Domain \`${r.pattern}\``)));
     for (const route of VEREJNA.routes) assert.ok(k2.includes(`route \`${route.pattern}\`, zóna \`${route.zone_name}\``), route.pattern);
-    for (const worker of [BRANA.name, VEREJNA.name]) assert.ok(k2.includes(`| \`${worker}\` |`), worker);
-    assert.ok(k2.includes(`\`limits.cpu_ms\` ${VEREJNA.limits.cpu_ms}`));
-    const [r2] = VEREJNA.r2_buckets;
-    assert.ok(k2.includes(`väzba R2 \`${r2.binding}\``));
+    for (const worker of [BRANA.name, VEREJNA.name, CITAC.name]) assert.ok(k2.includes(`| \`${worker}\` |`), worker);
+    const riadok = (worker) => k2.split('\n').find((r) => r.startsWith(`| \`${worker.name}\` |`));
+    // Väzba R2 a limit v riadku každého Workera, ktorý ich má (Strážca N4). / Each Worker's own row.
+    for (const worker of [VEREJNA, CITAC]) {
+      assert.deepEqual(riadok(worker).match(/väzba R2 `(\w+)`/)?.[1], worker.r2_buckets?.[0]?.binding, worker.name);
+      assert.ok(riadok(worker).includes(`\`limits.cpu_ms\` ${worker.limits.cpu_ms}`), worker.name);
+    }
+    assert.ok(riadok(CITAC).includes('bez adresy') && CITAC.routes === undefined && CITAC.workers_dev === false && CITAC.preview_urls === false);
+    const [r2] = CITAC.r2_buckets;
     assert.ok(k2.includes(`bucket \`${r2.bucket_name}\`, jurisdikcia ${r2.jurisdiction.toUpperCase()}`));
     // Workers Logs (K1-N6): dokument hovorí to isté, čo konfigurácia. / The document matches the logging configuration.
     assert.deepEqual([VEREJNA.observability.logs.invocation_logs, VEREJNA.observability.redact_query_string], [false, true]);
     assert.match(k2, /záznam o každej požiadavke \(`invocation_logs`\) a trasovanie sú vypnuté/);
     assert.match(k2, /`redact_query_string`/);
+  });
+
+  // Kroky vlastníka: preklep v mene či príkaze by zastavil nasadenie. / The owner's steps match the configuration.
+  it('postup pre čítač: meno a príkaz sedia, kroky idú za sebou, čítač ide pred verejnú časť', () => {
+    const postup = ZONA.slice(ZONA.indexOf(`### Nový Worker \`${CITAC.name}\``), ZONA.indexOf('\n## 3. '));
+    assert.ok(postup.includes(`| \`${CITAC.name}\` – presne takto`));
+    // Príkaz ako v CI, len bez --dry-run; `npx` smie stiahnuť iný Wrangler (Strážca N2). / The CI command, never npx.
+    const prikaz = 'pnpm exec wrangler deploy -c packages/citac/wrangler.jsonc';
+    assert.ok(postup.includes(`| Deploy command | \`${prikaz}\` |`));
+    assert.ok(COMMANDS.has(prikaz.replace('deploy', 'deploy --dry-run')));
+    const kroky = [...postup.matchAll(/^(\d+)\. /gm)].map(([, cislo]) => Number(cislo));
+    assert.deepEqual(kroky, kroky.map((_, i) => i + 1));
+    // Úložisko sa skontroluje pred vytvorením, premenná je pred prvým buildom (Strážca N1). / Order of the checks.
+    const poradie = ['**European Union (EU)**', '**Create application**', '`npm_config_ignore_pnpmfile`', 'Prvý build', 'Domains & Routes', 'zlúč druhý PR'].map((text) => postup.indexOf(text));
+    assert.ok(poradie.every((miesto, i) => miesto > (poradie[i - 1] ?? -1)), JSON.stringify(poradie));
+    assert.ok(postup.includes(`\`${CITAC.r2_buckets[0].binding}\` → \`${CITAC.r2_buckets[0].bucket_name}\``));
+    assert.match(postup, /Na poradí záleží/);
   });
 
   it('pravidlá WAF a rate limiting presne podľa ADR-0017', () => {

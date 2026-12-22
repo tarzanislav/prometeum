@@ -5,6 +5,7 @@
 import { record } from '../blocks/model.ts';
 import { LANGUAGES, isLanguage } from '../languages.ts';
 import type { Language } from '../languages.ts';
+import { jeSlugPortalu } from '../portals/registry.ts';
 import type { Portal } from '../portals/registry.ts';
 
 export const MANIFEST_SCHEMA_VERSION = 1;
@@ -152,6 +153,22 @@ export function klucObjektu(slug: string, polozka: Pick<PolozkaManifestu, 'hash'
 /** Kľúč R2 manifestu portálu. / R2 key of a portal's manifest. */
 export function klucManifestu(slug: string): string {
   return `${slug}/manifest.json`;
+}
+
+const OBJEKT = /^([0-9a-f]{64})\.([a-z]+)$/;
+
+/**
+ * Je to presne kľúč, aký vytvorí klucManifestu() alebo klucObjektu()? Kľúč sa rozloží, zloží znova a porovná, takže iný
+ * zápis (`..`, `//`, veľké písmená, `_platforma/`, neznámy typ) neprejde. Rozhoduje podľa toho čítač R2 (ADR-0016).
+ * Is it exactly a key our own functions build? It is taken apart, rebuilt and compared; the R2 reader accepts no other.
+ */
+export function jeKlucTlace(kluc: unknown): kluc is string {
+  if (typeof kluc !== 'string') return false;
+  const [slug, , subor = ''] = kluc.split('/', 3);
+  if (!jeSlugPortalu(slug)) return false;
+  if (kluc === klucManifestu(slug)) return true;
+  const [, hash = '', typ = ''] = OBJEKT.exec(subor) ?? [];
+  return Object.hasOwn(TYPY_OBSAHU, typ) && kluc === klucObjektu(slug, { hash, typ: typ as TypSuboru });
 }
 
 /**

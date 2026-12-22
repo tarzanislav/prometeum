@@ -2,6 +2,7 @@
 // pravidlo má prípad „prejde“ aj „zlyhá“ a dnešný repozitár prejde. / Every rule passes and fails; today's repo passes.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
@@ -9,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 import { LINEARNE, pomerRastu } from '../packages/jadro/test/support/cas.ts';
 import {
-  PACKAGE_MANAGER, ROOT_DEPENDENCIES, checkLockfile, checkManifest, checkPackageDirs, checkRootPackage, checkTsconfig, isTsconfig,
+  LOCKFILE_SHA256, PACKAGE_MANAGER, ROOT_DEPENDENCIES, SCRIPTS, checkLockfile, checkLockfileHash, checkManifest, checkPackageDirs, checkRootPackage, checkScripts, checkTsconfig, isTsconfig,
 } from '../scripts/baliky.mjs';
 import { parseJsonc } from '../scripts/retazec.mjs';
 
@@ -94,6 +95,41 @@ describe('package.json balíkov / package manifests (K3-N4)', () => {
   });
 });
 
+describe('skripty v package.json – presné texty / exact script texts (O-1)', () => {
+  const manifests = files.filter((x) => x.split('/').at(-1) === 'package.json');
+
+  it('dnešné súbory prejdú a zoznam nemá nič navyše', async () => {
+    assert.deepEqual([...SCRIPTS.keys()].sort(), [...manifests].sort());
+    for (const f of manifests) {
+      const pkg = JSON.parse(await read(f));
+      assert.deepEqual(checkScripts(pkg, f), [], f);
+      assert.deepEqual(pkg.scripts, SCRIPTS.get(f), f);
+    }
+  });
+
+  it('iný text pod schváleným menom zlyhá v každom package.json', () => {
+    for (const [f, schvalene] of SCRIPTS) {
+      for (const [meno, text] of Object.entries(schvalene)) {
+        for (const iny of ['true', `true # ${text}`, `${text} `, `${text} && node x.mjs`, '', null, [text]]) {
+          assert.deepEqual(checkScripts({ scripts: { ...schvalene, [meno]: iny } }, f), [`${f}: skript „${meno}“ sa líši od schváleného textu (SCRIPTS v scripts/baliky.mjs)`]);
+        }
+      }
+    }
+  });
+
+  it('skript navyše, chýbajúci, iný tvar či neznámy package.json zlyhá', () => {
+    const f = 'packages/jadro/package.json';
+    const schvalene = SCRIPTS.get(f);
+    for (const meno of ['postinstall', 'prepare', 'pnpm:devPreinstall', 'pretypecheck', 'constructor', 'lab']) {
+      expectError(checkScripts({ scripts: { ...schvalene, [meno]: 'node x.mjs' } }, f), new RegExp(`skript „${meno}“ nie je v zozname povolených pre tento balík`), meno);
+    }
+    assert.deepEqual(checkScripts({ scripts: {} }, f), [`${f}: chýba skript „typecheck“`]);
+    assert.deepEqual(checkScripts({}, f), [`${f}: chýba skript „typecheck“`]);
+    for (const scripts of [null, [], 'x']) assert.deepEqual(checkScripts({ scripts }, f), [`${f}: scripts musí byť objekt`]);
+    for (const iny of ['docs/package.json', 'packages/novy/package.json']) expectError(checkScripts({}, iny), /package\.json nie je v zozname schválených/, iny);
+  });
+});
+
 describe('pnpm-lock.yaml (K3-N5)', () => {
   const RESOLUTION = /resolution: \{integrity: (sha512-[A-Za-z0-9+/=]+)\}/.exec(LOCK);
 
@@ -128,6 +164,30 @@ describe('pnpm-lock.yaml (K3-N5)', () => {
     expectError(checkLockfile('    deprecated: >-\n      https://x\n'), /:2: adresa/, 'viacriadkové');
     expectError(checkLockfile('a: 1\r\n'), /U\+000D/, 'CR');
     expectError(checkLockfile(Buffer.from([0xff])), /nie je platné UTF-8/, 'UTF-8');
+  });
+});
+
+describe('odtlačok pnpm-lock.yaml / the lockfile fingerprint (O-2)', () => {
+  it('dnešný súbor má schválený odtlačok', async () => {
+    assert.match(LOCKFILE_SHA256, /^[0-9a-f]{64}$/);
+    assert.deepEqual(checkLockfileHash(await readFile(join(root, 'pnpm-lock.yaml'))), []);
+    assert.deepEqual(checkLockfileHash(LOCK), []);
+  });
+
+  it('zmena, ktorú tvar riadkov nezachytí, zlyhá na odtlačku', () => {
+    const balik = `\npackages:\n\n  novy-balik@1.0.0:\n    resolution: {integrity: sha512-${'B'.repeat(86)}==}\n`;
+    for (const zmeneny of [replace(LOCK, '\npackages:\n', balik), `${LOCK}\n`, LOCK.slice(0, -1)]) {
+      assert.deepEqual(checkLockfile(zmeneny), [], 'tvar je v poriadku');
+      assert.equal(checkLockfileHash(zmeneny).length, 1);
+    }
+  });
+
+  it('chyba povie, ako súbor vrátiť aj ako schváliť zmenu', () => {
+    const [chyba] = checkLockfileHash('a: 1\n', 'l');
+    const hash = createHash('sha256').update('a: 1\n').digest('hex');
+    assert.ok(chyba.startsWith('l: súbor sa líši od schváleného.'), chyba);
+    for (const cast of ['git checkout origin/main -- pnpm-lock.yaml', 'ADR-0003', 'LOCKFILE_SHA256 v scripts/baliky.mjs', hash]) assert.ok(chyba.includes(cast), cast);
+    assert.deepEqual(checkLockfileHash('a: 1\n', 'l', hash), []);
   });
 });
 
