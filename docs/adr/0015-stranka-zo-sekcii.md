@@ -51,6 +51,34 @@
 
 **Rozšíriteľnosť.** Nový typ či variant = položka v registri, typ v únii `Section` a v `SECTION_TYPES`, **bez zmeny `schema`** (staré stránky ostávajú platné). Neskôr samostatným ADR: `hladanie`, formulár odberu, akcie (`rezervovat`), „najčítanejšie“ z počítania, video a pohyblivé pozadie, kvíz, `fakty`, `galeria`. Nekompatibilná zmena = nová verzia `schema`.
 
+## Dodatok (22. 12. 2026): fakty, galéria, kvíz a nové varianty
+*English: Three more section types and new variants, without a schema change; a gallery may link a larger image of the output.*
+
+Schválený plán z 9. 12., bod 3 (katalóg C3, časť C4). `schema` ostáva 1, staré stránky platia bez zmeny, kódy chýb nepribudli. Nahrádza zmienku o kvíze, `fakty` a `galeria` v časti Rozšíriteľnosť. Do stĺpca `dvojstlpec` nové typy zatiaľ nesmú.
+
+| Typ, variant | Polia | Pravidlá |
+|---|---|---|
+| `fakty`: `cisla`, `casova-os` | `polozky` 1 – 12 (os 2 – 12) × `{ hodnota, nazov, popis? }` | `hodnota` je text do 24 znakov („1 200 +“, „4. st. pred n. l.“); os je `<ol>` v poradí autora a názvy udalostí sú nadpisy |
+| `galeria` | `polozky` 1 – 12 × `{ obrazok, autor?, vacsi? }` | `obrazok` podľa pravidiel obrázka (`alt` alebo `decorative`, `popis`); `vacsi` = id väčšieho súboru, nie pri `decorative` (odkaz pomenúva `alt`); obrázok sa neoreže |
+| `kviz` | `otazky` 1 – 10 × `{ otazka, moznosti 2 – 6, spravna, vysvetlenie? }` | `spravna` je index od 0; možnosti sa v žiadnom jazyku neopakujú; odpoveď v `<details>`, bez JS a bodov – v zdroji stránky je viditeľná, nie je to test |
+| `uvod/na-pozadi` | povinný `obrazok` | `povrch` je povrch panela s textom (predvolene `plocha`), `sirkaPozadia` šírka obrázka; bez `ram` a `skupina` |
+| `uvod/typograficky` | – | bez obrázka |
+| `mriezka`: `rozvrhnutie: mozaika` | – | pevné dlaždice bez dier pre 1 – 12 kariet, poradie ako v HTML; bez `minSirka` a `maxStlpcov`, nie s obálkami |
+| `mriezka`: `medzery` | `normalne`, `ciary` | čiary medzi bunkami; hrúbku a farbu určí téma |
+| `tabulka`: `variant` | `materialy` (predvolený aj bez poľa), `rozvrh` | `rozvrh`: `hlavicky` 1 – 7, `riadky` 1 – 12 × `{ nazov, cas?, bunky }`; buniek presne toľko ako stĺpcov, voľno je výslovné `null`; bunka `{ nazov, poznamka?, kategoria? }` |
+
+- **Čitateľnosť na obrázku** zaručuje nepriehľadný panel s povrchom témy, nie prekrytie: kontrast od obrázka nezávisí. Video a prekrytie v modeli nie sú.
+- **Význam bez farby:** správnu odpoveď nesú slová, písmeno a značka; voľno v rozvrhu je aj slovom. Kontrast textov nových sekcií sa počíta z CSS pre každý povrch a tému (≥ 4,5 : 1, vysoký kontrast 7 : 1).
+- **Rozvrh** ostáva na mobile tabuľkou (`scope` v stĺpcoch aj riadkoch): posúva sa, hlavičky riadkov ostanú na mieste. Mená vyučujúcich doň nepatria (osobné údaje).
+- **Autor obrázka v galérii je nepovinný – rozhodnuté (vlastník, 22. 12. 2026).** Systém nikdy nenúti zverejniť meno žiaka; chýbajúci autor nie je chyba.
+- **Možnosti kvízu** sa porovnávajú tak, ako sa v každom jazyku portálu zobrazia: aj s náhradou predvoleným jazykom a po zlúčení bielych znakov.
+- **Kategória v rozvrhu** je len ozdoba; názov hodiny je vždy textom, legenda netreba.
+- **Dlhé slová a čísla:** veľkosť písma typografického úvodu a hodnôt `fakty/cisla` má strop podľa šírky kontajnera a stupeň podľa dĺžky textu; čo sa nezmestí, zalomí sa. Pri texte 200 % na 390 px (obsah užší než 15 rem) sa zmenšia vnútorné okraje a riadky sa zalomia; platí pre všetky sekcie, pri texte 100 % sa staršie stránky nezmenili.
+- **Papier:** nič sa neprekrýva ani neposúva, karty sa nedelia; zatvorené odpovede kvízu sa nevytlačia (pracovný list). **Mení aj staršie sekcie:** hlavné tlačidlo má na papieri obrys a tmavý text (biely text bez pozadia nebolo vidno) a obal tabuľky sa neposúva.
+- **Úplnosť (audit S8):** typy aj varianty majú vykreslenie v tabuľkách `satisfies Record<…>`; položka modelu bez vykreslenia neprejde kontrolou typov.
+- **Spresnenie ADR-0016, bod 7 (R3):** `a href` smie viesť aj **presne na obrázok výstupu** (`/o/<hash>.<typ>` z manifestu; bez dotazu a kotvy, nikdy CSS ani cudzí objekt). `vacsi` prekladá `resolveFile` s právami verejnosti; nezverejnený súbor = žiadny výstup. Nová značka ani atribút v `HTML_ALLOWLIST` nepribudli.
+- **Oprava ADR-0014:** tokeny témy, ktoré berú farbu povrchu (napr. `--tema-nadtitulok-farba`), sa zapisujú na každý `[data-povrch]`, nielen na `:root`; nadtitulok na tmavom povrchu mal inak farbu odkazu zo stránky (kontrast pod 4,5 : 1).
+
 ## Alternatívy
 - **Stránka v každom jazyku zvlášť.** Odmietnuté: štruktúra by sa rozišla (iné sekcie, kotvy, dotazy) a každá zmena rozloženia by sa robila trikrát. Vážny dôvod pre ňu sme nenašli; jazykovo odlišný obsah patrí do dokumentov.
 - **Neznámy variant nahradiť predvoleným.** Odmietnuté: tichá zmena vzhľadu; ADR-0011 vstup neopravuje, ale odmieta.
