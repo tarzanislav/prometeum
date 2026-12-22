@@ -77,6 +77,16 @@ describe('public Worker (workerd)', () => {
     assert.equal(security.headers.get('Location'), 'https://prometeum.app/.well-known/security.txt');
   });
 
+  it('redirects a portal host with a port or a trailing dot to its canonical address', async () => {
+    for (const host of ['kniznica.prometeum.app:8443', 'kniznica.prometeum.app.']) {
+      const result = await get(`https://${host}/cs/?a=1`);
+      assert.equal(result.status, 301, host);
+      assert.equal(result.headers.get('Location'), 'https://kniznica.prometeum.app/cs/?a=1', host);
+      assertSecurityHeaders(result, host);
+    }
+    assert.equal((await get('https://neznamy.prometeum.app:8443/')).status, 404);
+  });
+
   it('serves the kniznica coming-soon page in the language of the path, without Vary', async () => {
     const cases = [
       ['/', 'sk', 'Knižnica – pripravujeme'],
