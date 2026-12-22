@@ -1,14 +1,12 @@
-// Variant dňa ukážky (ADR-0019): ukazky/kniznica s dennými údajmi z ukazky/dnes cez skutočnú tlač, CSS témy a bránu.
-// Tlač variantov ešte neexistuje (manifest v2 je ďalší krok) – test údaje dňa vloží do kontextu cez `vykresliStranku`
-// a obrázok „Dnes“ pridá medzi súbory portálu, ako ho neskôr skopíruje tlač.
-// A day variant of the sample through the real printer and gate; the printer itself has no day variants yet.
+// Ukážka „Dnes v Prometeu“ pre testy tlače: vymyslené záznamy a obrázok z ukazky/dnes a tlač okna dní nad ukážkou
+// knižnice. / The invented daily sample and a print of the library sample with day variants.
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { parseDnes, renderPortalPage, vyberDna } from '@prometeum/jadro';
-import type { DnesData, Language, Page } from '@prometeum/jadro';
+import { parseDnes, parseManifest } from '@prometeum/jadro';
+import type { ManifestV2, PolozkaManifestu } from '@prometeum/jadro';
 import { nacitajVstup } from '../../scripts/tlac.ts';
 import { tlacPortal } from '../../src/index.ts';
-import type { VysledokTlace } from '../../src/index.ts';
+import type { MoznostiTlace, VstupDnes, VstupTlace, VysledokTlace } from '../../src/index.ts';
 import { DOMENA, register } from './portal.ts';
 
 const UKAZKY = fileURLToPath(new URL('../../../../ukazky/', import.meta.url));
@@ -16,31 +14,37 @@ const UKAZKY = fileURLToPath(new URL('../../../../ukazky/', import.meta.url));
 /** Deň, na ktorý sú ukážkové záznamy. / The day the sample records are written for. */
 export const DEN_UKAZKY = '2026-12-04';
 
-export async function ukazkaDna(): Promise<DnesData> {
-  const vysledok = parseDnes(JSON.parse(await readFile(`${UKAZKY}dnes/zaznamy.json`, 'utf8')));
+type Zaznamy = { zaznamy: Record<string, any>[]; rozpis: unknown[] };
+
+/** Dáta a obrázok ukážky; `uprav` smie záznamy pred overením zmeniť. / The sample, optionally changed first. */
+export async function dnesUkazky(uprav: (vstup: Zaznamy) => void = () => undefined): Promise<VstupDnes> {
+  const vstup = JSON.parse(await readFile(`${UKAZKY}dnes/zaznamy.json`, 'utf8')) as Zaznamy;
+  uprav(vstup);
+  const vysledok = parseDnes(vstup);
   if (!vysledok.ok || vysledok.issues.length > 0) throw new Error(JSON.stringify(vysledok.issues));
-  return vysledok.data;
+  const silueta = new Uint8Array(await readFile(`${UKAZKY}dnes/subory/silueta.webp`));
+  return { data: vysledok.data, obrazok: async (subor) => (subor === 'silueta' ? { typ: 'webp', bajty: silueta } : undefined) };
 }
 
-const maDenneSekcie = (stranka: Page): boolean => stranka.sekcie.some(({ typ }) => typ === 'dnes' || typ === 'pas-dnes');
+export const vstupKniznice = (): Promise<VstupTlace> => nacitajVstup(`${UKAZKY}kniznica`);
 
-/** Vytlačí ukážku knižnice s variantom dňa na stránkach s dennými sekciami. / Prints the sample for one day. */
-export async function vytlacDen(datum: string, data: DnesData): Promise<VysledokTlace> {
-  const vstup = await nacitajVstup(`${UKAZKY}kniznica`);
-  const silueta = { id: 'dnes-silueta', subor: 'dnes-silueta.webp', typ: 'webp', sirka: 480, vyska: 600, zverejnene: true };
-  const dni = new Map((['sk', 'cs', 'en'] as const).map((jazyk: Language) => [jazyk, vyberDna(datum, jazyk, data)]));
-  return tlacPortal(
-    {
-      ...vstup,
-      subory: [...(vstup.subory as unknown[]), silueta],
-      obsahSuborov: new Map([...vstup.obsahSuborov, [silueta.subor, new Uint8Array(await readFile(`${UKAZKY}dnes/subory/silueta.webp`))]]),
-    },
-    {
-      register: register(),
-      domena: DOMENA,
-      vytlacene: `${datum}T00:00:00Z`,
-      vykresliStranku: (stranka, kontext) =>
-        renderPortalPage(stranka, maDenneSekcie(stranka) ? { ...kontext, denne: dni.get(kontext.jazyk) ?? null, suborDna: (id) => kontext.resolveFile(`dnes-${id}`) } : kontext),
-    },
+/** Vytlačí ukážku knižnice skutočným rendererom; `den` je prvý deň okna. / Prints the sample from the given day on. */
+export async function vytlacOkno(den: string, dnes: VstupDnes | undefined, zmena: Partial<MoznostiTlace> = {}): Promise<Extract<VysledokTlace, { ok: true }>> {
+  const vstup = await vstupKniznice();
+  const vysledok = await tlacPortal(dnes ? { ...vstup, dnes } : vstup, { register: register(), domena: DOMENA, vytlacene: `${den}T00:00:00Z`, ...zmena });
+  if (!vysledok.ok) throw new Error(JSON.stringify(vysledok.chyby));
+  return vysledok;
+}
+
+/** Stránky variantu dňa, bez `den` základné. / The pages of a day variant, or the base pages. */
+export function strankyDna(vysledok: Extract<VysledokTlace, { ok: true }>, den?: string): Map<string, string> {
+  const portal = register().portals.find(({ slug }) => slug === vysledok.slug);
+  const manifest = portal && parseManifest(vysledok.manifest, { portal, domena: DOMENA });
+  if (!manifest?.ok) throw new Error('manifest');
+  const polozky: Readonly<Record<string, PolozkaManifestu>> = (den === undefined ? manifest.manifest.subory : (manifest.manifest as ManifestV2).dni[den]) ?? {};
+  return new Map(
+    Object.entries(polozky)
+      .filter(([, polozka]) => polozka.typ === 'html')
+      .map(([cesta, polozka]) => [cesta, new TextDecoder().decode(vysledok.objekty.get(`${vysledok.slug}/o/${polozka.hash}.html`))]),
   );
 }

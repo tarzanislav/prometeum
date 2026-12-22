@@ -5,31 +5,13 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { describe, it } from 'node:test';
-import { fileURLToPath } from 'node:url';
-import { LANGUAGES, parseManifest, rozmeryObrazka } from '@prometeum/jadro';
+import { LANGUAGES, rozmeryObrazka } from '@prometeum/jadro';
 import type { Language } from '@prometeum/jadro';
-import { nacitajVstup } from '../scripts/tlac.ts';
 import { tlacPortal } from '../src/index.ts';
-import type { VysledokTlace } from '../src/index.ts';
-import { DEN_UKAZKY, ukazkaDna, vytlacDen } from './support/dnes.ts';
-import { DOMENA, moznosti, register, vstup, vstupneSubory } from './support/portal.ts';
+import { DEN_UKAZKY, dnesUkazky, strankyDna, vytlacOkno } from './support/dnes.ts';
+import { moznosti, vstup, vstupneSubory } from './support/portal.ts';
 
-const KNIZNICA = fileURLToPath(new URL('../../../ukazky/kniznica', import.meta.url));
 const uvod = (jazyk: Language): string => (jazyk === 'sk' ? '/' : `/${jazyk}/`);
-
-/** Stránky vytlačeného portálu podľa cesty. / Printed pages by path. */
-function stranky(vysledok: VysledokTlace): Map<string, string> {
-  assert.ok(vysledok.ok, JSON.stringify(vysledok));
-  const portal = register().portals.find(({ slug }) => slug === vysledok.slug);
-  assert.ok(portal);
-  const manifest = parseManifest(vysledok.manifest, { portal, domena: DOMENA });
-  assert.ok(manifest.ok);
-  return new Map(
-    Object.entries(manifest.manifest.subory)
-      .filter(([, polozka]) => polozka.typ === 'html')
-      .map(([cesta, polozka]) => [cesta, new TextDecoder().decode(vysledok.objekty.get(`${vysledok.slug}/o/${polozka.hash}.html`))]),
-  );
-}
 
 describe('ukazky/dnes', () => {
   it('is obviously invented and carries no real source, person or address', async () => {
@@ -41,7 +23,8 @@ describe('ukazky/dnes', () => {
   });
 
   it('prints the day variant with all nine sources, one credited image and the strip in every language', async () => {
-    const vytlacene = stranky(await vytlacDen(DEN_UKAZKY, await ukazkaDna()));
+    const vysledok = await vytlacOkno(DEN_UKAZKY, await dnesUkazky());
+    const vytlacene = strankyDna(vysledok, DEN_UKAZKY);
     for (const jazyk of LANGUAGES) {
       const dnes = vytlacene.get(`${uvod(jazyk)}dnes/`) ?? '';
       assert.equal(dnes.split('class="dnes-blok ').length - 1, 9, jazyk);
@@ -53,14 +36,15 @@ describe('ukazky/dnes', () => {
       assert.doesNotMatch(pred, /class="dnes-blok /, jazyk);
       assert.equal(pas.split('class="dnes-blok ').length - 1, 4, jazyk);
       // Ostatné stránky variant nemajú – len odkaz. / Other pages have no day variant, only the link.
-      const novinky = vytlacene.get(`${uvod(jazyk)}novinky/`) ?? '';
+      assert.equal(vytlacene.get(`${uvod(jazyk)}novinky/`), undefined);
+      const novinky = strankyDna(vysledok).get(`${uvod(jazyk)}novinky/`) ?? '';
       assert.doesNotMatch(novinky, /den-variantu/);
       assert.ok(novinky.includes(`<p class="lista-den"><a href="${uvod(jazyk)}dnes/#s-dnes">`), jazyk);
     }
   });
 
   it('another day has no sample content, only what does not depend on the day', async () => {
-    const dnes = stranky(await vytlacDen('2026-07-15', await ukazkaDna())).get('/dnes/') ?? '';
+    const dnes = strankyDna(await vytlacOkno('2026-07-15', await dnesUkazky()), '2026-07-15').get('/dnes/') ?? '';
     assert.doesNotMatch(dnes, /dnes-blok-(?:vyrocie-dna|meniny|pamatny-den)/);
     assert.match(dnes, /dnes-blok-citat-dna/);
   });
@@ -68,7 +52,9 @@ describe('ukazky/dnes', () => {
 
 describe('základná tlač / the base print', () => {
   it('keeps the daily sections empty and links the daily page from every bar', async () => {
-    const vytlacene = stranky(await tlacPortal(await nacitajVstup(KNIZNICA), { register: register(), domena: DOMENA, vytlacene: `${DEN_UKAZKY}T00:00:00Z` }));
+    // S dennými údajmi aj bez nich je základ ten istý. / The base is the same with and without daily data.
+    const vytlacene = strankyDna(await vytlacOkno(DEN_UKAZKY, undefined));
+    assert.deepEqual(strankyDna(await vytlacOkno(DEN_UKAZKY, await dnesUkazky())), vytlacene);
     for (const [cesta, html] of vytlacene) {
       assert.doesNotMatch(html, /den-variantu|class="dnes/, cesta);
       const jazyk = LANGUAGES.find((j) => j !== 'sk' && cesta.startsWith(`/${j}/`)) ?? 'sk';
