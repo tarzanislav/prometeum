@@ -590,7 +590,7 @@ describe('waiters of a manifest refresh whose first visitor has left (K1-N2)', {
       const pokusy = p.r2.celkom - reads;
       assert.ok(pokusy >= 1 && pokusy <= MAX_POKUSOV_KLUCA, `vlastných pokusov: ${pokusy}`);
     }
-    assert.ok(zalogovane().includes('manifest.timeout'));
+    assert.ok(zalogovane().includes('r2.abandoned'));
   });
 
   it('answer 503 without a good manifest ≤ 24 h, and the next visitor starts a new refresh', async () => {
@@ -707,7 +707,7 @@ describe('coalesced work and the visitor who started it (V-1)', { timeout: 60_00
       assert.equal(pamat.neuspechy.size, 0, 'cudzia uviaznutá práca kľúč neblokuje');
       p.hodiny.posun(CERSTVOST_MS + 1);
     }
-    assert.ok(zalogovane().includes('manifest.timeout') && zalogovane().includes('r2.abandoned'));
+    assert.ok(zalogovane().includes('r2.abandoned'));
   });
 
   it('a crowd of waiters costs at most two reads per key and everybody gets the page', async () => {
@@ -725,15 +725,47 @@ describe('coalesced work and the visitor who started it (V-1)', { timeout: 60_00
     assert.deepEqual([...p.r2.pocty], [[MANIFEST_R2, MAX_POKUSOV_KLUCA], [stranka, 1], [uvod, MAX_POKUSOV_KLUCA]]);
   });
 
-  it('a stuck R2 is read once per key when the work is alive: its time-out is an answer for every waiter', async () => {
+  it('one stuck read proves nothing about R2: the next visitor reads for themselves and the key is free again', async () => {
+    assert.match(await (await p.get(NOVINKY)).text(), /v1/);
+    const nova = vytlac('kniznica', ['sk', 'cs', 'en'], 2);
+    nahraj(nova);
+    p.hodiny.posun(CERSTVOST_MS + 1);
+    // Prvé čítanie kľúča uviazne, ďalšie odpovedajú: najprv manifest, potom stránka, ktorá v cache nie je.
+    // The first read of a key hangs, later ones answer: the manifest first, then a page that is not cached.
+    for (const [kluc, url, prveho, druheho] of [
+      [MANIFEST_R2, NOVINKY, /v1/, /v2/],
+      [klucObjektu(nova, '/en/'), `${KNIZNICA}/en/`, new RegExp(NEDOSTUPNE_HTML), /v2/],
+    ] as const) {
+      let uviaznute = false;
+      const zverejnene = { get: (k: string) => (k === kluc && !uviaznute ? ((uviaznute = true), NIKDY) : p.r2.get(k)) };
+      const { vysledok, ms } = await virtualne((zdroje) => Promise.all([p.get(url, {}, zdroje), p.get(url, {}, zdroje)]), { zverejnene });
+      const [prvy, druhy] = await Promise.all(vysledok.map((response) => response.text()));
+      assert.match(prvy ?? '', prveho, 'kto čítal sám, dostane zálohu alebo 503');
+      assert.match(druhy ?? '', druheho, 'čakateľ prečítal novú verziu');
+      assert.ok(ms <= 2 * LIMIT_R2_MS + LIMIT_KESE_MS, `${ms} ms`);
+      assert.equal(p.pamat.neuspechy.size, 0, 'úspešný vlastný pokus kľúč odblokoval');
+      assert.match(await (await p.get(url)).text(), /v2/);
+    }
+  });
+
+  it('a stuck R2 is read at most three times per key, then the answer is 503 and a back-off; an error answers everybody', async () => {
     await p.get(`${KNIZNICA}/`);
+    const kluc = klucObjektu(p.kniznica, '/novinky/');
+    const dav = (zdroje: Partial<Context>): Promise<Response[]> => Promise.all(Array.from({ length: 200 }, () => p.get(NOVINKY, {}, zdroje)));
     p.r2.visi = true;
-    const reads = p.r2.celkom;
-    const { vysledok, ms } = await virtualne((zdroje) => Promise.all(Array.from({ length: 200 }, () => p.get(NOVINKY, {}, zdroje))));
-    assert.ok(vysledok.every((response) => response.status === 503));
-    assert.equal(p.r2.celkom, reads + 1);
-    assert.ok(ms <= LIMIT_R2_MS + LIMIT_KESE_MS, `${ms} ms`);
-    assert.deepEqual([...p.pamat.neuspechy.keys()], [klucObjektu(p.kniznica, '/novinky/')]);
+    const uviaznute = await virtualne(dav);
+    assert.ok(uviaznute.vysledok.every((response) => response.status === 503));
+    assert.equal(p.r2.pocty.get(kluc), 1 + MAX_POKUSOV_KLUCA);
+    assert.ok(uviaznute.ms <= 2 * LIMIT_R2_MS + LIMIT_KESE_MS, `${uviaznute.ms} ms`);
+    assert.deepEqual([...p.pamat.neuspechy.keys()], [kluc]);
+    assert.equal((await p.get(NOVINKY)).status, 503);
+    assert.equal(p.r2.pocty.get(kluc), 1 + MAX_POKUSOV_KLUCA, 'počas odkladu sa nečíta');
+    // Chyba od R2 je odpoveď – platí pre všetkých čakateľov bez ďalšieho čítania. / An R2 error is an answer.
+    p.hodiny.posun(10_001);
+    p.r2.visi = false;
+    p.r2.vypadok = true;
+    assert.ok((await virtualne(dav)).vysledok.every((response) => response.status === 503));
+    assert.equal(p.r2.pocty.get(kluc), 2 + MAX_POKUSOV_KLUCA);
   });
 
   it('a stuck R2 behind abandoned work: at most eight own reads at a time in the isolate, then 503 and a back-off', async () => {
