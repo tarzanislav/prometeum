@@ -3,7 +3,7 @@
 // Cards: manual items and query results share one view model; the card link sits on the title and is stretched.
 import type { InlineContent } from '../blocks/model.ts';
 import type { Language } from '../languages.ts';
-import type { Icon, Item } from '../stranky/model.ts';
+import type { GridCard, Icon, Item } from '../stranky/model.ts';
 import type { PolozkaDotazu } from './kontext.ts';
 import { Stav, cls } from './stav.ts';
 import type { Attrs, Tag } from './stav.ts';
@@ -139,46 +139,57 @@ export function generatedCover(s: Stav, card: Card, className: string, decorativ
   out.close('div');
 }
 
-/** Vykreslí kartu mriežky podľa variantu. / Renders a grid card in its variant. */
-export function renderCard(s: Stav, card: Card, karta: string, heading: Tag): void {
-  const { out } = s;
-  const kat = category(card);
-  out.open('li', [cls('karta', `karta-${karta}`, card.odkaz !== undefined && 'ma-odkaz')]);
-  switch (karta) {
-    case 'ikona-hore':
-    case 'ikona-vedla':
-      if (card.ikona !== undefined) {
-        out.open('div', [cls('karta-ikona'), ['data-povrch', kat ?? 'akcent-plocha']]);
-        s.icon(card.ikona);
-        out.close('div');
-      } else if (card.obrazok !== undefined) {
-        cardImage(s, card.obrazok, 'karta-obraz');
-      }
-      break;
-    case 'obraz-hore':
-      if (card.obrazok !== undefined) cardImage(s, card.obrazok, 'karta-obraz');
-      break;
-    case 'odkaz-s-ikonou':
-      if (card.ikona !== undefined) s.icon(card.ikona, 'karta-znak');
-      break;
-    case 'obalka':
-      if (card.obrazok === undefined) {
-        generatedCover(s, card, '', false, () => cardTitle(s, card, heading, 'obalka-nazov'));
-        cardBody(s, card, karta, heading, false);
-        out.close('li');
-        return;
-      }
-      cardImage(s, card.obrazok, 'obalka-obraz');
-      break;
-    default: // obalka-vedla
-      if (card.obrazok !== undefined) cardImage(s, card.obrazok, 'obalka-obraz');
-      else generatedCover(s, card, 'obalka-mala', true, () => undefined);
+/** Časť karty nad textom; vráti `true`, ak už obsahuje názov (generovaná obálka). / The part above the card text. */
+type CardTop = (s: Stav, card: Card, heading: Tag) => boolean;
+
+const iconTop: CardTop = (s, card) => {
+  if (card.ikona !== undefined) {
+    s.out.open('div', [cls('karta-ikona'), ['data-povrch', category(card) ?? 'akcent-plocha']]);
+    s.icon(card.ikona);
+    s.out.close('div');
+  } else if (card.obrazok !== undefined) {
+    cardImage(s, card.obrazok, 'karta-obraz');
   }
-  cardBody(s, card, karta, heading, true);
+  return false;
+};
+
+/** Každý variant karty má vykreslenie (audit S8). / Exhaustive: a card variant without an entry fails type checking. */
+export const VRCH_KARTY = Object.freeze({
+  'ikona-hore': iconTop,
+  'ikona-vedla': iconTop,
+  'obraz-hore': (s, card) => {
+    if (card.obrazok !== undefined) cardImage(s, card.obrazok, 'karta-obraz');
+    return false;
+  },
+  obalka: (s, card, heading) => {
+    if (card.obrazok === undefined) {
+      generatedCover(s, card, '', false, () => cardTitle(s, card, heading, 'obalka-nazov'));
+      return true;
+    }
+    cardImage(s, card.obrazok, 'obalka-obraz');
+    return false;
+  },
+  'obalka-vedla': (s, card) => {
+    if (card.obrazok !== undefined) cardImage(s, card.obrazok, 'obalka-obraz');
+    else generatedCover(s, card, 'obalka-mala', true, () => undefined);
+    return false;
+  },
+  'odkaz-s-ikonou': (s, card) => {
+    if (card.ikona !== undefined) s.icon(card.ikona, 'karta-znak');
+    return false;
+  },
+} satisfies Record<GridCard, CardTop>);
+
+/** Vykreslí kartu mriežky podľa variantu. / Renders a grid card in its variant. */
+export function renderCard(s: Stav, card: Card, karta: GridCard, heading: Tag): void {
+  const { out } = s;
+  out.open('li', [cls('karta', `karta-${karta}`, card.odkaz !== undefined && 'ma-odkaz')]);
+  const titled = VRCH_KARTY[karta](s, card, heading);
+  cardBody(s, card, karta, heading, !titled);
   out.close('li');
 }
 
-function cardBody(s: Stav, card: Card, karta: string, heading: Tag, withTitle: boolean): void {
+function cardBody(s: Stav, card: Card, karta: GridCard, heading: Tag, withTitle: boolean): void {
   const { out } = s;
   out.open('div', [cls('karta-telo')]);
   // Pri obálke je štítok už na obálke. / On a generated cover the label is already shown.

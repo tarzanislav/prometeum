@@ -64,6 +64,70 @@
     "zverejnene": true
   },
   {
+    "id": "svetlo-mesto",
+    "subor": "svetlo-mesto.webp",
+    "typ": "webp",
+    "sirka": 1600,
+    "vyska": 900,
+    "zverejnene": true
+  },
+  {
+    "id": "svetlo-lampa",
+    "subor": "svetlo-lampa.webp",
+    "typ": "webp",
+    "sirka": 640,
+    "vyska": 480,
+    "zverejnene": true
+  },
+  {
+    "id": "svetlo-lampa-velka",
+    "subor": "svetlo-lampa-velka.webp",
+    "typ": "webp",
+    "sirka": 1600,
+    "vyska": 1200,
+    "zverejnene": true
+  },
+  {
+    "id": "svetlo-majak",
+    "subor": "svetlo-majak.webp",
+    "typ": "webp",
+    "sirka": 480,
+    "vyska": 640,
+    "zverejnene": true
+  },
+  {
+    "id": "svetlo-majak-velky",
+    "subor": "svetlo-majak-velky.webp",
+    "typ": "webp",
+    "sirka": 1200,
+    "vyska": 1600,
+    "zverejnene": true
+  },
+  {
+    "id": "svetlo-hranol",
+    "subor": "svetlo-hranol.webp",
+    "typ": "webp",
+    "sirka": 640,
+    "vyska": 480,
+    "zverejnene": true
+  },
+  {
+    "id": "svetlo-hranol-velky",
+    "subor": "svetlo-hranol-velky.webp",
+    "typ": "webp",
+    "sirka": 1600,
+    "vyska": 1200,
+    "zverejnene": true
+  },
+  {
+    "id": "svetlo-slnko",
+    "subor": "svetlo-slnko.webp",
+    "typ": "webp",
+    "sirka": 640,
+    "vyska": 480,
+    "zverejnene": true
+  },
+  {
     "id": "koncept-foto",
     "subor": "koncept-foto.png",
     "typ": "png",
