@@ -16,11 +16,25 @@ export class Hodiny {
   }
 }
 
-/** Falošné R2: len `get`, ako väzba zabalená v index.ts. / A fake read-only R2. */
+/** Objekt, aký vracia čítač: veľkosť a telo ako prúd. / An object as the reader returns it. */
+export function objektR2(bajty: Uint8Array, size = bajty.length, zrusene?: () => void): ObjektR2 {
+  const body = new ReadableStream<Uint8Array>({
+    pull(ovladac) {
+      if (bajty.length > 0) ovladac.enqueue(bajty.slice());
+      ovladac.close();
+    },
+    cancel: () => zrusene?.(),
+  }, { highWaterMark: 0 });
+  return { size, body };
+}
+
+/** Falošné R2 za čítačom: len `get`. / A fake read-only R2 behind the reader. */
 export class FalosneR2 implements CitacR2 {
   readonly objekty = new Map<string, Uint8Array>();
   readonly pocty = new Map<string, number>();
   oneskorenie = 0;
+  /** kľúče objektov, ktorých telo podávanie zrušilo bez čítania / keys whose body was cancelled unread */
+  readonly zrusene: string[] = [];
   /** R2 nikdy neodpovie (uviaznuté I/O). / R2 never answers. */
   visi = false;
   vypadok = false;
@@ -40,8 +54,7 @@ export class FalosneR2 implements CitacR2 {
     if (this.vypadok) throw new Error('R2 unavailable: internal detail');
     const bajty = this.podvrhy.get(kluc) ?? this.objekty.get(kluc);
     if (!bajty) return null;
-    const size = this.velkosti.get(kluc) ?? bajty.length;
-    return { size, arrayBuffer: () => Promise.resolve(bajty.slice().buffer) };
+    return objektR2(bajty, this.velkosti.get(kluc), () => this.zrusene.push(kluc));
   }
 }
 
@@ -64,6 +77,8 @@ export class FalosnaKes implements KesTlace {
   putov = 0;
   deletov = 0;
   vypadok = false;
+  /** o koľko ms sa oneskorí otvorenie a vyhľadanie záznamu / delay of open and match in ms */
+  oneskorenie = 0;
   /** operácie, ktoré nikdy neodpovedia (uviaznutá Cache API) / operations that never answer */
   readonly visi = new Set<'otvorenie' | 'match' | 'telo' | 'put' | 'delete'>();
   readonly hodiny: Hodiny;
@@ -73,11 +88,16 @@ export class FalosnaKes implements KesTlace {
   }
 
   /** `caches.open` – vráti túto cache, alebo uviazne. / Opens this cache, or hangs. */
-  readonly otvor = (): Promise<KesTlace> => (this.visi.has('otvorenie') ? NIKDY : Promise.resolve(this));
+  readonly otvor = async (): Promise<KesTlace> => {
+    if (this.visi.has('otvorenie')) return NIKDY;
+    if (this.oneskorenie > 0) await new Promise((resolve) => setTimeout(resolve, this.oneskorenie));
+    return this;
+  };
 
   async match(kluc: string): Promise<Response | undefined> {
     this.matchov += 1;
     if (this.visi.has('match')) return NIKDY;
+    if (this.oneskorenie > 0) await new Promise((resolve) => setTimeout(resolve, this.oneskorenie));
     if (this.vypadok) throw new Error('cache down');
     const zaznam = this.zaznamy.get(kluc);
     if (!zaznam) return undefined;

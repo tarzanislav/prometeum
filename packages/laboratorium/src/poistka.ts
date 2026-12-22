@@ -136,6 +136,8 @@ export interface SpustitelnyServer {
 export interface KonfiguraciaWorkerd {
   readonly koren: string;
   readonly konfiguracia: Readonly<Record<string, unknown>>;
+  /** Worker, ktorý hlavný volá cez väzbu služby (čítač R2); kľúč behu nedostane. / A Worker behind a service binding. */
+  readonly sluzba?: Readonly<Record<string, unknown>>;
 }
 
 /** Overený workerd laboratória. / A verified Laboratory workerd. */
@@ -146,8 +148,8 @@ export interface SpustenyWorkerd {
    * tento proces workerd. / The run key for the control header, released only after the identity check.
    */
   readonly klucBehu: string;
-  /** prostredie Workera (väzby, napr. zápis do lokálneho R2) / the Worker env (bindings) */
-  prostredie(): Promise<unknown>;
+  /** väzby Workera podľa mena, napr. zápis do lokálneho R2 čítača / a Worker's bindings, by its name */
+  prostredie(meno: string): Promise<unknown>;
   zatvor(): Promise<void>;
 }
 
@@ -271,7 +273,8 @@ async function harness(konfiguracia: KonfiguraciaWorkerd, klucBehu: string | nul
   const { createTestHarness } = await import('wrangler');
   const { vars, ...ostatne } = konfiguracia.konfiguracia;
   const premenne = { ...(vars as Record<string, string> | undefined), ...(klucBehu === null ? {} : { LAB_TOKEN: klucBehu }) };
-  return createTestHarness({ root: konfiguracia.koren, workers: [{ config: { ...ostatne, vars: premenne } }] });
+  const sluzby = konfiguracia.sluzba ? [{ config: konfiguracia.sluzba }] : [];
+  return createTestHarness({ root: konfiguracia.koren, workers: [{ config: { ...ostatne, vars: premenne } }, ...sluzby] });
 }
 
 /**
@@ -287,7 +290,7 @@ export async function spustiWorkerd(konfiguracia: KonfiguraciaWorkerd): Promise<
   return {
     ciel,
     klucBehu: kluc.toString('hex'),
-    prostredie: () => server.getWorker().getEnv(),
+    prostredie: (meno) => server.getWorker(meno).getEnv(),
     async zatvor() {
       zatvorCiel(ciel);
       await server.close();

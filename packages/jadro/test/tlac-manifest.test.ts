@@ -4,8 +4,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-  LIMITY_TLACE, MANIFEST_ISSUE_CODES, TYPY_OBSAHU, cestaObjektu, jeCestaStranky, klucManifestu, klucObjektu, limitTypu, parseManifest,
-  resolvePath, uvodJazyka,
+  LIMITY_TLACE, MANIFEST_ISSUE_CODES, REGISTRY_LIMITS, TYPY_OBSAHU, TYPY_SUBOROV, cestaObjektu, jeCestaStranky, jeKlucTlace, klucManifestu, klucObjektu,
+  limitTypu, parseManifest, resolvePath, uvodJazyka,
 } from '../src/index.ts';
 import type { Manifest } from '../src/index.ts';
 import { LINEARNE, pomerRastu } from './support/cas.ts';
@@ -198,6 +198,32 @@ describe('manifest helpers', () => {
     assert.equal(uvodJazyka('en', 'sk'), '/en/');
     assert.equal(TYPY_OBSAHU.html, 'text/html; charset=utf-8');
     assert.equal(TYPY_OBSAHU.jpg, 'image/jpeg');
+  });
+
+  // Podľa tejto funkcie čítač rozhodne, či R2 vôbec prečíta. / The R2 reader refuses every other key without reading.
+  it('accepts exactly the keys that klucManifestu() and klucObjektu() build', () => {
+    for (const slug of ['kniznica', 'zs-hlavna', 'a1b', 'a'.repeat(REGISTRY_LIMITS.slugMax)]) {
+      assert.ok(jeKlucTlace(klucManifestu(slug)), slug);
+      for (const typ of TYPY_SUBOROV) assert.ok(jeKlucTlace(klucObjektu(slug, { hash: H('0'), typ })), `${slug} ${typ}`);
+    }
+    const objekt = `kniznica/o/${H('a')}.css`;
+    assert.ok(jeKlucTlace(objekt));
+    for (const zly of [
+      '', '/', 'kniznica', 'kniznica/', 'kniznica/o/', 'manifest.json', '/manifest.json', 'kniznica/manifest.json/', '/kniznica/manifest.json',
+      'kniznica//manifest.json', 'kniznica/./manifest.json', 'kniznica/../galeria/manifest.json', '../kniznica/manifest.json', 'kniznica/o/../manifest.json',
+      'kniznica/o/manifest.json', 'kniznica/x/manifest.json', 'kniznica/manifest.podpisany', 'kniznica/Manifest.json', 'kniznica/manifest.json\n', 'kniznica/manifest.json\0',
+      'kniznica%2Fmanifest.json', 'kniznica\\manifest.json', 'kniznica/manifest.json?x=1', ' kniznica/manifest.json',
+      // slug podľa registra / the registry's slug rule
+      '_platforma/register.json', '_platforma/manifest.json', 'ab/manifest.json', `${'a'.repeat(REGISTRY_LIMITS.slugMax + 1)}/manifest.json`, 'Kniznica/manifest.json',
+      '1zs/manifest.json', 'a--b/manifest.json', 'knižnica/manifest.json', 'kniz.nica/manifest.json', 'kniznica\n/manifest.json',
+      // hash a typ / hash and type
+      `kniznica/o/${H('a')}`, `kniznica/o/${H('a')}.`, `kniznica/o/${H('a')}.svg`, `kniznica/o/${H('a')}.js`, `kniznica/o/${H('a')}.CSS`, `kniznica/o/${H('A')}.css`,
+      `kniznica/o/${H('g')}.css`, `kniznica/o/${H('a').slice(1)}.css`, `kniznica/o/${H('a')}a.css`, `kniznica/o/${H('a')}.constructor`, `kniznica/o/${H('a')}.toString`,
+      `kniznica/O/${H('a')}.css`, `kniznica/x/${H('a')}.css`, `kniznica//${H('a')}.css`, `${objekt}/`, `${objekt}\n`, `${objekt}/x`, `${objekt}.css`, `x/${objekt}`, `${objekt} `,
+    ]) {
+      assert.equal(jeKlucTlace(zly), false, JSON.stringify(zly));
+    }
+    for (const nieText of [undefined, null, 1, true, {}, ['kniznica/manifest.json'], { toString: () => objekt }, new String(objekt), () => objekt]) assert.equal(jeKlucTlace(nieText), false);
   });
 
   it('recognises canonical page paths', () => {

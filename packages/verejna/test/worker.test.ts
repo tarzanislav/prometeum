@@ -21,7 +21,7 @@ process.env['CLOUDFLARE_CF_FETCH_ENABLED'] = 'false';
 process.env['WRANGLER_SEND_METRICS'] = 'false';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
-const server = createTestHarness({ root, workers: [{ configPath: './packages/verejna/wrangler.jsonc' }] });
+const server = createTestHarness({ root, workers: [{ configPath: './packages/verejna/wrangler.jsonc' }, { configPath: './packages/citac/wrangler.jsonc' }] });
 
 before(async () => {
   await server.listen();
