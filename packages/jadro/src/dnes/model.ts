@@ -449,7 +449,7 @@ export interface Otazka extends ZakladZaznamu {
 export interface LicenciaObrazkaInfo {
   readonly kod: LicenciaObrazka;
   readonly verzia?: VerziaLicencie;
-  /** port licencie (napr. `sk`, len 2.0 – 3.0) / jurisdiction port */
+  /** port licencie (napr. `cz`, len 2.0 – 3.0 z tabuľky licencie.ts) / jurisdiction port from the core table */
   readonly port?: string;
   readonly zaklad?: { readonly druh: ZakladVolnehoDiela; readonly rok?: number };
 }

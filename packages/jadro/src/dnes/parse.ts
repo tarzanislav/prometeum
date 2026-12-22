@@ -15,6 +15,7 @@ import type { PageIssueCode } from '../stranky/model.ts';
 import { Fields, bool, compact, list, oneOf, plainText } from '../stranky/slots.ts';
 import type { Slot } from '../stranky/slots.ts';
 import { citajDen, dniMesiaca, pondelokTyzdna } from './kalendar.ts';
+import { udajLicencie } from './licencie.ts';
 import {
   DRUHY_PREKLADU,
   DRUHY_ROTACIE,
@@ -581,8 +582,9 @@ const zaklad = objekt<NonNullable<LicenciaObrazkaInfo['zaklad']>>(['druh', 'rok'
 });
 
 /**
- * Licencia obrázka (bod 6): CC0 1.0; CC BY a CC BY-SA 2.0 – 4.0 (port len 2.0 – 3.0); PD a PDM len so základom.
- * An image licence: CC0 1.0, CC BY / BY-SA 2.0 – 4.0 (ports up to 3.0), PD and PDM only with a basis.
+ * Licencia obrázka (bod 6): CC0 1.0; CC BY a CC BY-SA 2.0 – 4.0 (port len 2.0 – 3.0 a len z tabuľky licencie.ts, inak
+ * by popis nemal kam odkázať); PD a PDM len so základom.
+ * An image licence: CC0 1.0, CC BY / BY-SA 2.0 – 4.0 (only the ports of the core table), PD and PDM with a basis.
  */
 const licencia = objekt<LicenciaObrazkaInfo>(['kod', 'verzia', 'port', 'zaklad'], (f, c, path) => {
   const before = c.count;
@@ -597,8 +599,9 @@ const licencia = objekt<LicenciaObrazkaInfo>(['kod', 'verzia', 'port', 'zaklad']
   const cc = kod === 'CC-BY' || kod === 'CC-BY-SA';
   const verziaOk = kod === 'CC0' ? verzia === '1.0' : cc ? verzia !== undefined && verzia !== '1.0' : verzia === undefined;
   const portOk = port === undefined || (cc && verzia !== '4.0');
-  if (!verziaOk || !portOk) return chyba(c, path, 'license.versionInvalid');
-  return { kod, verzia, port, zaklad: z };
+  const udaj = { kod, verzia, port, zaklad: z } as LicenciaObrazkaInfo;
+  if (!verziaOk || !portOk || udajLicencie(udaj) === undefined) return chyba(c, path, 'license.versionInvalid');
+  return udaj;
 });
 
 const ID_SUBORU = 240;

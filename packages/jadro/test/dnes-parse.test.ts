@@ -62,7 +62,7 @@ const VSETKY: Json[] = [
   anekdota('a1'),
   citat('c1', { autor: { meno: 'Auctor', qid: 'Q1' }, rok: -50 }),
   otazka('q1', { vazba: 'o1' }),
-  obrazok('img1', { licencia: { kod: 'CC-BY-SA', verzia: '3.0', port: 'sk' }, nazovDiela: 'Kresba', uvedenie: 'Kresliar, CC BY-SA 3.0', upravene: true }),
+  obrazok('img1', { licencia: { kod: 'CC-BY-SA', verzia: '3.0', port: 'cz' }, nazovDiela: 'Kresba', uvedenie: 'Kresliar, CC BY-SA 3.0', upravene: true }),
   obrazok('img2', { licencia: { kod: 'PD', zaklad: { druh: 'autor-zomrel', rok: 1900 } } }),
   obrazok('img3', { licencia: { kod: 'PDM', zaklad: { druh: 'uradne-dielo' } } }),
   dielo('d2', { autori: [], rokVydania: 1800, prekladatel: { meno: 'Prekladateľ', rokUmrtia: null } }),
@@ -372,7 +372,9 @@ describe('parseDnes() – chyby záznamov', () => {
     assert.deepEqual(chyby(l({ kod: 'GFDL' })), ['/zaznamy/0/licencia/kod license.notAllowed']);
     assert.deepEqual(chyby(l({ kod: 'CC0' })), ['/zaznamy/0/licencia license.versionInvalid']);
     assert.deepEqual(chyby(l({ kod: 'CC-BY', verzia: '1.0' })), ['/zaznamy/0/licencia license.versionInvalid']);
-    assert.deepEqual(chyby(l({ kod: 'CC-BY', verzia: '4.0', port: 'sk' })), ['/zaznamy/0/licencia license.versionInvalid']);
+    assert.deepEqual(chyby(l({ kod: 'CC-BY', verzia: '4.0', port: 'cz' })), ['/zaznamy/0/licencia license.versionInvalid']);
+    // Port mimo tabuľky jadra: popis by nemal kam odkázať. / A port outside the core table has no deed to link.
+    assert.deepEqual(chyby(l({ kod: 'CC-BY', verzia: '3.0', port: 'xx' }, { nazovDiela: 'X' })), ['/zaznamy/0/licencia license.versionInvalid']);
     assert.deepEqual(chyby(l({ kod: 'CC-BY', verzia: '3.5' })), ['/zaznamy/0/licencia/verzia license.versionInvalid']);
     assert.deepEqual(chyby(l({ kod: 'CC-BY', verzia: '3.0', port: 'SVK' }, { nazovDiela: 'X' })), ['/zaznamy/0/licencia/port license.versionInvalid']);
     assert.deepEqual(chyby(l({ kod: 'CC-BY-SA', verzia: '2.5' })), ['/zaznamy/0/nazovDiela license.titleMissing']);
