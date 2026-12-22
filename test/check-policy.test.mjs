@@ -918,6 +918,7 @@ describe('scripts/check-policy.mjs volá nové kontroly / wiring', () => {
       // Skripty po balíkoch (L-I2): „lab“ len v laboratóriu, „generuj“ len v dizajne. / Scripts are per package.
       await edit('packages/jadro/package.json', '"scripts": {', '"scripts": {\n    "lab": "node x.mjs",\n    "nasadenie": "node x.mjs",');
       await edit('package.json', '"scripts": {', '"scripts": {\n    "generuj": "node x.mjs",');
+      await edit('packages/tlac/package.json', '"typecheck": "tsc', '"typecheck": "true # tsc'); // O-1: meno sedí, text nie
       // Revízia Fable, krok 3 (N3 – N6, N10, N11, N14, N15) a krok 1 (N8): každé nové pravidlo je naozaj zapojené.
       await edit('package.json', '"wrangler": "4.167.0"', '"wrangler": "git+https://evil.example/wrangler.git"');
       await edit('pnpm-lock.yaml', "  '@cloudflare/kv-asset-handler@0.5.1':\n    resolution: {integrity:", "  '@cloudflare/kv-asset-handler@0.5.1':\n    resolution: {tarball: x, integrity:");
@@ -976,6 +977,7 @@ describe('scripts/check-policy.mjs volá nové kontroly / wiring', () => {
         /packages\/jadro\/package\.json: skript „nasadenie“ nie je v zozname povolených/,
         /packages\/jadro\/package\.json: skript „lab“ nie je v zozname povolených pre tento balík/,
         /- package\.json: skript „generuj“ nie je v zozname povolených pre tento balík/,
+        /packages\/tlac\/package\.json: skript „typecheck“ sa líši od schváleného textu/,
         /obchadzka-pp\.ts:\d+: zakázané API/,
         /obchadzka-mm\.ts:\d+: zakázané API/,
         /obchadzka-default\.ts:\d+: zakázané API/,

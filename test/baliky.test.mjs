@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 import { LINEARNE, pomerRastu } from '../packages/jadro/test/support/cas.ts';
 import {
-  PACKAGE_MANAGER, ROOT_DEPENDENCIES, checkLockfile, checkManifest, checkPackageDirs, checkRootPackage, checkTsconfig, isTsconfig,
+  PACKAGE_MANAGER, ROOT_DEPENDENCIES, SCRIPTS, checkLockfile, checkManifest, checkPackageDirs, checkRootPackage, checkScripts, checkTsconfig, isTsconfig,
 } from '../scripts/baliky.mjs';
 import { parseJsonc } from '../scripts/retazec.mjs';
 
@@ -91,6 +91,41 @@ describe('package.json balíkov / package manifests (K3-N4)', () => {
     assert.deepEqual(checkPackageDirs(['packages/a/package.json', 'packages/a/src/x.ts', 'docs/b/x.md', 'packages/README.md']), []);
     assert.deepEqual(checkPackageDirs(['packages/zly/package.yaml', 'packages/a/package.json']), ['packages/zly: chýba package.json (ADR-0018)']);
     assert.deepEqual(checkPackageDirs(['packages/b/src/package.json']), ['packages/b: chýba package.json (ADR-0018)']);
+  });
+});
+
+describe('skripty v package.json – presné texty / exact script texts (O-1)', () => {
+  const manifests = files.filter((x) => x.split('/').at(-1) === 'package.json');
+
+  it('dnešné súbory prejdú a zoznam nemá nič navyše', async () => {
+    assert.deepEqual([...SCRIPTS.keys()].sort(), [...manifests].sort());
+    for (const f of manifests) {
+      const pkg = JSON.parse(await read(f));
+      assert.deepEqual(checkScripts(pkg, f), [], f);
+      assert.deepEqual(pkg.scripts, SCRIPTS.get(f), f);
+    }
+  });
+
+  it('iný text pod schváleným menom zlyhá v každom package.json', () => {
+    for (const [f, schvalene] of SCRIPTS) {
+      for (const [meno, text] of Object.entries(schvalene)) {
+        for (const iny of ['true', `true # ${text}`, `${text} `, `${text} && node x.mjs`, '', null, [text]]) {
+          assert.deepEqual(checkScripts({ scripts: { ...schvalene, [meno]: iny } }, f), [`${f}: skript „${meno}“ sa líši od schváleného textu (SCRIPTS v scripts/baliky.mjs)`]);
+        }
+      }
+    }
+  });
+
+  it('skript navyše, chýbajúci, iný tvar či neznámy package.json zlyhá', () => {
+    const f = 'packages/jadro/package.json';
+    const schvalene = SCRIPTS.get(f);
+    for (const meno of ['postinstall', 'prepare', 'pnpm:devPreinstall', 'pretypecheck', 'constructor', 'lab']) {
+      expectError(checkScripts({ scripts: { ...schvalene, [meno]: 'node x.mjs' } }, f), new RegExp(`skript „${meno}“ nie je v zozname povolených pre tento balík`), meno);
+    }
+    assert.deepEqual(checkScripts({ scripts: {} }, f), [`${f}: chýba skript „typecheck“`]);
+    assert.deepEqual(checkScripts({}, f), [`${f}: chýba skript „typecheck“`]);
+    for (const scripts of [null, [], 'x']) assert.deepEqual(checkScripts({ scripts }, f), [`${f}: scripts musí byť objekt`]);
+    for (const iny of ['docs/package.json', 'packages/novy/package.json']) expectError(checkScripts({}, iny), /package\.json nie je v zozname schválených/, iny);
   });
 });
 

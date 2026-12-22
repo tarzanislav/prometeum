@@ -39,6 +39,39 @@ export function checkManifest(input, label) {
   return { value, errors };
 }
 
+// Presné texty skriptov: súbor → meno → príkaz (O-1). Mená nestačia – CI volá `pnpm run test`, takže iný text pod tým
+// istým menom by spustil čokoľvek a workflow by ostal bez zmeny. Nový balík či skript = zmena tohto zoznamu (R3).
+// Exact script texts per manifest: CI runs scripts by name, so the text behind the name is pinned as well.
+const TYPECHECK = 'tsc -p tsconfig.json && tsc -p tsconfig.test.json';
+export const SCRIPTS = new Map([
+  ['package.json', {
+    check: 'node scripts/check-site.mjs && node scripts/check-policy.mjs',
+    typecheck: 'pnpm --recursive --workspace-concurrency=1 run typecheck',
+    test: "node --test --experimental-test-coverage --test-coverage-include='packages/*/src/**' --test-coverage-lines=90 --test-coverage-branches=85 --test-coverage-functions=90 'packages/*/test/**/*.test.ts' 'test/**/*.test.mjs'",
+    dev: 'wrangler dev',
+  }],
+  ['packages/dizajn/package.json', { typecheck: TYPECHECK, generuj: 'node scripts/generuj.ts' }],
+  ['packages/jadro/package.json', { typecheck: TYPECHECK }],
+  ['packages/laboratorium/package.json', { typecheck: 'tsc -p tsconfig.json', lab: 'node scripts/lab.ts' }],
+  ['packages/tlac/package.json', { typecheck: TYPECHECK }],
+  ['packages/verejna/package.json', { typecheck: TYPECHECK }],
+]);
+
+/** Skripty jedného package.json: presne schválené mená aj texty, nič nechýba. / Names and texts, nothing missing. */
+export function checkScripts(pkg, path) {
+  const expected = SCRIPTS.get(path);
+  if (!expected) return [`${path}: package.json nie je v zozname schválených (SCRIPTS v scripts/baliky.mjs)`];
+  const scripts = own(pkg, 'scripts', {});
+  if (!isObject(scripts)) return [`${path}: scripts musí byť objekt`];
+  const errors = [];
+  for (const [name, text] of Object.entries(scripts)) {
+    if (!Object.hasOwn(expected, name)) errors.push(`${path}: skript „${name}“ nie je v zozname povolených pre tento balík (SCRIPTS v scripts/baliky.mjs)`);
+    else if (text !== expected[name]) errors.push(`${path}: skript „${name}“ sa líši od schváleného textu (SCRIPTS v scripts/baliky.mjs)`);
+  }
+  for (const name of Object.keys(expected)) if (!Object.hasOwn(scripts, name)) errors.push(`${path}: chýba skript „${name}“`);
+  return errors;
+}
+
 /** Koreňový package.json: biely zoznam polí, presný packageManager, engines a závislosti. / The root manifest. */
 export function checkRootPackage(input, label = 'package.json') {
   const { value, errors } = checkManifest(input, label);
