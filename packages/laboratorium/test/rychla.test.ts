@@ -70,7 +70,7 @@ describe('rýchla sada laboratória vo workerd', { timeout: 90_000 }, () => {
     ['T06', 'obrie URL'],
     ['T07', 'obrie hlavičky'],
     ['T09', 'najhoršie vstupy (ReDoS, %, Unicode)'],
-    ['T13', 'zlúčenie čítaní R2'],
+    ['T13', 'súbežné čítania R2'],
     ['T15', 'výnimka v ASSETS'],
     ['T20', 'výpadok a oneskorenie R2'],
     ['T21', 'dvaja hostitelia'],

@@ -1,21 +1,15 @@
-// Šablóna stránky v1 (ADR-0013): celý dokument cez HtmlWriter.page(), obsah cez renderer, všetko escapované.
-// Page template v1: the whole document through HtmlWriter.page(), content through the renderer, everything escaped.
+// Šablóna stránky v1 (ADR-0013): celý dokument cez HtmlWriter.page(), všetko escapované.
+// Page template v1: the whole document through HtmlWriter.page(), everything escaped.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { RenderError, parseDocument, renderPage } from '../src/index.ts';
-import type { ContentDocument, Language } from '../src/index.ts';
-
-function content(language: Language, text: string): ContentDocument {
-  const parsed = parseDocument({ schema: 1, language, blocks: [{ id: 'a', type: 'paragraph', content: [{ type: 'text', text }] }] });
-  assert.ok(parsed.ok);
-  return parsed.document;
-}
+import { renderPage } from '../src/index.ts';
+import type { Language } from '../src/index.ts';
 
 const base = { title: 'T', heading: 'H', domain: 'prometeum.app', noindex: false, year: 2026 } as const;
 
 describe('renderPage()', () => {
-  it('writes the whole coming-soon shell around the rendered content', () => {
-    const html = renderPage({ ...base, content: content('sk', 'Ide o test.'), title: 'Knižnica – pripravujeme', heading: 'Knižnica', status: 'Pripravujeme' });
+  it('writes the whole coming-soon shell around one typeset paragraph', () => {
+    const html = renderPage({ ...base, language: 'sk', text: 'Ide o test.', title: 'Knižnica – pripravujeme', heading: 'Knižnica', status: 'Pripravujeme' });
     assert.equal(
       html,
       [
@@ -45,28 +39,29 @@ describe('renderPage()', () => {
     );
   });
 
-  it('takes the language from the content and adds noindex on request', () => {
-    const html = renderPage({ ...base, content: content('cs', 'Obsah'), noindex: true });
+  it('writes the page language and adds noindex on request', () => {
+    const html = renderPage({ ...base, language: 'cs', text: 'Obsah', noindex: true });
     assert.match(html, /^<!doctype html>\n<html lang="cs">/);
     assert.ok(html.includes('<meta name="robots" content="noindex">'));
     assert.doesNotMatch(html, /class="stav"/);
     assert.ok(html.includes('© 2026 Prometeum'));
-    const current = renderPage({ content: content('en', 'x'), title: 't', heading: 'h', domain: 'prometeum.app', noindex: false });
+    const current = renderPage({ language: 'en', text: 'x', title: 't', heading: 'h', domain: 'prometeum.app', noindex: false });
     assert.ok(current.includes(`© ${new Date().getUTCFullYear()} Prometeum`));
   });
 
-  it('escapes title, heading and status', () => {
+  it('escapes title, heading, status and text', () => {
     const evil = '</title><script>alert("x")</script> & \'';
-    const html = renderPage({ ...base, content: content('en', 'x'), title: evil, heading: evil, status: evil });
+    const html = renderPage({ ...base, language: 'en', text: evil, title: evil, heading: evil, status: evil });
     assert.doesNotMatch(html, /<script/);
-    assert.equal(html.split('&lt;/title&gt;&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; &amp; &#39;').length, 4);
+    assert.equal(html.split('&lt;/title&gt;&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; &amp; &#39;').length, 5);
   });
 
-  it('refuses unparsed content and invalid domains instead of writing a partial page', () => {
-    const forged = { schema: 1, language: 'sk', blocks: [] } as unknown as ContentDocument;
-    assert.throws(() => renderPage({ ...base, content: forged }), RenderError);
+  it('refuses unknown languages and invalid domains instead of writing a partial page', () => {
+    for (const language of ['', 'cz', 'SK', 'sk"><script>'] as unknown as Language[]) {
+      assert.throws(() => renderPage({ ...base, language, text: 'x' }), /invalid language/, language);
+    }
     for (const domain of ['', 'Prometeum.app', 'evil.example/"><script>', 'prometeum.app:443', 'prometeum.app.']) {
-      assert.throws(() => renderPage({ ...base, content: content('sk', 'x'), domain }), /invalid domain/, domain);
+      assert.throws(() => renderPage({ ...base, language: 'sk', text: 'x', domain }), /invalid domain/, domain);
     }
   });
 });
