@@ -160,6 +160,10 @@ export function checkPaths(files) {
 export const SITE_FILES = Object.freeze([
   '.well-known/security.txt', '404.html', '_headers', 'cs/index.html', 'en/index.html', 'favicon.svg', 'index.html',
   'nedostupne.html', 'robots.txt',
+  // Stránky platformy z päty portálov (PLATFORM_PAGES). / Platform pages linked from every portal footer.
+  'pristupnost/index.html', 'ochrana-udajov/index.html', 'nahlasit-chybu/index.html',
+  'cs/pristupnost/index.html', 'cs/ochrana-udajov/index.html', 'cs/nahlasit-chybu/index.html',
+  'en/pristupnost/index.html', 'en/ochrana-udajov/index.html', 'en/nahlasit-chybu/index.html',
 ]);
 const SITE_ASSET = /^assets\/[a-z0-9-]+\.[0-9a-f]{16}\.(?:css|svg|woff2)$/;
 const SITE_CONTROL = new Map([
