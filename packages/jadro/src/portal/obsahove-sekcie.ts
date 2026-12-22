@@ -5,6 +5,7 @@
 import type { FactsSection, FactsVariant, GallerySection, QuizSection, TableSection, TimetableCell } from '../stranky/model.ts';
 import { cls } from './stav.ts';
 import type { Attrs, Heading, Stav } from './stav.ts';
+import type { Picked } from './texty.ts';
 
 /** Úplná tabuľka variantov faktov (audit S8). / Exhaustive facts variants. */
 export const FAKTY = Object.freeze({
@@ -84,6 +85,52 @@ export function galeria(s: Stav, section: GallerySection, path: string): void {
 /** Písmená možností (limit `questionOptions`). / Option letters. */
 const LETTERS = 'ABCDEF';
 
+export interface MoznostiAOdpoved {
+  readonly moznosti: readonly Picked<string>[];
+  /** index správnej možnosti od 0 / zero-based index of the correct option */
+  readonly spravna: number;
+  /** otázka bez možností: úvod odpovede („Odpoveď:“); zoznam ani písmeno sa nepíšu / an open question's answer label */
+  readonly otvorena?: string | undefined;
+  /** číslo otázky, ktoré rozlíši rovnaké tlačidlá / tells identical buttons apart */
+  readonly cislo?: string;
+  readonly vysvetlenie: (() => void) | undefined;
+}
+
+/** Možnosti a odpoveď v <details> bez skriptu – kvíz aj otázka dňa. / Options and a script-free answer. */
+export function moznostiAOdpoved(s: Stav, { moznosti, spravna, otvorena, cislo, vysvetlenie }: MoznostiAOdpoved): void {
+  const { out } = s;
+  if (otvorena === undefined) {
+    out.open('ul', [cls('moznosti')]);
+    moznosti.forEach((text, position) => {
+      out.open('li', [cls('moznost')]);
+      out.open('span', [cls('pismeno')]);
+      out.text(LETTERS.charAt(position));
+      out.close('span');
+      out.text(' ');
+      s.textIn('span', text.value, text.lang);
+      out.close('li');
+    });
+    out.close('ul');
+  }
+  out.open('details', [cls('odpoved')]);
+  out.open('summary');
+  out.text(s.say('portal.quiz.show'));
+  if (cislo !== undefined) s.textIn('span', ` – ${s.say('portal.quiz.question', { number: cislo })}`, undefined, [cls('vizualne-skryte')]);
+  out.close('summary');
+  out.open('div', [cls('odpoved-telo'), ['data-povrch', 'akcent-plocha']]);
+  const correct = moznosti[spravna] as Picked<string>;
+  out.open('p', [cls('spravna')]);
+  out.text(`${otvorena ?? s.say('portal.quiz.correct')} `);
+  out.open('strong');
+  if (otvorena === undefined) out.text(`${LETTERS.charAt(spravna)} – `);
+  s.plain(correct.value, correct.lang);
+  out.close('strong');
+  out.close('p');
+  vysvetlenie?.();
+  out.close('div');
+  out.close('details');
+}
+
 export function kviz(s: Stav, section: QuizSection, path: string, heading: Heading): void {
   const { out } = s;
   out.open('ol', [cls('kviz')]);
@@ -95,36 +142,13 @@ export function kviz(s: Stav, section: QuizSection, path: string, heading: Headi
     out.close('span');
     out.open('div', [cls('otazka-telo')]);
     s.localized(heading, question.otazka, [cls('otazka-nazov')]);
-    out.open('ul', [cls('moznosti')]);
-    question.moznosti.forEach((option, position) => {
-      const text = s.pick(option);
-      out.open('li', [cls('moznost')]);
-      out.open('span', [cls('pismeno')]);
-      out.text(LETTERS.charAt(position));
-      out.close('span');
-      out.text(' ');
-      s.textIn('span', text.value, text.lang);
-      out.close('li');
+    const { vysvetlenie } = question;
+    moznostiAOdpoved(s, {
+      moznosti: question.moznosti.map((option) => s.pick(option)),
+      spravna: question.spravna,
+      cislo: number,
+      vysvetlenie: vysvetlenie === undefined ? undefined : () => s.content('p', vysvetlenie, [cls('vysvetlenie')], `${path}/otazky/${index}/vysvetlenie`),
     });
-    out.close('ul');
-    out.open('details', [cls('odpoved')]);
-    out.open('summary');
-    out.text(s.say('portal.quiz.show'));
-    // Rovnaké tlačidlá rozlíši číslo otázky. / The question number tells identical buttons apart.
-    s.textIn('span', ` – ${s.say('portal.quiz.question', { number })}`, undefined, [cls('vizualne-skryte')]);
-    out.close('summary');
-    out.open('div', [cls('odpoved-telo'), ['data-povrch', 'akcent-plocha']]);
-    const correct = s.pick(question.moznosti[question.spravna] as QuizSection['otazky'][number]['moznosti'][number]);
-    out.open('p', [cls('spravna')]);
-    out.text(`${s.say('portal.quiz.correct')} `);
-    out.open('strong');
-    out.text(`${LETTERS.charAt(question.spravna)} – `);
-    s.plain(correct.value, correct.lang);
-    out.close('strong');
-    out.close('p');
-    if (question.vysvetlenie !== undefined) s.content('p', question.vysvetlenie, [cls('vysvetlenie')], `${path}/otazky/${index}/vysvetlenie`);
-    out.close('div');
-    out.close('details');
     out.close('div');
     out.close('li');
   });

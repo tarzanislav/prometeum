@@ -62,7 +62,7 @@ const VSETKY: Json[] = [
   anekdota('a1'),
   citat('c1', { autor: { meno: 'Auctor', qid: 'Q1' }, rok: -50 }),
   otazka('q1', { vazba: 'o1' }),
-  obrazok('img1', { licencia: { kod: 'CC-BY-SA', verzia: '3.0', port: 'sk' }, nazovDiela: 'Kresba', uvedenie: 'Kresliar, CC BY-SA 3.0', upravene: true }),
+  obrazok('img1', { licencia: { kod: 'CC-BY-SA', verzia: '3.0', port: 'cz' }, nazovDiela: 'Kresba', uvedenie: 'Kresliar, CC BY-SA 3.0', upravene: true }),
   obrazok('img2', { licencia: { kod: 'PD', zaklad: { druh: 'autor-zomrel', rok: 1900 } } }),
   obrazok('img3', { licencia: { kod: 'PDM', zaklad: { druh: 'uradne-dielo' } } }),
   dielo('d2', { autori: [], rokVydania: 1800, prekladatel: { meno: 'Prekladateľ', rokUmrtia: null } }),
@@ -361,6 +361,9 @@ describe('parseDnes() – chyby záznamov', () => {
     assert.deepEqual(chyby(meniny('a', 1, 2, ['X'], { zdroj: undefined })), ['/zaznamy/0/zdroj field.missing']);
     assert.deepEqual(chyby(meniny('a', 1, 2, new Array(11).fill('X'))), ['/zaznamy/0/mena items.countInvalid']);
     assert.deepEqual(chyby({ id: 'p', typ: 'pamatny-den', stav: 'publikovane', krajina: 'cs', vazba: { typ: 'mesiac', mesiac: 1 }, nazov: [text('sk', 'X')] }), ['/zaznamy/0/krajina option.invalid']);
+    const den = (vaha: unknown): Json => ({ id: 'p', typ: 'pamatny-den', stav: 'publikovane', krajina: 'sk', vaha, vazba: { typ: 'mesiac', mesiac: 1 }, nazov: [text('sk', 'X')] });
+    for (const vaha of [1, 2, 3]) data([den(vaha)]);
+    for (const vaha of [0, 4, 1.5, '3', null]) assert.deepEqual(chyby(den(vaha)), ['/zaznamy/0/vaha option.invalid'], String(vaha));
     const svaty = (dni: unknown): Json => ({ id: 's', typ: 'svaty', stav: 'publikovane', meno: [text('sk', 'S')], dni });
     assert.deepEqual(chyby(svaty([{ tradicia: 'sk', mesiac: 1, den: 1 }, { tradicia: 'sk', mesiac: 1, den: 2 }])), ['/zaznamy/0/dni/1/tradicia daily.textLanguageDuplicate']);
     assert.deepEqual(chyby(svaty([{ tradicia: 'xx', mesiac: 4, den: 31 }])), ['/zaznamy/0/dni/0/den date.invalid', '/zaznamy/0/dni/0/tradicia daily.textLanguageInvalid']);
@@ -372,7 +375,9 @@ describe('parseDnes() – chyby záznamov', () => {
     assert.deepEqual(chyby(l({ kod: 'GFDL' })), ['/zaznamy/0/licencia/kod license.notAllowed']);
     assert.deepEqual(chyby(l({ kod: 'CC0' })), ['/zaznamy/0/licencia license.versionInvalid']);
     assert.deepEqual(chyby(l({ kod: 'CC-BY', verzia: '1.0' })), ['/zaznamy/0/licencia license.versionInvalid']);
-    assert.deepEqual(chyby(l({ kod: 'CC-BY', verzia: '4.0', port: 'sk' })), ['/zaznamy/0/licencia license.versionInvalid']);
+    assert.deepEqual(chyby(l({ kod: 'CC-BY', verzia: '4.0', port: 'cz' })), ['/zaznamy/0/licencia license.versionInvalid']);
+    // Port mimo tabuľky jadra: popis by nemal kam odkázať. / A port outside the core table has no deed to link.
+    assert.deepEqual(chyby(l({ kod: 'CC-BY', verzia: '3.0', port: 'xx' }, { nazovDiela: 'X' })), ['/zaznamy/0/licencia license.versionInvalid']);
     assert.deepEqual(chyby(l({ kod: 'CC-BY', verzia: '3.5' })), ['/zaznamy/0/licencia/verzia license.versionInvalid']);
     assert.deepEqual(chyby(l({ kod: 'CC-BY', verzia: '3.0', port: 'SVK' }, { nazovDiela: 'X' })), ['/zaznamy/0/licencia/port license.versionInvalid']);
     assert.deepEqual(chyby(l({ kod: 'CC-BY-SA', verzia: '2.5' })), ['/zaznamy/0/nazovDiela license.titleMissing']);
@@ -408,6 +413,12 @@ describe('parseDnes() – chyby záznamov', () => {
     assert.deepEqual(chyby(otazka('q', { znenia: [{ ...znenie, nespravne: ['a'] }] })), ['/zaznamy/0/znenia/0/nespravne items.countInvalid']);
     assert.deepEqual(chyby(otazka('q', { znenia: [{ ...znenie, povod: 'ludova' }] })), ['/zaznamy/0/znenia/0/povod option.invalid']);
     assert.deepEqual(chyby(otazka('q', { znenia: [znenie, znenie] })), ['/zaznamy/0/znenia/1/jazyk daily.textLanguageDuplicate']);
+    // Zhodné možnosti (aj až po zlúčení bielych znakov) by na stránke vyzerali rovnako. / Options must differ as displayed.
+    const moznosti = (odpoved: string, nespravne: string[]): string[] => chyby(otazka('q', { znenia: [{ ...znenie, odpoved, nespravne }] }));
+    assert.deepEqual(moznosti('áno', ['nie', 'áno']), ['/zaznamy/0/znenia/0/nespravne/1 option.duplicate']);
+    assert.deepEqual(moznosti('áno', ['nie', 'možno', 'nie']), ['/zaznamy/0/znenia/0/nespravne/2 option.duplicate']);
+    assert.deepEqual(moznosti('1 000', ['1\u00A0000', '2 000']), ['/zaznamy/0/znenia/0/nespravne/0 option.duplicate']);
+    data([otazka('q', { znenia: [{ ...znenie, odpoved: 'áno', nespravne: ['Áno, ale', 'nie', 'možno'] }] })]);
     assert.deepEqual(chyby(rada('r', { tvary: { spravne: [], nespravne: [] } })), ['/zaznamy/0/tvary/spravne items.countInvalid']);
   });
 });

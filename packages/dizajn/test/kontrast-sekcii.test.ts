@@ -11,9 +11,9 @@ import { LYCEUM } from '../src/temy-sablon/lyceum.ts';
 import { FAREBNE_TOKENY, MIN_KONTRAST, MIN_KONTRAST_VYSOKY, TEMY_ID, jeVysokyKontrast, type FarebnyToken, type Tema } from '../src/temy.ts';
 
 const css = (await readFile(new URL('../css/portal.css', import.meta.url), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '');
-const NOVE = /\.(?:scena|uvod-na-pozadi|uvod-typograficky|rozvrhnutie-mozaika|medzery-ciary|fakt|galeria|kviz|otazk|moznost|pismeno|odpoved|spravna|rozvrh|volno|stlpcov)/;
-/** Pozadia bez textu: čiara typografického úvodu. / Backgrounds that never carry text. */
-const OZDOBA = new Set(['.uvod-typograficky .uvod-text::before']);
+const NOVE = /\.(?:scena|uvod-na-pozadi|uvod-typograficky|rozvrhnutie-mozaika|medzery-ciary|fakt|galeria|kviz|otazk|moznost|pismeno|odpoved|spravna|rozvrh|volno|stlpcov|dnes|lista-den)/;
+/** Pozadia bez textu: čiara typografického úvodu, väzba kalendárneho listu. / Backgrounds that never carry text. */
+const OZDOBA = new Set(['.uvod-typograficky .uvod-text::before', '.dnes-listok::before']);
 
 const pravidla = [...css.matchAll(/([^{};]+)\{([^{}]*)\}/g)].map(([, selektor = '', telo = '']) => [selektor.trim().replace(/\s+/g, ' '), telo] as const).filter(([selektor]) => NOVE.test(selektor));
 
@@ -43,6 +43,16 @@ describe('nové sekcie nepretečú / the added sections do not overflow', () => 
     }
     assert.match(telo('.fakty-cisla .fakt-hodnota'), /--cislo:\s*min\([^;]*cqi\)/);
     assert.match(telo('.moznost > :last-child'), /min-inline-size:\s*0/);
+    // Dlhé tlačidlo nestlačí perex typografického úvodu pod 28 znakov, radšej pôjde pod text. / Buttons wrap below.
+    assert.match(telo('.uvod-typograficky .uvod-text'), /flex-wrap:\s*wrap/);
+    assert.match(telo('.uvod-typograficky .perex'), /flex:\s*1 1 28ch/);
+  });
+});
+
+describe('papier / paper', () => {
+  it('prints the address of the image licence, which a printed link would hide', () => {
+    const tlac = css.slice(css.indexOf('@media print'));
+    assert.match(tlac, /\.dnes-figura figcaption a\[href\^="https:\/\/creativecommons\.org\/"\]::after\s*\{\s*content:\s*" \(" attr\(href\) "\)"/);
   });
 });
 

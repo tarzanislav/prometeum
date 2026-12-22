@@ -98,12 +98,19 @@ const fold = (name) => {
 // package.yaml a package.json5 číta ako manifest, hoci kontrola pozná len package.json.
 // Package-manager files that would run code or hide a manifest from these checks.
 const EXACT_NAMES = new Set(['package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml']);
+// Lockfile a nastavenia iných správcov balíkov kdekoľvek (O-4): nástroje si správcu vyberajú podľa súboru, ktorý nájdu,
+// a npm, Yarn, Bun ani Deno nečítajú pnpm-workspace.yaml – neplatil by zákaz inštalačných skriptov ani 7-dňový odklad.
+// `.yarnrc*` a `.pnp.*` zachytí pravidlo bodky. / Other package managers would ignore our pnpm policy.
+const OTHER_MANAGERS = new Set([
+  'yarn.lock', 'package-lock.json', 'npm-shrinkwrap.json', 'bun.lock', 'bun.lockb', 'bunfig.toml', 'deno.json', 'deno.jsonc', 'deno.lock',
+]);
 function packageManagerFile(path, name, exact) {
   if (/^\.?pnpmfile(?:\.|$)/.test(name)) return 'súbory pnpmfile sú zakázané (pnpm ich spúšťa pri každom príkaze)';
   if (/^pnpm-workspace\.ya?ml$/.test(name) && path !== 'pnpm-workspace.yaml') return 'pnpm-workspace.yaml smie byť len v koreni (vnorený by priniesol vlastné háky)';
   if (/^package\.(?:json5|ya?ml)$/.test(name)) return 'manifest balíka je len package.json (package.yaml a package.json5 kontrola nečíta)';
   if (name === 'pnpm-lock.yaml' && path.includes('/')) return 'pnpm-lock.yaml smie byť len v koreni (kontrola číta len ten)';
   if (EXACT_NAMES.has(name) && exact !== name) return `názov musí byť presne „${name}“`;
+  if (OTHER_MANAGERS.has(name)) return 'súbor iného správcu balíkov (projekt používa len pnpm a jeho pravidlá)';
   if (/^\.(?:npmrc|yarnrc(?:\.ya?ml)?)$/.test(name)) return 'nastavenia správcu balíkov patria len do pnpm-workspace.yaml';
   if (/\.gypi?$/.test(name)) return 'súbory .gyp sú zakázané (node-gyp by ich zostavil pri inštalácii)';
   return null;
@@ -423,7 +430,7 @@ export const ACTIONS = new Map([
     required: ['persist-credentials'],
   }],
   ['actions/setup-node', {
-    sha: '949feb2413d6458794dcd2491c4babbbce0c15c1', // v7.1.0
+    sha: '8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce', // v7.2.0
     with: { 'node-version': EXACT_NODE, 'package-manager-cache': /^false$/ },
     required: ['node-version'],
   }],

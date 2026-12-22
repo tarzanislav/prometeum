@@ -96,3 +96,5 @@ Ostatné nálezy Strážcu – nízke vyriešiť pred kódom príslušnej časti
 - **I9** – Pracovné súbory fázy 0 s osobnými údajmi zmazať po fáze 1.
 - **I10** – Bez variantu dňa aj zálohy podať pred 503 základný variant.
 - **I11** – Laboratórium aj pre podvrh dňa, Worker v kroku 1 s manifestom v2 a variant so zlým dňom.
+
+**Spresnenie (22. 12. 2026).** Riadok osoby (bod 8) ukazuje namiesto povolaní najviac tri kategórie záznamu z katalógu jadra; povolania ostávajú v dátach ako QID. Menovaný prekladateľ (bod 6) sa uvádza rodovo neutrálne: „Preklad z latinčiny pre Prometeum: X.“, „Voľný preklad z latinčiny pre Prometeum: X.“, starší voľný preklad „Preklad: X (rok).“ Pri názvoch dní, sviatkov a udalostí sa redakčný preklad neuvádza, menovaný prekladateľ vždy. `pamatny-den` má nepovinnú `vaha` 1 – 3, bez nej 1 (3 = štátny sviatok a deň pracovného pokoja, 2 = pamätný deň podľa zákona, 1 = ostatné); významné dni sa radia podľa váhy zostupne, potom krajina jazyka stránky, potom zhody podľa bodu 4.

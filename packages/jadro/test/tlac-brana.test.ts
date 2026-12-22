@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { HtmlWriter } from '../src/html.ts';
-import { OUTPUT_ISSUE_CODES, checkCss, checkOutput, maPodpis, parseManifest, rozmeryObrazka, utf8Length } from '../src/index.ts';
+import { JAZYKY_TEXTOV, OUTPUT_ISSUE_CODES, checkCss, checkOutput, maPodpis, parseManifest, rozmeryObrazka, utf8Length } from '../src/index.ts';
 import type { Language, OutputIssueCode, TypObrazka } from '../src/index.ts';
 import { checkHtml } from '../src/tlac/brana.ts';
 import { tokenizeHtml } from '../src/tlac/tokenizer.ts';
@@ -195,12 +195,18 @@ describe('checkHtml() – one page', () => {
     assert.deepEqual(head('<meta name="description" content="x"><meta name="color-scheme" content="light dark">'), []);
   });
 
+  // Originály pranostík a citátov (ADR-0019, bod 8): uzavretý zoznam jazykov textov, koreň len v jazyku portálu.
+  it('accepts inner texts in every daily text language, but the root element only in a page language', () => {
+    for (const jazyk of JAZYKY_TEXTOV) assert.deepEqual(html(insert(`<p lang="${jazyk}">x</p>`)), [], jazyk);
+    assert.deepEqual(html(stranka('sk').replace('<html lang="sk">', '<html lang="la">')), ['html.attributeValue', 'html.language']);
+  });
+
   it('rejects attribute values it can check: surfaces, roles, tabindex, aria-*, scope, dates, languages, tokens', () => {
     const bad = [
       '<div data-povrch="neznamy"></div>', '<div data-povrch="kat-8"></div>', '<div role="button"></div>', '<div role="alert"></div>',
       '<div tabindex="5"></div>', '<span aria-hidden="yes"></span>', '<a href="/" aria-current="x">x</a>', '<div aria-labelledby="nic"></div>',
       '<div aria-labelledby="s-uvod nic"></div>', '<div aria-label=" "></div>', '<td scope="col"></td>', '<time datetime="zajtra"></time>',
-      '<span datetime="2026-12-04"></span>', '<a href="/cs/" hreflang="de">x</a>', '<p lang="de">x</p>', '<a href="/" rel="nofollow">x</a>',
+      '<span datetime="2026-12-04"></span>', '<a href="/cs/" hreflang="de">x</a>', '<p lang="xx">x</p>', '<p lang="sk-SK">x</p>', '<a href="/" rel="nofollow">x</a>',
       '<p class="Karta">x</p>', '<p class="a  b">x</p>', '<p id="-x">x</p>', '<a href="/" as="font">x</a>',
     ];
     for (const fragment of bad) assert.deepEqual(html(insert(fragment)), ['html.attributeValue'], fragment);

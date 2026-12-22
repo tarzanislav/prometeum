@@ -77,7 +77,19 @@
     {
       "typ": "pas-dnes",
       "nadpis": {
-        "sk": "Dnes v Prometeu"
+        "sk": "Dnes v Prometeu",
+        "cs": "Dnes v Prometeu",
+        "en": "Today in Prometeum"
+      },
+      "odkazHlavicky": {
+        "odkaz": {
+          "stranka": "dnes"
+        },
+        "text": {
+          "sk": "Celý deň",
+          "cs": "Celý den",
+          "en": "The whole day"
+        }
       },
       "zdroje": [
         "otazka-dna",

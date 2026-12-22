@@ -78,4 +78,10 @@ Revízia našla cesty, ktoré boli „mimo zoznamu“. Kde sa predtým hľadal z
 10. **`wrangler.jsonc` (K1-N6)** – `observability` vo verejnom Workeri presne: hlásenia kódu áno, `invocation_logs` a trasovanie nie, `redact_query_string` áno.
 11. **CODEOWNERS (N13)** – celá trieda R3; test porovnáva zoznam so súbormi aj s `citlive-cesty.mjs`.
 
-**Dôsledky.** + Čo nie je v zozname, neprejde, nech je zapísané akokoľvek. − PR od Dependabota je červený, kým sa SHA nedoplní do `ACTIONS`; nová verzia Wranglera, pnpm či Node.js mení aj zoznam. − `write` a `Function` sú zakázané aj tam, kde by boli neškodné (`writer.write()`, typ `Function`); výnimka je zmena `scripts/kod.mjs`. − Meno poskladané až za behu zdrojová kontrola neuvidí.
+**Doplnenie po kontrole (O-1 až O-4).**
+- **Skripty (k bodu 3)** – v každom `package.json` presne schválené mená **aj texty** (`SCRIPTS` v `scripts/baliky.mjs`); `package.json` mimo zoznamu je chyba. CI spúšťa skripty menom, preto samo meno nestačí.
+- **Lockfile (k bodu 3)** – popri tvare riadkov aj SHA-256 celého súboru (`LOCKFILE_SHA256`). Každá jeho zmena je tak aj zmenou `scripts/` (R3); chyba vypíše novú hodnotu a postup.
+- **Cesty (k bodu 2)** – nikde súbory iných správcov balíkov: `yarn.lock`, `package-lock.json`, `npm-shrinkwrap.json`, `bun.lock`, `bun.lockb`, `bunfig.toml`, `deno.json`, `deno.jsonc`, `deno.lock`; `.yarnrc*` a `.pnp.*` zachytí pravidlo bodky. Iný správca by `pnpm-workspace.yaml` nečítal.
+- **Kód (k bodu 7)** – aj `setHTMLUnsafe`, `parseHTMLUnsafe`, `createContextualFragment`, `parseFromString`, `srcdoc` (vlastnosť, atribút), `setTimeout` a `setInterval` s textom a dynamický `import()` vo všetkých `packages/*/src`; výnimkou sú dve presné volania v laboratóriu, ktoré beží len v Node.js. Hranicou ostáva CSP.
+
+**Dôsledky.** + Čo nie je v zozname, neprejde, nech je zapísané akokoľvek. − PR od Dependabota je červený, kým sa SHA nedoplní do `ACTIONS`; nová verzia Wranglera, pnpm či Node.js mení aj zoznam a odtlačok lockfile, nový skript aj `SCRIPTS`. − `write` a `Function` sú zakázané aj tam, kde by boli neškodné (`writer.write()`, typ `Function`); výnimka je zmena `scripts/kod.mjs`. − Meno poskladané až za behu zdrojová kontrola neuvidí.

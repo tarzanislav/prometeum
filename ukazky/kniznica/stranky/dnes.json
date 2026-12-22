@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "sekcie": [
+    {
+      "typ": "uvod",
+      "variant": "jednoduchy",
+      "nadtitulok": {
+        "sk": "Knižnica",
+        "cs": "Knihovna",
+        "en": "Library"
+      },
+      "nadpis": {
+        "sk": "Dnes v Prometeu",
+        "cs": "Dnes v Prometeu",
+        "en": "Today in Prometeum"
+      },
+      "perex": {
+        "sk": [
+          {
+            "type": "text",
+            "text": "Každý deň nový list kalendára: výročia, meniny, pranostiky a niečo na zamyslenie."
+          }
+        ],
+        "cs": [
+          {
+            "type": "text",
+            "text": "Každý den nový list kalendáře: výročí, jmeniny, pranostiky a něco k zamyšlení."
+          }
+        ],
+        "en": [
+          {
+            "type": "text",
+            "text": "A new calendar leaf every day: anniversaries, name days, weather lore and something to think about."
+          }
+        ]
+      }
+    },
+    {
+      "typ": "dnes",
+      "id": "dnes",
+      "zdroje": [
+        "meniny",
+        "pamatny-den",
+        "vyrocie-dna",
+        "pranostika-dna",
+        "citat-dna",
+        "prislovie-dna",
+        "otazka-dna",
+        "rada-dna",
+        "anekdota-tyzdna"
+      ]
+    }
+  ]
+}

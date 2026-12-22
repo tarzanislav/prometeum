@@ -1,0 +1,1070 @@
+{
+  "zaznamy": [
+    {
+      "id": "dielo-ukazka",
+      "typ": "dielo",
+      "stav": "publikovane",
+      "nazov": "Vymyslená zbierka výrokov",
+      "pramen": "Ukážkové vydanie, s. 1",
+      "autori": [
+        {
+          "meno": "Anonym Ukážkový",
+          "rokUmrtia": 1850
+        }
+      ],
+      "rokVydania": 1848
+    },
+    {
+      "id": "dielo-ukazka-la",
+      "typ": "dielo",
+      "stav": "publikovane",
+      "nazov": "Liber exemplorum fictorum",
+      "pramen": "Editio ficta, p. 7",
+      "autori": [
+        {
+          "meno": "Auctor Fictus",
+          "rokUmrtia": 1650
+        }
+      ],
+      "rokVydania": 1649
+    },
+    {
+      "id": "obr-silueta",
+      "typ": "obrazok",
+      "stav": "publikovane",
+      "subor": "silueta",
+      "sirka": 480,
+      "vyska": 600,
+      "alt": [
+        {
+          "jazyk": "sk",
+          "text": "Ukážková silueta ženy z profilu v oválnom ráme",
+          "stav": "publikovane",
+          "povod": "vlastny",
+          "metoda": "clovek"
+        },
+        {
+          "jazyk": "cs",
+          "text": "Ukázková silueta ženy z profilu v oválném rámu",
+          "stav": "publikovane",
+          "povod": "preklad",
+          "metoda": "ai+clovek",
+          "preklad": {
+            "z": "sk",
+            "prekladatel": "redakcia",
+            "druh": "doslovny",
+            "skratene": false,
+            "kontrola": {
+              "vysledok": "bez-chraneneho",
+              "datum": "2026-12-01"
+            }
+          }
+        },
+        {
+          "jazyk": "en",
+          "text": "Sample silhouette of a woman in profile in an oval frame",
+          "stav": "publikovane",
+          "povod": "preklad",
+          "metoda": "ai+clovek",
+          "preklad": {
+            "z": "sk",
+            "prekladatel": "redakcia",
+            "druh": "doslovny",
+            "skratene": false,
+            "kontrola": {
+              "vysledok": "bez-chraneneho",
+              "datum": "2026-12-01"
+            }
+          }
+        }
+      ],
+      "autor": "Vymyslený kresliar",
+      "licencia": {
+        "kod": "CC-BY",
+        "verzia": "3.0"
+      },
+      "zbierka": "commons",
+      "idSuboru": "File:Ukážka – vymyslená silueta.jpg",
+      "sha1": "0123456789abcdef0123456789abcdef01234567",
+      "nazovDiela": "Silueta na ukážku",
+      "upravene": true
+    },
+    {
+      "id": "os-ukazka-1",
+      "typ": "osoba",
+      "stav": "publikovane",
+      "mena": [
+        {
+          "jazyk": "sk",
+          "text": "Eva Príkladná"
+        },
+        {
+          "jazyk": "cs",
+          "text": "Eva Příkladná"
+        },
+        {
+          "jazyk": "en",
+          "text": "Eva Exemplary"
+        }
+      ],
+      "kategorie": [
+        "literatura",
+        "jazyk"
+      ],
+      "slovensko": "slovenska",
+      "vaha": 3,
+      "politik": false,
+      "popis": [
+        {
+          "jazyk": "sk",
+          "text": [
+            {
+              "type": "text",
+              "text": "Vymyslená spisovateľka na ukážku. Napísala päť románov, ktoré neexistujú, a jeden slovník slov, ktoré ešte len vzniknú."
+            }
+          ],
+          "stav": "publikovane",
+          "povod": "vlastny",
+          "metoda": "clovek"
+        },
+        {
+          "jazyk": "cs",
+          "text": [
+            {
+              "type": "text",
+              "text": "Vymyšlená spisovatelka na ukázku. Napsala pět románů, které neexistují, a jeden slovník slov, která teprve vzniknou."
+            }
+          ],
+          "stav": "publikovane",
+          "povod": "preklad",
+          "metoda": "ai+clovek",
+          "preklad": {
+            "z": "sk",
+            "prekladatel": "redakcia",
+            "druh": "doslovny",
+            "skratene": false,
+            "kontrola": {
+              "vysledok": "bez-chraneneho",
+              "datum": "2026-12-01"
+            }
+          }
+        },
+        {
+          "jazyk": "en",
+          "text": [
+            {
+              "type": "text",
+              "text": "An invented writer, just for this sample. She wrote five novels that do not exist and a dictionary of words yet to be coined."
+            }
+          ],
+          "stav": "publikovane",
+          "povod": "preklad",
+          "metoda": "ai+clovek",
+          "preklad": {
+            "z": "sk",
+            "prekladatel": "redakcia",
+            "druh": "doslovny",
+            "skratene": false,
+            "kontrola": {
+              "vysledok": "bez-chraneneho",
+              "datum": "2026-12-01"
+            }
+          }
+        }
+      ],
+      "obrazok": "obr-silueta",
+      "narodenie": {
+        "datum": {
+          "rok": 1826,
+          "mesiac": 12,
+          "den": 4,
+          "presnost": "den",
+          "kalendar": "gregoriansky"
+        },
+        "denVyrocia": {
+          "mesiac": 12,
+          "den": 4
+        }
+      },
+      "umrtie": {
+        "datum": {
+          "rok": 1895,
+          "mesiac": 5,
+          "den": 12,
+          "presnost": "den",
+          "kalendar": "gregoriansky"
+        },
+        "denVyrocia": {
+          "mesiac": 5,
+          "den": 12
+        }
+      }
+    },
+    {
+      "id": "os-ukazka-2",
+      "typ": "osoba",
+      "stav": "publikovane",
+      "mena": [
+        {
+          "jazyk": "sk",
+          "text": "Tomáš Vzorný"
+        },
+        {
+          "jazyk": "cs",
+          "text": "Tomáš Vzorný"
+        },
+        {
+          "jazyk": "en",
+          "text": "Thomas Sample"
+        }
+      ],
+      "kategorie": [
+        "hudba"
+      ],
+      "slovensko": "suvis",
+      "vaha": 2,
+      "politik": false,
+      "popis": [
+        {
+          "jazyk": "sk",
+          "text": [
+            {
+              "type": "text",
+              "text": "Vymyslený skladateľ, autor nedokončenej symfónie pre dva zvončeky."
+            }
+          ],
+          "stav": "publikovane",
+          "povod": "vlastny",
+          "metoda": "clovek"
+        },
+        {
+          "jazyk": "cs",
+          "text": [
+            {
+              "type": "text",
+              "text": "Vymyšlený skladatel, autor nedokončené symfonie pro dva zvonky."
+            }
+          ],
+          "stav": "publikovane",
+          "povod": "preklad",
+          "metoda": "ai+clovek",
+          "preklad": {
+            "z": "sk",
+            "prekladatel": "redakcia",
+            "druh": "doslovny",
+            "skratene": false,
+            "kontrola": {
+              "vysledok": "bez-chraneneho",
+              "datum": "2026-12-01"
+            }
+          }
+        },
+        {
+          "jazyk": "en",
+          "text": [
+            {
+              "type": "text",
+              "text": "An invented composer of an unfinished symphony for two bells."
+            }
+          ],
+          "stav": "publikovane",
+          "povod": "preklad",
+          "metoda": "ai+clovek",
+          "preklad": {
+            "z": "sk",
+            "prekladatel": "redakcia",
+            "druh": "doslovny",
+            "skratene": false,
+            "kontrola": {
+              "vysledok": "bez-chraneneho",
+              "datum": "2026-12-01"
+            }
+          }
+        }
+      ],
+      "narodenie": {
+        "datum": {
+          "rok": 1830,
+          "mesiac": 3,
+          "den": 1,
+          "presnost": "den",
+          "kalendar": "gregoriansky"
+        },
+        "denVyrocia": {
+          "mesiac": 3,
+          "den": 1
+        }
+      },
+      "umrtie": {
+        "datum": {
+          "rok": 1901,
+          "mesiac": 12,
+          "den": 4,
+          "presnost": "den",
+          "kalendar": "gregoriansky"
+        },
+        "denVyrocia": {
+          "mesiac": 12,
+          "den": 4
+        }
+      }
+    },
+    {
+      "id": "ud-ukazka-1",
+      "typ": "udalost",
+      "stav": "publikovane",
+      "druh": "dielo",
+      "nazov": [
+        {
+          "jazyk": "sk",
+          "text": "Vyšlo prvé číslo ukážkového časopisu Včera",
+          "stav": "publikovane",
+          "povod": "vlastny",
+          "metoda": "clovek"
+        },
+        {
+          "jazyk": "cs",
+          "text": "Vyšlo první číslo ukázkového časopisu Včera",
+          "stav": "publikovane",
+          "povod": "preklad",
+          "metoda": "ai+clovek",
+          "preklad": {
+            "z": "sk",
+            "prekladatel": "redakcia",
+            "druh": "doslovny",
+            "skratene": false,
+            "kontrola": {
+              "vysledok": "bez-chraneneho",
+              "datum": "2026-12-01"
+            }
+          }
+        },
+        {
+          "jazyk": "en",
+          "text": "First issue of the sample magazine Yesterday",
+          "stav": "publikovane",
+          "povod": "preklad",
+          "metoda": "ai+clovek",
+          "preklad": {
+            "z": "sk",
+            "prekladatel": "redakcia",
+            "druh": "doslovny",
+            "skratene": false,
+            "kontrola": {
+              "vysledok": "bez-chraneneho",
+              "datum": "2026-12-01"
+            }
+          }
+        }
+      ],
+      "kategorie": [
+        "media"
+      ],
+      "slovensko": "slovenska",
+      "vaha": 2,
+      "datum": {
+        "rok": 1893,
+        "mesiac": 12,
+        "den": 4,
+        "presnost": "den",
+        "kalendar": "gregoriansky"
+      },
+      "denVyrocia": {
+        "mesiac": 12,
+        "den": 4
+      }
+    },
+    {
+      "id": "os-ukazka-3",
+      "typ": "osoba",
+      "stav": "publikovane",
+      "mena": [
+        {
+          "jazyk": "sk",
+          "text": "Matej Starodátumový"
+        },
+        {
+          "jazyk": "cs",
+          "text": "Matěj Starodatumový"
+        },
+        {
+          "jazyk": "en",
+          "text": "Matthew Olddate"
+        }
+      ],
+      "kategorie": [
+        "veda"
+      ],
+      "slovensko": "slovenska",
+      "vaha": 1,
+      "politik": false,
+      "narodenie": {
+        "datum": {
+          "rok": 1750,
+          "mesiac": 11,
+          "den": 23,
+          "presnost": "den",
+          "kalendar": "juliansky"
+        },
+        "denVyrocia": {
+          "mesiac": 12,
+          "den": 4
+        }
+      },
+      "umrtie": {
+        "datum": {
+          "rok": 1820,
+          "presnost": "rok",
+          "kalendar": "gregoriansky",
+          "neisty": true
+        }
+      }
+    },
+    {
+      "id": "os-ukazka-4",
+      "typ": "osoba",
+      "stav": "publikovane",
+      "mena": [
+        {
+          "jazyk": "sk",
+          "text": "Lucius Fictus"
+        },
+        {
+          "jazyk": "cs",
+          "text": "Lucius Fictus"
+        },
+        {
+          "jazyk": "en",
+          "text": "Lucius Fictus"
+        }
+      ],
+      "kategorie": [
+        "filozofia"
+      ],
+      "slovensko": "ziadna",
+      "vaha": 1,
+      "politik": false,
+      "narodenie": {
+        "datum": {
+          "rok": -90,
+          "presnost": "rok",
+          "kalendar": "juliansky"
+        }
+      },
+      "umrtie": {
+        "datum": {
+          "rok": -25,
+          "mesiac": 12,
+          "den": 4,
+          "presnost": "den",
+          "kalendar": "juliansky"
+        },
+        "denVyrocia": {
+          "mesiac": 12,
+          "den": 4
+        }
+      }
+    },
+    {
+      "id": "men-ukazka-sk",
+      "typ": "meniny",
+      "stav": "publikovane",
+      "kalendar": "sk",
+      "mesiac": 12,
+      "den": 4,
+      "mena": [
+        "Príklada",
+        "Vzorka"
+      ],
+      "zdroj": "Vymyslený kalendár na ukážku"
+    },
+    {
+      "id": "men-ukazka-cs",
+      "typ": "meniny",
+      "stav": "publikovane",
+      "kalendar": "cs",
+      "mesiac": 12,
+      "den": 4,
+      "mena": [
+        "Příklada"
+      ],
+      "zdroj": "Vymyslený kalendár na ukážku"
+    },
+    {
+      "id": "den-ukazka",
+      "typ": "pamatny-den",
+      "stav": "publikovane",
+      "krajina": "medzinarodny",
+      "vazba": {
+        "typ": "den",
+        "mesiac": 12,
+        "den": 4,
+        "kalendar": "gregoriansky"
+      },
+      "nazov": [
+        {
+          "jazyk": "sk",
+          "text": "Vymyslený deň dobrých príkladov",
+          "stav": "publikovane",
+          "povod": "vlastny",
+          "metoda": "clovek"
+        },
+        {
+          "jazyk": "cs",
+          "text": "Vymyšlený den dobrých příkladů",
+          "stav": "publikovane",
+          "povod": "preklad",
+          "metoda": "ai+clovek",
+          "preklad": {
+            "z": "sk",
+            "prekladatel": "redakcia",
+            "druh": "doslovny",
+            "skratene": false,
+            "kontrola": {
+              "vysledok": "bez-chraneneho",
+              "datum": "2026-12-01"
+            }
+          }
+        },
+        {
+          "jazyk": "en",
+          "text": "Invented Day of Good Examples",
+          "stav": "publikovane",
+          "povod": "preklad",
+          "metoda": "ai+clovek",
+          "preklad": {
+            "z": "sk",
+            "prekladatel": "redakcia",
+            "druh": "doslovny",
+            "skratene": false,
+            "kontrola": {
+              "vysledok": "bez-chraneneho",
+              "datum": "2026-12-01"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "pran-ukazka-1",
+      "typ": "pranostika",
+      "stav": "publikovane",
+      "original": {
+        "jazyk": "sk",
+        "text": "Keď na ukážku mrzne, na skúšku sa roztopí.",
+        "stav": "publikovane",
+        "povod": "ludova",
+        "metoda": "clovek",
+        "dielo": "dielo-ukazka"
+      },
+      "preklady": [
+        {
+          "jazyk": "cs",
+          "text": "Když na ukázku mrzne, na zkoušku roztaje.",
+          "stav": "publikovane",
+          "povod": "preklad",
+          "metoda": "ai+clovek",
+          "preklad": {
+            "z": "sk",
+            "prekladatel": "redakcia",
+            "druh": "doslovny",
+            "skratene": false,
+            "kontrola": {
+              "vysledok": "bez-chraneneho",
+              "datum": "2026-12-01"
+            }
+          }
+        },
+        {
+          "jazyk": "en",
+          "text": "Frost for show, thaw for trial.",
+          "stav": "publikovane",
+          "povod": "preklad",
+          "metoda": "ai+clovek",
+          "preklad": {
+            "z": "sk",
+            "prekladatel": "redakcia",
+            "druh": "volny",
+            "skratene": false,
+            "kontrola": {
+              "vysledok": "bez-chraneneho",
+              "datum": "2026-12-01"
+            }
+          }
+        }
+      ],
+      "vazby": [
+        {
+          "typ": "den",
+          "mesiac": 12,
+          "den": 4,
+          "kalendar": "gregoriansky"
+        }
+      ]
+    },
+    {
+      "id": "pran-ukazka-2",
+      "typ": "pranostika",
+      "stav": "publikovane",
+      "original": {
+        "jazyk": "la",
+        "text": "Nix ficta non liquescit.",
+        "stav": "publikovane",
+        "povod": "ludova",
+        "metoda": "clovek",
+        "dielo": "dielo-ukazka-la"
+      },
+      "preklady": [
+        {
+          "jazyk": "sk",
+          "text": "Vymyslený sneh sa netopí.",
+          "stav": "publikovane",
+          "povod": "preklad",
+          "metoda": "ai+clovek",
+          "preklad": {
+            "z": "la",
+            "prekladatel": "redakcia",
+            "druh": "doslovny",
+            "skratene": false,
+            "kontrola": {
+              "vysledok": "bez-chraneneho",
+              "datum": "2026-12-01"
+            }
+          }
+        },
+        {
+          "jazyk": "cs",
+          "text": "Vymyšlený sníh netaje.",
+          "stav": "publikovane",
+          "povod": "preklad",
+          "metoda": "ai+clovek",
+          "preklad": {
+            "z": "la",
+            "prekladatel": "redakcia",
+            "druh": "doslovny",
+            "skratene": false,
+            "kontrola": {
+              "vysledok": "bez-chraneneho",
+              "datum": "2026-12-01"
+            }
+          }
+        },
+        {
+          "jazyk": "en",
+          "text": "Invented snow never melts.",
+          "stav": "publikovane",
+          "povod": "preklad",
+          "metoda": "ai+clovek",
+          "preklad": {
+            "z": "la",
+            "prekladatel": "redakcia",
+            "druh": "doslovny",
+            "skratene": false,
+            "kontrola": {
+              "vysledok": "bez-chraneneho",
+              "datum": "2026-12-01"
+            }
+          }
+        }
+      ],
+      "vazby": [
+        {
+          "typ": "den",
+          "mesiac": 12,
+          "den": 1,
+          "kalendar": "gregoriansky"
+        }
+      ]
+    },
+    {
+      "id": "pran-ukazka-3",
+      "typ": "pranostika",
+      "stav": "publikovane",
+      "original": {
+        "jazyk": "de",
+        "text": "Probewinter, Probesommer.",
+        "stav": "publikovane",
+        "povod": "ludova",
+        "metoda": "clovek",
+        "dielo": "dielo-ukazka"
+      },
+      "preklady": [
+        {
+          "jazyk": "sk",
+          "text": "Aká zima na skúšku, také leto na skúšku.",
+          "stav": "publikovane",
+          "povod": "preklad",
+          "metoda": "ai+clovek",
+          "preklad": {
+            "z": "de",
+            "prekladatel": "redakcia",
+            "druh": "volny",
+            "skratene": false,
+            "kontrola": {
+              "vysledok": "bez-chraneneho",
+              "datum": "2026-12-01"
+            }
+          }
+        },
+        {
+          "jazyk": "cs",
+          "text": "Jaká zima na zkoušku, takové léto na zkoušku.",
+          "stav": "publikovane",
+          "povod": "preklad",
+          "metoda": "ai+clovek",
+          "preklad": {
+            "z": "de",
+            "prekladatel": "redakcia",
+            "druh": "volny",
+            "skratene": false,
+            "kontrola": {
+              "vysledok": "bez-chraneneho",
+              "datum": "2026-12-01"
+            }
+          }
+        },
+        {
+          "jazyk": "en",
+          "text": "Trial winter, trial summer.",
+          "stav": "publikovane",
+          "povod": "preklad",
+          "metoda": "ai+clovek",
+          "preklad": {
+            "z": "de",
+            "prekladatel": "redakcia",
+            "druh": "doslovny",
+            "skratene": false,
+            "kontrola": {
+              "vysledok": "bez-chraneneho",
+              "datum": "2026-12-01"
+            }
+          }
+        }
+      ],
+      "vazby": [
+        {
+          "typ": "mesiac",
+          "mesiac": 12
+        }
+      ]
+    },
+    {
+      "id": "pris-ukazka",
+      "typ": "prislovie",
+      "stav": "publikovane",
+      "original": {
+        "jazyk": "sk",
+        "text": "Dobrý príklad tri vysvetlenia nahradí.",
+        "stav": "publikovane",
+        "povod": "ludova",
+        "metoda": "clovek",
+        "dielo": "dielo-ukazka"
+      },
+      "preklady": [
+        {
+          "jazyk": "cs",
+          "text": "Dobrý příklad tři vysvětlení nahradí.",
+          "stav": "publikovane",
+          "povod": "preklad",
+          "metoda": "ai+clovek",
+          "preklad": {
+            "z": "sk",
+            "prekladatel": "redakcia",
+            "druh": "doslovny",
+            "skratene": false,
+            "kontrola": {
+              "vysledok": "bez-chraneneho",
+              "datum": "2026-12-01"
+            }
+          }
+        },
+        {
+          "jazyk": "en",
+          "text": "One good example replaces three explanations.",
+          "stav": "publikovane",
+          "povod": "preklad",
+          "metoda": "ai+clovek",
+          "preklad": {
+            "z": "sk",
+            "prekladatel": "redakcia",
+            "druh": "doslovny",
+            "skratene": false,
+            "kontrola": {
+              "vysledok": "bez-chraneneho",
+              "datum": "2026-12-01"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "rada-ukazka",
+      "typ": "rada",
+      "stav": "publikovane",
+      "tvary": {
+        "spravne": [
+          "na ukážku"
+        ],
+        "nespravne": [
+          "na ukášku"
+        ]
+      },
+      "vysvetlenie": [
+        {
+          "jazyk": "sk",
+          "text": [
+            {
+              "type": "text",
+              "text": "Ukážková rada: slovo ukážka píšeme s ž, lebo je od slovesa ukázať – ukážem. Pred k znie ako š, píšeme ho však podľa pôvodu."
+            }
+          ],
+          "stav": "publikovane",
+          "povod": "vlastny",
+          "metoda": "clovek"
+        },
+        {
+          "jazyk": "cs",
+          "text": [
+            {
+              "type": "text",
+              "text": "Ukázková rada: slovo ukážka se ve slovenštině píše se ž, protože je odvozené od slovesa ukázať – ukážem."
+            }
+          ],
+          "stav": "publikovane",
+          "povod": "preklad",
+          "metoda": "ai+clovek",
+          "preklad": {
+            "z": "sk",
+            "prekladatel": "redakcia",
+            "druh": "doslovny",
+            "skratene": false,
+            "kontrola": {
+              "vysledok": "bez-chraneneho",
+              "datum": "2026-12-01"
+            }
+          }
+        },
+        {
+          "jazyk": "en",
+          "text": [
+            {
+              "type": "text",
+              "text": "A sample tip: the Slovak word ukážka (sample) keeps its ž because it comes from the verb ukázať – ukážem (to show)."
+            }
+          ],
+          "stav": "publikovane",
+          "povod": "preklad",
+          "metoda": "ai+clovek",
+          "preklad": {
+            "z": "sk",
+            "prekladatel": "redakcia",
+            "druh": "doslovny",
+            "skratene": false,
+            "kontrola": {
+              "vysledok": "bez-chraneneho",
+              "datum": "2026-12-01"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "cit-ukazka",
+      "typ": "citat",
+      "stav": "publikovane",
+      "original": {
+        "jazyk": "la",
+        "text": "Exempla docent, ficta delectant.",
+        "stav": "publikovane",
+        "povod": "volne-dielo",
+        "metoda": "clovek",
+        "dielo": "dielo-ukazka-la"
+      },
+      "preklady": [
+        {
+          "jazyk": "sk",
+          "text": "Príklady učia, vymyslené tešia.",
+          "stav": "publikovane",
+          "povod": "preklad",
+          "metoda": "ai+clovek",
+          "preklad": {
+            "z": "la",
+            "prekladatel": "redakcia",
+            "druh": "doslovny",
+            "skratene": false,
+            "kontrola": {
+              "vysledok": "bez-chraneneho",
+              "datum": "2026-12-01"
+            }
+          }
+        },
+        {
+          "jazyk": "cs",
+          "text": "Příklady učí, vymyšlené těší.",
+          "stav": "publikovane",
+          "povod": "preklad",
+          "metoda": "ai+clovek",
+          "preklad": {
+            "z": "la",
+            "prekladatel": "redakcia",
+            "druh": "doslovny",
+            "skratene": false,
+            "kontrola": {
+              "vysledok": "bez-chraneneho",
+              "datum": "2026-12-01"
+            }
+          }
+        },
+        {
+          "jazyk": "en",
+          "text": "Examples teach, invented ones delight.",
+          "stav": "publikovane",
+          "povod": "preklad",
+          "metoda": "ai+clovek",
+          "preklad": {
+            "z": "la",
+            "prekladatel": "redakcia",
+            "druh": "doslovny",
+            "skratene": false,
+            "kontrola": {
+              "vysledok": "bez-chraneneho",
+              "datum": "2026-12-01"
+            }
+          }
+        }
+      ],
+      "autor": {
+        "meno": "Auctor Fictus"
+      },
+      "pramen": "Liber exemplorum fictorum, p. 7",
+      "rok": 1649
+    },
+    {
+      "id": "otazka-ukazka",
+      "typ": "otazka",
+      "stav": "publikovane",
+      "vazba": "os-ukazka-1",
+      "znenia": [
+        {
+          "jazyk": "sk",
+          "stav": "publikovane",
+          "povod": "vlastny",
+          "metoda": "clovek",
+          "zadanie": "Koľko románov napísala vymyslená spisovateľka z dnešných výročí?",
+          "odpoved": "Päť",
+          "nespravne": [
+            "Dva",
+            "Sedem"
+          ],
+          "vysvetlenie": [
+            {
+              "type": "text",
+              "text": "Všetkých päť existuje len v tejto ukážke."
+            }
+          ]
+        },
+        {
+          "jazyk": "cs",
+          "stav": "publikovane",
+          "povod": "preklad",
+          "metoda": "ai+clovek",
+          "zadanie": "Kolik románů napsala vymyšlená spisovatelka z dnešních výročí?",
+          "odpoved": "Pět",
+          "nespravne": [
+            "Dva",
+            "Sedm"
+          ],
+          "vysvetlenie": [
+            {
+              "type": "text",
+              "text": "Všech pět existuje jen v této ukázce."
+            }
+          ]
+        },
+        {
+          "jazyk": "en",
+          "stav": "publikovane",
+          "povod": "preklad",
+          "metoda": "ai+clovek",
+          "zadanie": "How many novels did the invented writer from today’s anniversaries write?",
+          "odpoved": "Five",
+          "nespravne": [
+            "Two",
+            "Seven"
+          ],
+          "vysvetlenie": [
+            {
+              "type": "text",
+              "text": "All five exist only in this sample."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "anek-ukazka",
+      "typ": "anekdota",
+      "stav": "publikovane",
+      "podla": "Vymyslená kniha anekdot. Ukážkovo, 1848, s. 3",
+      "texty": [
+        {
+          "jazyk": "sk",
+          "text": [
+            {
+              "type": "text",
+              "text": "Vymyslený profesor sa pýta žiaka: „Čo je to ukážka?“ Žiak sa zamyslí, vstane, ukloní sa a zase si sadne. „To bola ona,“ povie."
+            }
+          ],
+          "stav": "publikovane",
+          "povod": "vlastny",
+          "metoda": "clovek"
+        },
+        {
+          "jazyk": "cs",
+          "text": [
+            {
+              "type": "text",
+              "text": "Vymyšlený profesor se ptá žáka: „Co je to ukázka?“ Žák se zamyslí, vstane, ukloní se a zase si sedne. „To byla ona,“ řekne."
+            }
+          ],
+          "stav": "publikovane",
+          "povod": "preklad",
+          "metoda": "ai+clovek",
+          "preklad": {
+            "z": "sk",
+            "prekladatel": "redakcia",
+            "druh": "doslovny",
+            "skratene": false,
+            "kontrola": {
+              "vysledok": "bez-chraneneho",
+              "datum": "2026-12-01"
+            }
+          }
+        },
+        {
+          "jazyk": "en",
+          "text": [
+            {
+              "type": "text",
+              "text": "An invented professor asks a pupil: “What is a sample?” The pupil thinks, stands up, bows and sits down again. “That was one,” he says."
+            }
+          ],
+          "stav": "publikovane",
+          "povod": "preklad",
+          "metoda": "ai+clovek",
+          "preklad": {
+            "z": "sk",
+            "prekladatel": "redakcia",
+            "druh": "doslovny",
+            "skratene": false,
+            "kontrola": {
+              "vysledok": "bez-chraneneho",
+              "datum": "2026-12-01"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "rozpis": []
+}

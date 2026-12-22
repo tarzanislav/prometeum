@@ -443,6 +443,10 @@ describe('overenie kontextu / context validation', () => {
     bad({ assets: { css: [ASSET_CSS], pisma: [ASSET_CSS] } });
     bad({ assets: { css: [ASSET_PISMO], pisma: [] } });
     bad({ denne: {} });
+    bad({ denne: undefined });
+    bad({ suborDna: '/o/x.webp' });
+    for (const odkazDnes of ['dnes', '//evil.example/', 'https://evil.example/', '/dnes', '/dnes/?a=1', '/dnes/#x', '/dnes/#s-', '/dnes/#s-a b', '/dnes/#s-a#s-b', 7]) bad({ odkazDnes });
+    bad({ vzhlad: { hlavicka: 'stranka', lista: 'tlmeny', den: 1, pata: 'tmavy', kategorie: 6 } });
     bad({ vzhlad: null });
     bad({ vzhlad: { hlavicka: 'stranka', lista: null, pata: 'tmavy', kategorie: 9 } });
     bad({ vzhlad: { hlavicka: 'kat-6', lista: null, pata: 'tmavy', kategorie: 6 } });

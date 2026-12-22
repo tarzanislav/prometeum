@@ -251,6 +251,16 @@ async function tlac(vstup: VstupTlace, moznosti: MoznostiTlace, chyby: Chyby): P
   const assets = moznosti.assets ?? ASSETS;
   const vykresliStranku = moznosti.vykresliStranku ?? renderPortalPage;
   const vykresli404 = moznosti.vykresli404 ?? renderPortalNotFound;
+  // Odkaz „Dnes v Prometeu“ v lište (ADR-0019): prvá stránka so sekciou `dnes`; jej kotva ostáva aj bez údajov dňa.
+  // The bar links the first page with a `dnes` section; its anchor exists even without daily data.
+  const odkazDnes = (jazyk: Language): string | null => {
+    for (const { id, obsah } of overene.stranky) {
+      const sekcia = obsah.sekcie.find(({ typ }) => typ === 'dnes');
+      const cesta = sekcia === undefined ? null : cestaStranky(id, jazyk);
+      if (cesta !== null) return sekcia?.id === undefined ? cesta : `${cesta}#s-${sekcia.id}`;
+    }
+    return null;
+  };
   const kontext = (jazyk: Language, jazykoveVerzie: readonly JazykovaVerzia[], dotaz: (q: Query) => ReturnType<PortalRenderContext['dotaz']>, navigacia: PortalRenderContext['navigacia']): PortalRenderContext =>
     Object.freeze({
       portal: Object.freeze({ slug: portal.slug, domena: moznosti.domena }),
@@ -266,7 +276,9 @@ async function tlac(vstup: VstupTlace, moznosti: MoznostiTlace, chyby: Chyby): P
       resolveFile,
       dotaz,
       navigacia,
+      // Varianty dní s výsledkom vyberDna() pribudnú s manifestom v2 (ADR-0019, bod 3). / Day variants come later.
       denne: null,
+      odkazDnes: odkazDnes(jazyk),
       vzhlad,
     });
 
