@@ -398,16 +398,18 @@ function readNotFound(issues: Issues, value: unknown, portal: Portal): Manifest[
 }
 
 /**
- * Varianty dní: najprv počty (dni aj všetky položky spolu), až potom prechod. Deň musí byť v okne tlače a cesta musí byť
+ * Varianty dní: najprv typy a počty (dni aj všetky položky spolu), až potom prechod. Deň musí byť v okne tlače a cesta musí byť
  * stránka zo `subory` – nie 404 ani objekt. Volá sa, len keď platí čas tlače aj `subory`.
- * Day variants: counts first, then every entry; a day must lie in the print window and a path must be a page of `subory`.
+ * Day variants: types and counts first, then every entry; a day must lie in the print window and a path must be a page of `subory`.
  */
 function readDays(issues: Issues, value: unknown, vytlacene: string, subory: ManifestV2['subory']): ManifestV2['dni'] | undefined {
   const input = asObject(issues, value, '/dni');
   if (!input) return undefined;
-  const dni = Object.entries(input);
-  if (dni.length > LIMITY_TLACE.dni) return issues.report('/dni', 'manifest.tooManyDays');
-  const poloziek = dni.reduce((spolu, [, polozky]) => spolu + Object.keys(Object(polozky) as object).length, 0);
+  const kluce = Object.keys(input);
+  if (kluce.length > LIMITY_TLACE.dni) return issues.report('/dni', 'manifest.tooManyDays');
+  // Typ dňa sa overí pred počítaním: reťazec či pole by dali kľúč na každý znak a prvok (Strážca N1). / Type first.
+  const dni = kluce.map((den) => [den, asObject(issues, input[den], pointer('/dni', den)) ?? {}] as const);
+  const poloziek = dni.reduce((spolu, [, polozky]) => spolu + Object.keys(polozky).length, 0);
   if (poloziek > LIMITY_TLACE.polozkyDni) return issues.report('/dni', 'manifest.tooManyDayEntries');
   const okno = oknoTlace(vytlacene);
   const out = Object.create(null) as Record<string, Readonly<Record<string, PolozkaManifestu>>>;
@@ -415,7 +417,7 @@ function readDays(issues: Issues, value: unknown, vytlacene: string, subory: Man
     const path = pointer('/dni', den);
     if (!okno.includes(den)) issues.report(path, 'manifest.dayOutOfWindow');
     const varianty = Object.create(null) as Record<string, PolozkaManifestu>;
-    for (const [cesta, polozka] of Object.entries(asObject(issues, polozky, path) ?? {})) {
+    for (const [cesta, polozka] of Object.entries(polozky)) {
       const miesto = pointer(path, cesta);
       const entry = readEntry(issues, polozka, miesto);
       if (subory[cesta]?.typ !== 'html') issues.report(miesto, 'manifest.dayPageUnknown');

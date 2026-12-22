@@ -18,7 +18,7 @@ Poradie nemeň a kroky nespájaj do jedného dňa.
 1. Počkaj, kým koordinátor potvrdí, že krok 1 beží na ostrom webe.
 2. V správe zapni tlač dní **pre jeden portál** (knižnica).
 3. Po 2 minútach otvor úvod a stránku „Dnes v Prometeu“ v slovenčine, češtine aj angličtine. Majú vyzerať ako predtým.
-4. Ak sa ukáže „Stránka je dočasne nedostupná“, tlač dní hneď vypni a napíš koordinátorovi.
+4. Ak sa ukáže „Stránka je dočasne nedostupná“, vypni tlač dní, **daj portál vytlačiť znova** a napíš koordinátorovi. Samotné vypnutie nestačí.
 5. Nechaj to bežať aspoň dva dni. Správa má každý deň pridať nový deň na koniec okna.
 
 **Krok 3 – web začne dni ukazovať.**
@@ -43,6 +43,6 @@ Poradie nemeň a kroky nespájaj do jedného dňa.
 |---|---|---|
 | krok 3 → krok 1 | Cloudflare → `prometeum-verejna` → **Deployments** → verzia z kroku 1 → **Rollback** | bezpečné kedykoľvek; napíš koordinátorovi, aby zmenu vrátil aj v kóde – inak ju ďalšie nasadenie zapne späť |
 | krok 2 → krok 1 | v správe vypni tlač dní a daj portály vytlačiť znova | – |
-| pred krok 1 | **najprv** v správe vypni tlač dní a vytlač znova **všetky** portály, až potom **Rollback** na staršiu verziu | staršia verzia nový manifest nepozná: portál by najviac 24 hodín ukazoval staré kópie a potom hlásil nedostupnosť |
+| pred krok 1 | **najprv** v správe vypni tlač dní a vytlač znova **všetky** portály, až potom **Rollback** na staršiu verziu | staršia verzia nový manifest nepozná: portál by vo väčšine miest **hneď** hlásil nedostupnosť |
 
 Každý krok, vypnutie aj návrat zapíš do denníka v [zona.md](zona.md) (kap. 10): dátum, čo a prečo.

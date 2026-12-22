@@ -176,6 +176,11 @@ describe('checkOutput()', () => {
     assert.deepEqual(chyby({ dni: { [D]: { '/': variant(D).replace('</main>', `<time class="x den-variantu" datetime="${E}">x</time></main>`) } } }), [{ objekt: '/', code: 'html.dayMismatch', den: D }]);
     assert.deepEqual(chyby({ dni: { [D]: { '/cs/': variant(D) } } }), [{ objekt: '/cs/', code: 'html.language', den: D }]);
     assert.deepEqual(chyby({ html: { '/': variant(D), '/cs/': stranka('cs'), '/en/': stranka('en'), '/novinky/': stranka('sk') } }), [{ objekt: '/', code: 'html.dayMismatch' }]);
+    // Značka bez datetime je v základe chyba tiež (Strážca N4). / A mark without a date is no base page either.
+    for (const cesta of ['/', '/novinky/']) {
+      const html = { '/': stranka('sk'), '/cs/': stranka('cs'), '/en/': stranka('en'), '/novinky/': stranka('sk') };
+      assert.deepEqual(chyby({ html: { ...html, [cesta]: stranka('sk').replace('</main>', '<time class="den-variantu">x</time></main>') } }), [{ objekt: cesta, code: 'html.dayMismatch' }], cesta);
+    }
     // Bežný dátum v texte dňom variantu nie je. / An ordinary date is no day marker.
     assert.deepEqual(chyby({ dni: { [D]: { '/': variant(D).replace('</main>', `<time datetime="${E}">x</time></main>`) } } }), []);
     const v = vystup({ dni: { [D]: { '/': variant(D) } } });

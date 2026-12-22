@@ -2,7 +2,7 @@
 // testy s deterministickým generátorom (nepriateľské cesty nikdy nevrátia nič mimo manifestu – T22).
 // Manifest v1 and v2 and path resolution: every issue code, canonical paths, redirects and property tests.
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
+import { describe, it, mock } from 'node:test';
 import {
   LIMITY_TLACE, MANIFEST_ISSUE_CODES, PRAVIDLA_VYBERU, REGISTRY_LIMITS, TYPY_OBSAHU, TYPY_SUBOROV, cestaObjektu, jeCestaStranky, jeKlucTlace, klucManifestu, klucObjektu,
   limitTypu, oknoTlace, parseManifest, resolvePath, uvodJazyka,
@@ -298,6 +298,39 @@ describe('parseManifest() – day variants, schema 2 (ADR-0019)', () => {
     });
     assert.ok(parseManifest(polozky(LIMITY_TLACE.polozkyDni, { ...variant, velkost: 1 }), { portal: portal(), domena: DOMENA }).ok);
     assert.deepEqual(chyby(polozky(LIMITY_TLACE.polozkyDni + 1, zle)), ['/dni manifest.tooManyDayEntries']);
+  });
+
+  // Strážca N1: kľúče reťazca či poľa sú jeho znaky a prvky – desaťtisíce by minuli strop CPU skôr, než sa overí typ.
+  // Počítajú sa vypísané kľúče, nie čas. / Counts listed keys, not time: a long string or array must never be listed.
+  it('checks the type of a day before listing its entries', () => {
+    const dlhe: [string, unknown][] = [['reťazec', 'x'.repeat(250_000)], ['pole', Array.from({ length: 120_000 }, () => 0)]];
+    for (const [co, den] of dlhe) {
+      const text = d((_, v) => { v['dni'] = { '2026-12-04': den, '2026-12-05': { '/': variant } }; });
+      assert.ok(text.length <= LIMITY_TLACE.manifest, co);
+      let klucov = 0;
+      const pocitadla = (['keys', 'entries', 'values', 'getOwnPropertyNames'] as const).map((meno) => {
+        const povodna = Object[meno] as (o: object) => unknown[];
+        return mock.method(Object, meno, (o: object) => {
+          const zoznam = povodna(o);
+          klucov += zoznam.length;
+          return zoznam;
+        });
+      });
+      const ownKeys = Reflect.ownKeys;
+      const vlastne = mock.method(Reflect, 'ownKeys', (o: object) => {
+        const zoznam = ownKeys(o);
+        klucov += zoznam.length;
+        return zoznam;
+      });
+      let vysledok: string[];
+      try {
+        vysledok = chyby(text);
+      } finally {
+        for (const pocitadlo of [...pocitadla, vlastne]) pocitadlo.mock.restore();
+      }
+      assert.deepEqual(vysledok, ['/dni/2026-12-04 type.notObject'], co);
+      assert.ok(klucov > 0 && klucov < 200, `${co}: ${klucov} vypísaných kľúčov`);
+    }
   });
 
   it('oknoTlace(): fifteen Bratislava days across months, years and leap days', () => {
