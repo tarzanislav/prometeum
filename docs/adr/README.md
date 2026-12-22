@@ -17,7 +17,7 @@ Each significant decision has one short record, written in Slovak with an Englis
 | [0010](0010-nastroje-m1.md) | Nástroje a štruktúra kódu pre M1 (TypeScript 7, `node:test`, jadro bez závislostí) | navrhnuté |
 | [0011](0011-blokovy-model-v1.md) | Blokový model obsahu v1 a renderer (schéma, overenie vstupu, escapovanie, typografia) | navrhnuté |
 | [0012](0012-dizajnove-tokeny-v1.md) | Dizajnové tokeny v1 – OKLCH, témy a kontrola kontrastu | navrhnuté |
-| [0013](0013-register-portalov-a-smerovanie.md) | Register portálov a smerovanie verejnej časti (statická brána + Worker pre subdomény; portál, www, 404; hlavičky v kóde) | prijaté, čiastočne nahradené 0016, 0017 |
+| [0013](0013-register-portalov-a-smerovanie.md) | Register portálov a smerovanie verejnej časti (statická brána + Worker pre subdomény; portál, www, 404; hlavičky v kóde) | prijaté, čiastočne nahradené 0016, 0017, 0022 |
 | [0014](0014-tema-sablony.md) | Téma šablóny ako dáta (enumy a čísla v rozsahoch, povrchy, kategórie, kontrola kontrastu vo všetkých témach; vzor Lýceum) | navrhnuté |
 | [0015](0015-stranka-zo-sekcii.md) | Stránka zo sekcií a údaje webu (register rozložení v1, sloty, lokalizované texty, odkazy a kotvy, hlavička a päta) | navrhnuté |
 | [0016](0016-tlac-do-r2-a-verejne-citanie.md) | Tlač do R2 a verejné čítanie (objekty podľa hashu a manifest portálu, brána tlače, cesta → položka v jadre, R2 len `get`, Cache API podľa hostiteľa, záloha a 503, jazyk v ceste) | navrhnuté, čiastočne nahradené 0019, 0022, 0023 |
@@ -25,9 +25,9 @@ Each significant decision has one short record, written in Slovak with an Englis
 | [0018](0018-dodavatelsky-retazec-v2.md) | Dodávateľský reťazec v2 (zakázané konfigurácie AI nástrojov a IDE, kontrola `wrangler.jsonc` a workflowov v CI) | navrhnuté |
 | [0019](0019-dnes-v-prometeu.md) | Dnes v Prometeu – kalendárny obsah (spoločné dáta platformy v D1 mimo repozitára, dátumy s presnosťou a kalendárom, väzby pranostík, deterministický výber v jadre, varianty dňa 14 dní dopredu v manifeste v2, Worker vyberá podľa hodín, licencie a pôvod) | navrhnuté |
 | [0020](0020-laboratorium-prometea.md) | Laboratórium Prometea (testy záťaže a útokov len na vlastné portály, zatiaľ lokálne vo workerd; poistka rozsahu, vlastný generátor, rýchla sada v CI, skript `lab`, základ +10 %, model nákladov T35) | navrhnuté |
-| [0021](0021-sprava-a-prihlasenie.md) | Správa a prihlásenie (samostatný Worker za Accessom, vlastné overenie JWT, hardvérové kľúče v oddelenom Workeri, čerstvé a jednorazové potvrdenie, same-site a CSRF, CSP s Trusted Types, jedna brána práv) | navrhnuté |
-| [0022](0022-databazy-zverejnenie-zalohy.md) | Databázy, zverejnenie a zálohy (D1 platformy a každého portálu, verzie a súbeh, čítač R2 pred prvým zápisom, podpísaný manifest s číslom, pripraviť – pozrieť – dotknúť sa – zapísať, zálohy a skúška obnovy, plán PR) | navrhnuté |
-| [0023](0023-casopis-na-webe.md) | Časopis na webe (typ `pdf` prúdom do 10 MiB, nikdy vo vyhľadávačoch, fotky žiakov len v PDF, stránka čísla a jeho textová podoba, ručné zverejnenie podpisujúcim nástrojom ešte pred správou) | navrhnuté |
+| [0021](0021-sprava-a-prihlasenie.md) | Správa a prihlásenie (samostatný Worker za Accessom, vlastné overenie JWT, hardvérové kľúče v oddelenom Workeri, dotyk viazaný na akciu, nový kľúč len s kódom obnovy, same-site a CSRF, jedna rola a jedna brána práv) | navrhnuté |
+| [0022](0022-databazy-zverejnenie-zalohy.md) | Databázy, zverejnenie a zálohy (D1 platformy a každého portálu, verzie a súbeh, čítač R2 pred prvým zápisom, podpísaný manifest s kľúčmi správy, stiahnutý obsah sa nevráti, zálohy a skúška obnovy, plán PR) | navrhnuté |
+| [0023](0023-casopis-na-webe.md) | Časopis na webe (ručné zverejnenie pred správou, typ `pdf` do 10 MiB overený skôr, než sa podá, nikdy vo vyhľadávačoch, fotky žiakov len v PDF) | navrhnuté |
 
 ## Šablóna
 ```
