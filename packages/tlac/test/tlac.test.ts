@@ -53,6 +53,8 @@ describe('tlacPortal() – output', () => {
     const keys = [...result.objekty.keys()];
     assert.equal(keys.at(-1), 'kniznica/manifest.json');
     for (const key of keys.slice(0, -1)) assert.match(key, /^kniznica\/o\/[0-9a-f]{64}\.(html|css|png)$/);
+    // Kanonický JSON – Worker iný tvar odmietne (K1-N4). / Canonical JSON, the only form the Worker accepts.
+    assert.equal(new TextDecoder().decode(result.objekty.get('kniznica/manifest.json')), JSON.stringify(JSON.parse(result.manifest)));
     const m = manifest(result);
     const pages = Object.keys(m.subory).filter((cesta) => m.subory[cesta]?.typ === 'html').sort();
     assert.deepEqual(pages, [
@@ -188,7 +190,7 @@ describe('tlacPortal() – the print gate and failures (nothing or everything)',
     const css = text(real, Object.keys(manifest(real).subory).find((cesta) => cesta.endsWith('.css')) ?? '');
     assert.match(css, /^\/\* Prometeum – téma „lyceum“/);
     assert.deepEqual(await chyby(vstup(), moznosti({ vykresli404: () => { throw new Error('x'); } })), ['vystup /nenajdene/sk render.failed', 'vystup /nenajdene/cs render.failed', 'vystup /nenajdene/en render.failed']);
-    assert.deepEqual(await chyby(vstup(), moznosti({ vykresli404: (jazyk, kontext) => vykresli404(jazyk, kontext).replace(' content="noindex"', ' content="all"') })).then((list) => [...new Set(list.map((c) => c.split(' ').at(-1)))]), ['html.noindex']);
+    assert.deepEqual(await chyby(vstup(), moznosti({ vykresli404: (jazyk, kontext) => vykresli404(jazyk, kontext).replace(' content="noindex"', ' content="all"') })).then((list) => [...new Set(list.map((c) => c.split(' ').at(-1)))]), ['html.attributeValue', 'html.noindex']);
   });
 
   it('reports every invalid input file with its name and never returns a partial output', async () => {

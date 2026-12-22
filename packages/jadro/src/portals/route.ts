@@ -55,6 +55,11 @@ const SHARED_FILE = /^\/(?:favicon\.svg|assets\/[a-z0-9][a-z0-9-]*(?:\.[a-z0-9]+
 const SAFE_PATH = /^\/[\x21-\x7e]*$/;
 const SAFE_SEARCH = /^(?:\?[\x21-\x7e]*)?$/;
 
+/** Adresa do presmerovania na pôvod `https://<hostiteľ>`. / A redirect target on `https://<host>`. */
+function absolute(host: string, pathname: string, search: string): string {
+  return `https://${host}${SAFE_PATH.test(pathname) && SAFE_SEARCH.test(search) ? `${pathname}${search}` : '/'}`;
+}
+
 const MISDIRECTED: Route = record({ kind: 'misdirected' });
 const METHOD_NOT_ALLOWED: Route = record({ kind: 'methodNotAllowed' });
 const GATEWAY: Route = record({ kind: 'gateway' });
@@ -94,8 +99,9 @@ function preparing(portal: Portal, pathname: string): Route {
 
 /**
  * Rozhodne, čo verejná časť podá. Poradie: cudzí hostiteľ → metóda → doména platformy (brána) → www →
- * security.txt (presmerovanie na doménu platformy) → robots.txt → spoločné súbory → portál z registra → 404.
- * Vyhradené a neznáme mená dostanú tú istú 404 ako neexistujúca cesta, takže odpoveď neprezradí, čo existuje.
+ * security.txt (presmerovanie na doménu platformy) → nekanonický tvar hostiteľa portálu (301, ADR-0013) → robots.txt →
+ * spoločné súbory → portál z registra → 404. Vyhradené a neznáme mená dostanú tú istú 404 ako neexistujúca cesta –
+ * aj s portom či bodkou na konci –, takže odpoveď neprezradí, čo existuje.
  * Decides what the public site serves; reserved and unknown names get the same 404 as a missing path.
  */
 export function routeRequest(request: RouteRequest, registry: PortalRegistry, domain: string): Route {
@@ -104,14 +110,15 @@ export function routeRequest(request: RouteRequest, registry: PortalRegistry, do
   if (!(ALLOWED_METHODS as readonly string[]).includes(request.method)) return METHOD_NOT_ALLOWED;
   if (host.kind === 'apex') return GATEWAY;
   const { pathname, search } = request;
-  if (host.label === WWW) {
-    const target = SAFE_PATH.test(pathname) && SAFE_SEARCH.test(search) ? `${pathname}${search}` : '/';
-    return redirect(`https://${domain}${target}`);
-  }
+  if (host.label === WWW) return redirect(absolute(domain, pathname, search));
   if (pathname === SECURITY_TXT_PATH) return redirect(`https://${domain}${SECURITY_TXT_PATH}`);
+  const portal = isReservedName(host.label) ? undefined : findPortal(registry, host.label);
+  // Bodka na konci či port je pre prehliadač iný pôvod (vlastné úložisko, HSTS): známy portál má jedinú adresu.
+  // A trailing dot or a port is another origin for a browser, so a known portal answers on one address only.
+  const canonical = `${host.label}.${domain}`;
+  if (portal !== undefined && request.host.toLowerCase() !== canonical) return redirect(absolute(canonical, pathname, search));
   if (pathname === ROBOTS_TXT_PATH) return ROBOTS;
   if (SHARED_FILE.test(pathname)) return SHARED;
-  const portal = isReservedName(host.label) ? undefined : findPortal(registry, host.label);
   if (portal === undefined) return notFound(pathname);
   return portal.status === 'published' ? record({ kind: 'published', portal }) : preparing(portal, pathname);
 }
