@@ -44,6 +44,7 @@ export const en = {
   'daily.died': 'died {$year}',
   'daily.year.about': 'c. {$year}',
   'daily.year.century': '{$ordinal} century',
+  'daily.year.centuryAd': '{$ordinal} century AD',
   'daily.year.bc': '{$year} BC',
   'daily.year.ad': 'AD {$year}',
   'daily.note.exact': 'Exact date: {$date}.',

@@ -44,6 +44,7 @@ export const cs = {
   'daily.died': 'zemř. {$year}',
   'daily.year.about': 'kolem {$year}',
   'daily.year.century': '{$ordinal} století',
+  'daily.year.centuryAd': '{$ordinal} století po Kr.',
   'daily.year.bc': '{$year} př. Kr.',
   'daily.year.ad': '{$year} po Kr.',
   'daily.note.exact': 'Přesné datum: {$date}.',

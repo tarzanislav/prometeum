@@ -43,6 +43,7 @@ import {
   denZo,
   dlhyDatum,
   inyDen,
+  jednaBodka,
   nazovJazyka,
   poradove,
   rokText,
@@ -154,7 +155,7 @@ class Uvedenie {
     const diela = [...this.#diela];
     const zdroje = diela.length === 0 ? [] : [t(this.#s, diela.length === 1 ? 'daily.credit.source.one' : 'daily.credit.source.other', { works: diela.join('; ') })];
     const redakcia = this.#redakciaZ.size === 0 ? [] : [veta(t(this.#s, 'daily.credit.editors', { from: zoznam(this.#s.jazyk, [...this.#redakciaZ]) }))];
-    const vety = [...zdroje, ...redakcia, ...this.#vety];
+    const vety = [...zdroje, ...redakcia, ...this.#vety].map(jednaBodka);
     if (vety.length > 0) this.#s.textIn('p', vety.join(' '), undefined, [cls('dnes-uvedenie')]);
   }
 }
@@ -180,10 +181,11 @@ function obrazokDna(s: Stav, obrazok: ObrazokDna, path: string): void {
   const { out } = s;
   const licencia = udajLicencie(obrazok.licencia);
   if (licencia === undefined) throw new RenderError('image.sourceInvalid', `${path}/licencia`);
-  const autor = obrazok.uvedenie ?? obrazok.autor;
-  const { nazovDiela } = obrazok;
-  // Text uvedenia zo zbierky má prednosť a názov diela v ňom už môže byť. / The collection's own credit comes first.
-  const credit = nazovDiela === undefined || autor.includes(nazovDiela) ? autor : t(s, 'daily.image.titled', { title: nazovDiela, author: autor });
+  const { nazovDiela, uvedenie } = obrazok;
+  const autor = uvedenie ?? obrazok.autor;
+  // Text uvedenia zo zbierky má prednosť a názov diela v ňom už môže byť; meno autora názov nikdy nenahradí (N1).
+  // The collection's own credit comes first and may already hold the title; an author's name never replaces it.
+  const credit = nazovDiela === undefined || uvedenie?.includes(nazovDiela) === true ? autor : t(s, 'daily.image.titled', { title: nazovDiela, author: autor });
   out.open('figure', [cls('dnes-figura')]);
   s.img(suborObrazka(s, obrazok, `${path}/subor`), obrazok.alt.text, undefined, 'dnes-obraz');
   out.open('figcaption');
@@ -215,6 +217,8 @@ const VYROCIE = Object.freeze({
 
 /** Najviac toľko oblastí pri výročí. / At most this many fields per anniversary. */
 const OBLASTI = 3;
+/** Osoba bez úmrtia narodená najviac pred toľkými rokmi môže žiť. / A person born within these years may be alive. */
+const NAJVYSSI_VEK = 120;
 
 /** Rok udalosti; `<time>` len po Kr. a pri istom údaji. / The year of an event, machine-readable when certain. */
 function cas(s: Stav, datum: DatumUdalosti, text: string): void {
@@ -255,7 +259,7 @@ function poznamky(s: Stav, v: VyrocieDna, bezVeku: boolean): string[] {
     else if (den.month !== d.mesiac || den.day !== d.den) vysledok.push(t(s, 'daily.note.exact', { date }));
   }
   if (d.neisty === true) vysledok.push(d.alternativa === undefined ? t(s, 'daily.note.uncertain') : t(s, 'daily.note.uncertainOther', { date: datumText(jazyk, d.alternativa) }));
-  return vysledok;
+  return vysledok.map(jednaBodka);
 }
 
 function vyrocia(s: Stav, polozky: readonly VyrocieDna[], m: Miesto): void {
@@ -265,8 +269,9 @@ function vyrocia(s: Stav, polozky: readonly VyrocieDna[], m: Miesto): void {
   polozky.forEach((v, index) => {
     const path = `/denne/vyrocia/${index}`;
     const obrazok = m.obrazok && index === 0 ? v.obrazok : undefined;
-    // Neistý dátum narodenia osoby bez úmrtia: vek ani rok sa neukáže (N5). / No age when the birth date is uncertain.
-    const bezVeku = v.typ === 'osoba' && v.umrtie === undefined && v.datumUdalosti.neisty === true;
+    // Neistý dátum narodenia osoby, ktorá môže žiť: vek ani rok sa neukáže (N5). / No age when the birth date of
+    // a possibly living person is uncertain.
+    const bezVeku = v.typ === 'osoba' && v.umrtie === undefined && v.datumUdalosti.neisty === true && v.n <= NAJVYSSI_VEK;
     out.open('li', [cls('dnes-vyrocie', v.zvyraznene && !bezVeku && 'dnes-okruhle', obrazok !== undefined && 'dnes-s-obrazom')]);
     if (obrazok !== undefined) obrazokDna(s, obrazok, `${path}/obrazok`);
     if (v.posun !== 0) kedy(s, v);
@@ -467,10 +472,13 @@ function blok<T>(
 }
 const jedna = <T>(polozka: T | null): readonly T[] => (polozka === null ? [] : [polozka]);
 
+/** Názov dňa na porovnanie: bez veľkosti písmen a dodatku v zátvorke („… (Dušičky)“). / A day's name to compare. */
+const nazovDna = (text: string): string => (text.split(' (')[0] ?? '').toLowerCase();
+
 /** Sviatok, ktorý už ukazujú meniny (deň bez mena), sa medzi významnými dňami neopakuje. / No repeated holiday. */
 function dniBezOpakovania(d: DenneUdaje, zdroje: readonly DailySource[]): readonly PamatnyDenDna[] {
-  const sviatok = zdroje.includes('meniny') ? d.meniny?.sviatok?.text.toLowerCase() : undefined;
-  return d.pamatneDni.filter((den) => den.nazov.text.toLowerCase() !== sviatok);
+  const sviatok = zdroje.includes('meniny') ? d.meniny?.sviatok?.text : undefined;
+  return sviatok === undefined ? d.pamatneDni : d.pamatneDni.filter((den) => nazovDna(den.nazov.text) !== nazovDna(sviatok));
 }
 
 /** Úplná tabuľka zdrojov – zdroj bez vykreslenia neprejde kontrolou typov (audit S8). / Exhaustive over sources. */

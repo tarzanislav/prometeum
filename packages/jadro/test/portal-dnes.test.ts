@@ -11,7 +11,7 @@ import { parseDnes } from '../src/dnes/parse.ts';
 import { vyberDna } from '../src/dnes/vyber.ts';
 import { LANGUAGES } from '../src/languages.ts';
 import type { Language } from '../src/languages.ts';
-import { castiDna, datumText, denZo, inyDen, poradove, rokText, strojovyDatum } from '../src/portal/dnes-texty.ts';
+import { castiDna, datumText, denZo, inyDen, jednaBodka, poradove, rokText, strojovyDatum } from '../src/portal/dnes-texty.ts';
 import { renderPortalNotFound, renderPortalPage } from '../src/portal/kontext.ts';
 import type { PortalRenderContext } from '../src/portal/kontext.ts';
 import { DAILY_SOURCES } from '../src/stranky/model.ts';
@@ -236,6 +236,12 @@ describe('dátumy a roky / dates and years', () => {
     assert.ok(polozky(prelom, 'en', D).includes('<time datetime="0017-12-22">AD 17</time>'));
   });
 
+  it('ends a sentence with one full stop even after an abbreviation (N2)', () => {
+    const unikatne = osoba('o', { narodenie: { datum: datum(-45, 2, 29, { kalendar: 'juliansky', neisty: true, alternativa: datum(-43, 2, 22) }), denVyrocia: { mesiac: 2, den: 28 } }, umrtie: { datum: datum(-10) } });
+    assert.deepEqual(texty(polozky(unikatne, 'sk', '2026-02-28'), 'dnes-poznamka'), [`Presný dátum: 29.${NBSP}februára 45 pred Kr. Dátum je neistý, iný údaj: 22.${NBSP}februára 43 pred Kr.`]);
+    assert.deepEqual(['Zdroj: A: Diel I..', 'Koniec.', 'Vraj...', 'a.. b.'].map(jednaBodka), ['Zdroj: A: Diel I.', 'Koniec.', 'Vraj...', 'a.. b.']);
+  });
+
   it('explains Old Style dates and converts them for datetime', () => {
     const o = osoba('o', { narodenie: { datum: datum(1750, 12, 11, { kalendar: 'juliansky' }), denVyrocia: { mesiac: 12, den: 22 } } });
     const html = polozky(o, 'sk', D);
@@ -254,6 +260,10 @@ describe('dátumy a roky / dates and years', () => {
     assert.deepEqual(texty(historicka, 'dnes-kolke'), ['70. výročí narození']);
     assert.deepEqual(texty(historicka, 'dnes-poznamka'), [`Datum je nejisté, jiný údaj: 22.${NBSP}prosince 1961.`]);
     assert.ok(historicka.includes('<span class="dnes-roky">1960 – <time'), 'an uncertain year has no machine-readable date');
+    // Narodený pred viac ako 120 rokmi už nežije – neznáme úmrtie rok neskrýva. / Nobody lives over 120 years.
+    const pred = (rok: number): string => polozky(osoba('o', { narodenie: den(rok, 12, 22, { neisty: true }) }), 'sk', D);
+    assert.deepEqual([texty(pred(2026 - 120), 'dnes-kolke'), texty(pred(2026 - 120), 'dnes-roky')], [['výročie narodenia'], []]);
+    assert.deepEqual([texty(pred(2026 - 121), 'dnes-kolke'), texty(pred(2026 - 121), 'dnes-roky'), texty(pred(1400), 'dnes-roky')], [['121. výročie narodenia'], ['nar. 1905'], ['nar. 1400']]);
   });
 
   it('formats years by precision, ordinals and relative days in every language', () => {
@@ -262,6 +272,10 @@ describe('dátumy a roky / dates and years', () => {
     assert.deepEqual(LANGUAGES.map((j) => rokText(j, d({ presnost: 'storocie' }))), ['15. storočie', '15. století', '15th century']);
     assert.deepEqual(LANGUAGES.map((j) => rokText(j, d({ neisty: true }))), ['okolo 1435', 'kolem 1435', 'c. 1435']);
     assert.equal(rokText('sk', d({ rok: -350, presnost: 'storocie' })), '4. storočie pred Kr.');
+    assert.equal(rokText('en', d({ rok: -43, presnost: 'desatrocie' })), 'c. 40 BC');
+    // Prelom letopočtu: „po Kr.“ patrí k roku, v angličtine za storočie. / AD goes before a year, after a century.
+    assert.deepEqual(LANGUAGES.map((j) => rokText(j, d({ rok: 20, neisty: true }), 'po')), ['okolo 20 po Kr.', 'kolem 20 po Kr.', 'c. AD 20']);
+    assert.deepEqual(LANGUAGES.map((j) => rokText(j, d({ rok: 20, presnost: 'storocie' }), 'po')), ['1. storočie po Kr.', '1. století po Kr.', '1st century AD']);
     assert.equal(datumText('sk', d({ presnost: 'mesiac', mesiac: 5 })), 'máj 1435');
     assert.deepEqual([d({}), d({ presnost: 'mesiac', mesiac: 5 }), d({ presnost: 'mesiac', mesiac: 5, kalendar: 'juliansky' }), d({ presnost: 'storocie' }), d({ rok: 1, mesiac: 1, den: 1, presnost: 'den', kalendar: 'juliansky' })].map(strojovyDatum), ['1435', '1435-05', '1435', undefined, undefined]);
     assert.deepEqual([1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 100, 101, 111, 112].map((n) => poradove('en', n)), ['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd', '23rd', '100th', '101st', '111th', '112th']);
@@ -292,6 +306,12 @@ describe('popis obrázka / the image credit', () => {
     assert.equal(popis(sObrazkom({ licencia: { kod: 'PD', zaklad: { druh: 'autor-zomrel', rok: 1900 } } }, 'cs')), `Neznámy kresliar · volné dílo · ${zdroj}zdroj: Wikimedia Commons</a>`);
     // Text uvedenia zo zbierky má prednosť; názov, ktorý už obsahuje, sa neopakuje. / The collection's credit wins.
     assert.match(popis(sObrazkom({ licencia: { kod: 'CC-BY', verzia: '2.0' }, nazovDiela: 'Kresba', uvedenie: 'Kresba – A. Autor, Archív' })), /^Kresba – A\. Autor, Archív · /);
+  });
+
+  it('never loses the title of the work inside the name of its author (N1)', () => {
+    const cc = { licencia: { kod: 'CC-BY-SA', verzia: '3.0' } };
+    assert.match(popis(sObrazkom({ ...cc, autor: 'Milan Vymyslený ml.', nazovDiela: 'Milan Vymyslený' })), /^„Milan Vymyslený“, Milan Vymyslený ml\. · /);
+    assert.match(popis(sObrazkom({ ...cc, autor: 'Milan Vymyslený', nazovDiela: 'Milan', uvedenie: 'Archív' })), /^„Milan“, Archív · /);
   });
 
   it('writes the image with its alt text and size', () => {
@@ -333,6 +353,8 @@ describe('uvedenie prameňov a prekladov / sources and translation credits', () 
     assert.deepEqual(uvedenie([relay, stary], 'pranostika-dna'), ['Zdroje: Anonym Starý: Vymyslená zbierka; Anonym Starý: Nemecké vydanie (1880). Preklad: Hans Muster (1880).']);
     const skratene = pranostika('p', [dnesDen], { original: ludovy('la', 'Nix'), preklady: [text('sk', 'Sneh', { povod: 'preklad', preklad: prekladInfo('la', { skratene: true }) })] });
     assert.deepEqual(uvedenie([skratene], 'pranostika-dna'), ['Zdroj: Anonym Starý: Vymyslená zbierka – skrátené. Z latinčiny preložila redakcia Prometea.']);
+    const bodky = dielo('bodky', { nazov: 'Vymyslené výroky, diel I.', prekladatel: { meno: 'Ján Vzorný st.', rokUmrtia: 1850 } });
+    assert.deepEqual(uvedenie([bodky, prislovie('x', { original: ludovy('sk', 'Výrok', 'bodky') })], 'prislovie-dna'), ['Zdroj: Anonym Starý: Vymyslené výroky, diel I. Preklad: Ján Vzorný st.']);
     const vlastny = dielo('vlastny', { prekladatel: { meno: 'Anonym Starý', rokUmrtia: 1850 } });
     assert.deepEqual(uvedenie([vlastny, prislovie('x', { original: ludovy('sk', 'Výrok', 'vlastny') })], 'prislovie-dna'), ['Zdroj: Anonym Starý: Vymyslená zbierka.'], 'a self-translation is not repeated');
     assert.match(hlavna(vykresli([dielo(), sPrekladom({ skratene: true })], [sekcia(['citat-dna'])])), /<span class="dnes-pramen">Vymyslené vydanie, s\. 7 – skrátené<\/span>/);
@@ -365,7 +387,7 @@ describe('uvedenie prameňov a prekladov / sources and translation credits', () 
 describe('meniny, otázka a rada / name days, question and tip', () => {
   it('does not repeat a holiday already shown instead of a name', () => {
     const den = (id: string, nazov: string): Json => ({ id, typ: 'pamatny-den', stav: 'publikovane', krajina: 'sk', vazba: dnesDen, nazov: [text('sk', nazov)] });
-    const zaznamy = [meniny('m', 12, 22, [], { sviatok: [text('sk', 'Skúšobný sviatok')] }), den('a', 'Skúšobný Sviatok'), den('b', 'Iný deň')];
+    const zaznamy = [meniny('m', 12, 22, [], { sviatok: [text('sk', 'Skúšobný sviatok')] }), den('a', 'Skúšobný Sviatok (Iný názov)'), den('b', 'Iný deň')];
     const html = hlavna(vykresli(zaznamy, [sekcia(['meniny', 'pamatny-den'])]));
     assert.ok(html.includes('<h2 class="dnes-nadpis">Sviatok</h2><p class="dnes-mena">Skúšobný sviatok</p>'));
     assert.ok(html.includes('<h2 class="dnes-nadpis">Významný deň</h2><ul class="dnes-dni"><li><span>Iný deň</span></li></ul>'));

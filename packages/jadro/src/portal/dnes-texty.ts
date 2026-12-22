@@ -69,12 +69,15 @@ export type Letopocet = 'ziadny' | 'pred' | 'po';
 /** Rok podľa presnosti údaja (okolo 1430, 15. storočie, 44 pred Kr.). / A year as precise as its date. */
 export function rokText(jazyk: Language, datum: DatumUdalosti, letopocet: Letopocet = datum.rok < 0 ? 'pred' : 'ziadny'): string {
   const cislo = Math.abs(datum.rok);
-  let year = String(cislo);
-  if (datum.presnost === 'storocie') year = dailyMessage(jazyk, 'daily.year.century', { ordinal: poradove(jazyk, Math.ceil(cislo / 100)) });
-  else if (datum.presnost === 'desatrocie') year = dailyMessage(jazyk, 'daily.year.about', { year: String(cislo - (cislo % 10)) });
-  else if (datum.presnost !== 'den' && datum.neisty === true) year = dailyMessage(jazyk, 'daily.year.about', { year });
-  if (letopocet === 'ziadny') return year;
-  return dailyMessage(jazyk, letopocet === 'pred' ? 'daily.year.bc' : 'daily.year.ad', { year });
+  const sLetopoctom = (year: string): string => (letopocet === 'ziadny' ? year : dailyMessage(jazyk, letopocet === 'pred' ? 'daily.year.bc' : 'daily.year.ad', { year }));
+  if (datum.presnost === 'storocie') {
+    const ordinal = poradove(jazyk, Math.ceil(cislo / 100));
+    // Angličtina: „AD 17“, ale „1st century AD“. / English puts AD before a year but after a century.
+    return letopocet === 'po' ? dailyMessage(jazyk, 'daily.year.centuryAd', { ordinal }) : sLetopoctom(dailyMessage(jazyk, 'daily.year.century', { ordinal }));
+  }
+  const desatrocie = datum.presnost === 'desatrocie';
+  const year = sLetopoctom(String(desatrocie ? cislo - (cislo % 10) : cislo));
+  return desatrocie || (datum.presnost !== 'den' && datum.neisty === true) ? dailyMessage(jazyk, 'daily.year.about', { year }) : year;
 }
 
 /** Celý dátum udalosti podľa presnosti (29. februára 1904, máj 1830, 1830). / An event date in full. */
@@ -115,6 +118,11 @@ export function nazovJazyka(jazyk: Language, originalu: JazykTextu, tvar: 'daily
 /** Prvé písmeno vety veľké. / Capitalizes the first letter of a sentence. */
 export function veta(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** Veta, ktorej posledná hodnota končí bodkou („pred Kr.“, „st.“), má jednu bodku; tri bodky ostanú. / One full stop. */
+export function jednaBodka(text: string): string {
+  return text.replace(/(?<!\.)\.\.$/, '.');
 }
 
 /** Autor: Názov (rok) – bez poznámok o vydaní, ktoré sú len v slovenčine. / Author: Title (year). */

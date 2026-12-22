@@ -45,6 +45,7 @@ export const sk = {
   'daily.died': 'zomr. {$year}',
   'daily.year.about': 'okolo {$year}',
   'daily.year.century': '{$ordinal} storočie',
+  'daily.year.centuryAd': '{$ordinal} storočie po Kr.',
   'daily.year.bc': '{$year} pred Kr.',
   'daily.year.ad': '{$year} po Kr.',
   'daily.note.exact': 'Presný dátum: {$date}.',
