@@ -932,6 +932,7 @@ describe('scripts/check-policy.mjs volá nové kontroly / wiring', () => {
       await writeFile(join(tmp, 'docs', 'poznamka.md'), `riadok\n${['ghp', 'a1B2'.repeat(9)].join('_')}\n`);
       await writeFile(join(tmp, 'packages', 'tlac', 'src', 'kes.ts'), "export const k = 'prometeum-' + 'tlac-v1';\n");
       await writeFile(join(tmp, 'packages', 'jadro', 'src', 'prezyvka.ts'), "export const x = (d: any): void => { d['inner' + 'HTML'] = 'x'; };\n");
+      await writeFile(join(tmp, 'packages', 'dizajn', 'src', 'nacitaj.ts'), "export const x = (u: string): Promise<unknown> => import(u);\n"); // O-3
       // Obchádzky lexera z 2. kola (R2-N1): eval za regexom s „/*“ po ++, -- a default a eval cez escape v mene.
       const obchadzky = {
         pp: "export const n = ++/[/*]/.lastIndex; export const x = eval('1'); /* */\n",
@@ -999,6 +1000,7 @@ describe('scripts/check-policy.mjs volá nové kontroly / wiring', () => {
         /docs\/poznamka\.md:2: vyzerá ako tajomstvo \(token GitHubu\)/,
         /packages\/tlac\/src\/kes\.ts: cache „prometeum-tlac-…“ smie použiť len verejný Worker/,
         /packages\/jadro\/src\/prezyvka\.ts:1: zakázané API – innerHTML/,
+        /packages\/dizajn\/src\/nacitaj\.ts:1: zakázané API – dynamický import\(\)/,
       ]) {
         assert.match(bad.stderr, pattern);
       }

@@ -121,7 +121,7 @@ for (const f of files.filter((x) => /^packages\/[^/]+\/src\/.+\.[cm]?[jt]sx?$/.t
   if (/^\s*\/\/\/\s*<reference/m.test(text)) fail(`${f}: /// <reference> je v src zakázané`);
   if (/@ts-(ignore|nocheck|expect-error)/.test(text)) fail(`${f}: @ts-ignore, @ts-nocheck a @ts-expect-error sú v src zakázané`);
   try {
-    for (const { riadok, meno } of zakazaneApi(text)) fail(`${f}:${riadok}: zakázané API – ${meno} (eval, Function, innerHTML, outerHTML, insertAdjacentHTML, document.write)`);
+    for (const { riadok, meno } of zakazaneApi(text, f)) fail(`${f}:${riadok}: zakázané API – ${meno} (zoznam v scripts/kod.mjs)`);
   } catch (e) {
     fail(`${f}: kód sa nedá rozložiť – ${e.message}`);
   }
