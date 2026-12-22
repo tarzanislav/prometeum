@@ -664,7 +664,7 @@ describe('every visitor reads for themselves (V-1)', { timeout: 30_000 }, () => 
     }
   });
 
-  it('shares finished data only: with a read in flight the isolate holds no promise and waitUntil has nothing', async () => {
+  it('shares finished data only: with a read in flight the isolate holds no promise and waitUntil has only the own read', async () => {
     const prace: Promise<unknown>[] = [];
     for (const kluc of [MANIFEST_R2, klucStranky(p.kniznica, '/novinky/')]) {
       const r2 = uviaznute(kluc);
@@ -672,7 +672,8 @@ describe('every visitor reads for themselves (V-1)', { timeout: 30_000 }, () => 
       await r2.ziadane;
       // Prísľub, funkciu ani objekt I/O štruktúrované klonovanie neprijme. / Cloning rejects promises and I/O objects.
       assert.doesNotThrow(() => structuredClone(Object.values(p.pamat)));
-      assert.equal(prace.length, 0, 'waitUntil dostane až zápis hotových dát');
+      assert.equal(prace.length, 1, 'waitUntil dostane len vlastné čítanie');
+      prace.length = 0;
       await p.get(`${KNIZNICA}/`);
     }
   });
@@ -787,6 +788,49 @@ describe('every visitor reads for themselves (V-1)', { timeout: 30_000 }, () => 
     assert.equal((await prvy).headers.get('ETag'), `"${hashOf(nova, '/')}"`);
     assert.equal(p.pamat.manifesty.get('kniznica')?.ziskane, ziskane);
     assert.equal(new TextDecoder().decode(p.kes.zaznamy.get(`${KNIZNICA}/.prometeum/manifest`)?.bajty), nova.manifest);
+  });
+
+  it('a success clears a back-off set meanwhile by somebody else, for the manifest and the page', async () => {
+    for (const [kluc, url] of [[MANIFEST_R2, NOVINKY], [klucStranky(p.kniznica, '/en/'), `${KNIZNICA}/en/`]] as const) {
+      let pust = (): void => undefined;
+      const brana = new Promise<void>((resolve) => {
+        pust = resolve;
+      });
+      let ziadane = (): void => undefined;
+      const zacalo = new Promise<void>((resolve) => {
+        ziadane = resolve;
+      });
+      const pomale = { get: async (k: string) => (k === kluc ? (ziadane(), await brana, p.r2.get(k)) : p.r2.get(k)) };
+      const prvy = p.get(url, {}, s({ zverejnene: pomale }));
+      await zacalo;
+      p.r2.vypadok = true;
+      await p.get(url);
+      assert.equal(p.pamat.neuspechy.has(kluc), true);
+      p.r2.vypadok = false;
+      pust();
+      assert.equal((await prvy).status, 200);
+      assert.equal(p.pamat.neuspechy.has(kluc), false, kluc);
+    }
+  });
+
+  it('in a cold isolate a stuck visitor gets the manifest read meanwhile by somebody else', async () => {
+    const r2 = uviaznute(MANIFEST_R2);
+    const { vysledok } = await virtualne(async (zdroje) => {
+      const prvy = p.get(NOVINKY, {}, { tlac: { ...zdroje.tlac!, zverejnene: r2 } });
+      await r2.ziadane;
+      await p.get(NOVINKY, {}, zdroje);
+      return prvy;
+    });
+    assert.equal(vysledok.status, 200);
+  });
+
+  it('a manifest in memory older than 24 h is never used, even when the page itself could be read', async () => {
+    await p.get(NOVINKY);
+    p.r2.objekty.delete(MANIFEST_R2);
+    p.hodiny.posun(ZALOHA_MS);
+    assert.equal((await p.get(NOVINKY)).status, 200, 'presne 24 h');
+    p.hodiny.posun(ODKLAD_SO_ZALOHOU_MS);
+    assert.equal((await p.get(NOVINKY)).status, 503);
   });
 
   it('a read that fails only after its time limit is no unhandled rejection', async () => {
