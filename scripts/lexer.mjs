@@ -10,6 +10,8 @@
 // regex = výnimka; volajúci ju hlási ako chybu. Bez závislostí, lineárny čas. Zmena tohto súboru je trieda R3.
 // A tiny JS/TS lexer for the policy checks: removes comments only, knows strings, templates and regex literals,
 // never guesses an ambiguous "/" (it throws) and unescapes \u… in identifiers. Anything unterminated throws.
+// tokeny() vracia ten istý rozbor ako zoznam tokenov a spojRetazce() v ňom zloží konštantné reťazce ('a' + 'b') –
+// pravidlá nad menami (scripts/kod.mjs, scripts/len-citanie.mjs) tak nevidia len holý text. / Tokens of the same pass.
 
 export class ChybaLexera extends Error {}
 
@@ -45,6 +47,11 @@ const ZNAK_MENA = /^[\p{ID_Continue}$\u200C\u200D]$/u;
  * escapes are unescaped unless `rozvinutMena` is false.
  */
 export function bezKomentarov(text, { rozvinutMena = true } = {}) {
+  return rozober(text, rozvinutMena, null);
+}
+
+// Rozbor s voliteľným odberom tokenov: token(druh, text, začiatok). / One pass; an optional token callback.
+function rozober(text, rozvinutMena, token) {
   let vystup = '';
   let i = 0;
   // Čo predchádzalo: „vyraz“ = hodnota (po nej „/“ delí), inak operátor či začiatok (po nich „/“ začína regex).
@@ -124,6 +131,7 @@ export function bezKomentarov(text, { rozvinutMena = true } = {}) {
       if (predchadza === 'nejasne') chyba('nejasné „/“ (delenie či regulárny výraz?) – uzátvorkuj výraz', i);
       if (predchadza === 'vyraz') {
         vystup += z;
+        token?.('znak', z, i);
         i += 1;
         predchadza = 'operator';
         continue;
@@ -146,6 +154,7 @@ export function bezKomentarov(text, { rozvinutMena = true } = {}) {
       j += 1;
       while (j < text.length && CAST_SLOVA.test(text[j])) j += 1;
       vystup += text.slice(i, j);
+      token?.('regex', text.slice(i, j), i);
       i = j;
       predchadza = 'vyraz';
       posledneSlovo = '';
@@ -163,22 +172,27 @@ export function bezKomentarov(text, { rozvinutMena = true } = {}) {
         else j += 1;
       }
       vystup += text.slice(i, j + 1);
+      token?.('retazec', text.slice(i, j + 1), i);
       i = j + 1;
       predchadza = 'vyraz';
       posledneSlovo = '';
       continue;
     }
     if (z === '`') {
+      const zaciatok = i;
       vystup += z;
       posledneSlovo = '';
-      if (sablona(i + 1)) predchadza = 'vyraz';
-      else predchadza = 'operator';
+      // Šablóna bez `${…}` je konštanta (retazec), inak len časť šablóny. / A template without substitutions is constant.
+      const cela = sablona(i + 1);
+      token?.(cela ? 'retazec' : 'sablona', text.slice(zaciatok, i), zaciatok);
+      predchadza = cela ? 'vyraz' : 'operator';
       continue;
     }
     if (z === '}' && zlozene.at(-1) === 'sablona') {
+      const zaciatok = i;
       zlozene.pop();
-      if (sablona(i)) predchadza = 'vyraz';
-      else predchadza = 'operator';
+      predchadza = sablona(i) ? 'vyraz' : 'operator';
+      token?.('sablona', text.slice(zaciatok, i), zaciatok);
       continue;
     }
     if (ZACIATOK_SLOVA.test(z)) {
@@ -199,6 +213,7 @@ export function bezKomentarov(text, { rozvinutMena = true } = {}) {
         j += escape[0].length;
       }
       vystup += slovo;
+      token?.('slovo', slovo, i);
       i = j;
       predposledneSlovo = posledneSlovo;
       posledneSlovo = poBodke ? '' : slovo;
@@ -211,12 +226,14 @@ export function bezKomentarov(text, { rozvinutMena = true } = {}) {
       let j = i + 1;
       while (j < text.length && /[0-9A-Za-z_.]/.test(text[j])) j += 1;
       vystup += text.slice(i, j);
+      token?.('cislo', text.slice(i, j), i);
       i = j;
       predchadza = 'vyraz';
       posledneSlovo = '';
       continue;
     }
     vystup += z;
+    token?.('znak', z, i);
     i += 1;
     poBodke = z === '.';
     if (z === '(') {
@@ -239,6 +256,7 @@ export function bezKomentarov(text, { rozvinutMena = true } = {}) {
       // operátore, kľúčovom slove či novom riadku) čaká operand – „/“ za ním začína regex (Strážca R2-N1).
       // Postfix after a value on the same line keeps a value; a prefix operator expects an operand (regex).
       vystup += dalsi;
+      token?.('znak', dalsi, i);
       i += 1;
       // Za nejasným slovom či „}“ ostáva nejasné aj príponové `of++` (Strážca R3-N1b). / Stays ambiguous after one.
       predchadza = poNovomRiadku ? 'operator' : predchadza === 'vyraz' || predchadza === 'nejasne' ? predchadza : 'operator';
@@ -254,4 +272,61 @@ export function bezKomentarov(text, { rozvinutMena = true } = {}) {
   }
   if (zlozene.includes('sablona')) chyba('neukončená šablóna', text.length);
   return vystup;
+}
+
+// Escape v reťazci: \u{…}, \uXXXX, \xXX, osmičkový, pokračovanie riadka a jednoznakový. / String escapes.
+const ESCAPE_RETAZCA = /\\(?:u\{([0-9A-Fa-f]+)\}|u([0-9A-Fa-f]{4})|x([0-9A-Fa-f]{2})|([0-7]{1,3})|(\r\n|[\s\S]))/g;
+const JEDNOZNAKOVE = { n: '\n', r: '\r', t: '\t', b: '\b', f: '\f', v: '\v', '\n': '', '\r': '', '\r\n': '', '\u2028': '', '\u2029': '' };
+
+/** Hodnota literálu (s úvodzovkami či „`“ na krajoch) po rozvinutí escape. / The value of a string literal. */
+export function hodnotaRetazca(literal) {
+  return literal.slice(1, -1).replace(ESCAPE_RETAZCA, (_, zlozeny, u, x, osmickovy, znak) => {
+    if (znak !== undefined) return JEDNOZNAKOVE[znak] ?? znak;
+    const kod = osmickovy === undefined ? Number.parseInt(zlozeny ?? u ?? x, 16) : Number.parseInt(osmickovy, 8);
+    return kod <= 0x10ffff ? String.fromCodePoint(kod) : '';
+  });
+}
+
+/**
+ * Tokeny zdrojového textu bez komentárov: `{ druh, text, hodnota, pozicia }`; druh je slovo (escape rozvinuté),
+ * retazec (aj šablóna bez `${…}`), sablona (časť so substitúciou), regex, cislo a znak (po jednom). `hodnota` je pri
+ * reťazci jeho obsah, inak text. / Tokens without comments; string tokens carry their unescaped value.
+ */
+export function tokeny(text) {
+  const vysledok = [];
+  rozober(text, true, (druh, usek, pozicia) => {
+    vysledok.push({ druh, text: usek, hodnota: druh === 'retazec' ? hodnotaRetazca(usek) : usek, pozicia });
+  });
+  return vysledok;
+}
+
+const jeZnak = (token, znak) => token?.druh === 'znak' && token.text === znak;
+// Zátvorka za hodnotou je volanie – `f('a')` ani `x.delete('a')` sa neskladá, `return ('a')` áno. / A call, not a group.
+const jeVolanie = (token, pred) => {
+  if (token === undefined) return false;
+  if (token.druh === 'slovo') return jeZnak(pred, '.') || !SLOVA_PRED_VYRAZOM.has(token.text);
+  return token.druh !== 'znak' || token.text === ')' || token.text === ']';
+};
+
+/**
+ * Zloží konštantné reťazce: `'inner' + 'HTML'`, `('ev' + 'al')` aj vnorené zátvorky budú jeden token. Premenné ani
+ * volania nevyhodnocuje. Lineárny čas (každý token raz dnu, raz von). / Folds constant string concatenation.
+ */
+export function spojRetazce(zoznam) {
+  const von = [];
+  const pridaj = (token) => {
+    if (token.druh === 'retazec' && jeZnak(von.at(-1), '+') && von.at(-2)?.druh === 'retazec') {
+      von.pop();
+      const lavy = von.pop();
+      von.push({ ...lavy, hodnota: lavy.hodnota + token.hodnota });
+    } else von.push(token);
+  };
+  for (const token of zoznam) {
+    if (jeZnak(token, ')') && von.at(-1)?.druh === 'retazec' && jeZnak(von.at(-2), '(') && !jeVolanie(von.at(-3), von.at(-4))) {
+      const vnutro = von.pop();
+      von.pop();
+      pridaj(vnutro);
+    } else pridaj(token);
+  }
+  return von;
 }
