@@ -31,12 +31,25 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Aj rodič commitu – z neho sa zistí, čo PR mení (scripts/citlive-cesty.mjs).
+          fetch-depth: 2
 
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1 (verzia pnpm z package.json)
-
+      # Presná verzia, nie „24“: nové vydanie sa v CI neobjaví bez PR. Bezpečnostné vydania Node.js preto treba
+      # doplniť ručne (Dependabot túto hodnotu nemení).
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 24
+          node-version: 24.22.3
+          package-manager-cache: false
+
+      # Upozornenie pre človeka, nie ochrana: beží z tej istej vetvy, ktorú opisuje (docs/prevadzka/github.md).
+      - name: Zmenené citlivé cesty / Changed sensitive paths (upozornenie, nie ochrana)
+        run: node scripts/citlive-cesty.mjs
+
+      # Pred pnpm/action-setup: tá číta packageManager z package.json a uvedenú verziu pnpm stiahne a spustí.
+      - name: Statická politika / Static policy (pred pnpm)
+        run: node scripts/check-policy.mjs --staticke
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1 (verzia pnpm z package.json)
 
       # Politika ide pred inštaláciou a pnpm spustí až po statických kontrolách (súbory pnpmfile, pnpm-workspace.yaml
       # s bielym zoznamom kľúčov, zakázané cesty vrátane node_modules, skripty v package.json) – pri chybe skončí

@@ -9,7 +9,7 @@ import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { LINEARNE, pomerRastu } from '../packages/jadro/test/support/cas.ts';
-import { ChybaLexera, bezKomentarov } from '../scripts/lexer.mjs';
+import { ChybaLexera, bezKomentarov, hodnotaRetazca, spojRetazce, tokeny } from '../scripts/lexer.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const zostane = (text, kod) => assert.ok(bezKomentarov(text).includes(kod), `${JSON.stringify(text)} → ${JSON.stringify(bezKomentarov(text))}`);
@@ -209,6 +209,63 @@ describe('scripts/lexer.mjs – komentáre / comments', () => {
     ]) {
       const pomer = pomerRastu(vytvor, bezKomentarov, 5000);
       assert.ok(pomer < LINEARNE, `${vytvor(1)}: ${pomer.toFixed(2)}`);
+    }
+  });
+});
+
+describe('scripts/lexer.mjs – tokeny a konštantné reťazce / tokens and constant strings', () => {
+  const druhy = (text) => tokeny(text).map((t) => `${t.druh}:${t.hodnota}`);
+  const spojene = (text) => spojRetazce(tokeny(text)).map((t) => t.hodnota).join(' ');
+
+  it('tokeny sú ten istý rozbor ako bezKomentarov', async () => {
+    assert.deepEqual(druhy('a.b /* x */ = /r\\/x/g; // y'), ['slovo:a', 'znak:.', 'slovo:b', 'znak:=', 'regex:/r\\/x/g', 'znak:;']);
+    assert.deepEqual(druhy('x++ / 1.5'), ['slovo:x', 'znak:+', 'znak:+', 'znak:/', 'cislo:1.5']);
+    assert.deepEqual(druhy('`a` + `b${c}d${1}e`'), ['retazec:a', 'znak:+', 'sablona:`b${', 'slovo:c', 'sablona:}d${', 'cislo:1', 'sablona:}e`']);
+    assert.deepEqual(druhy('\\u0065val(#sukromne)'), ['slovo:eval', 'znak:(', 'slovo:#sukromne', 'znak:)']);
+    assert.throws(() => tokeny('"x'), ChybaLexera);
+    // Nad skutočným kódom: tokeny spolu dajú presne kód bez komentárov a medzier. / Tokens add up to the source.
+    const bezMedzier = (t) => t.replace(/\s+/g, '');
+    const subory = execFileSync('git', ['ls-files', 'packages/*/src/*'], { cwd: root, encoding: 'utf8' }).split('\n').filter((f) => f.endsWith('.ts'));
+    assert.ok(subory.length > 40);
+    for (const f of subory) {
+      const text = await readFile(join(root, f), 'utf8');
+      assert.equal(bezMedzier(tokeny(text).map((t) => t.text).join('')), bezMedzier(bezKomentarov(text)), f);
+    }
+  });
+
+  it('pozícia tokenu ukazuje na jeho začiatok', () => {
+    const text = '/* a */ x\n  .y("z", `q`, 12, /r/)';
+    for (const t of tokeny(text)) assert.ok(text.startsWith(t.text, t.pozicia), t.text);
+  });
+
+  it('hodnota reťazca s escape', () => {
+    for (const [literal, hodnota] of [
+      ["'eval'", 'eval'], ["'\\x65val'", 'eval'], ["'\\u0065val'", 'eval'], ["'\\u{65}val'", 'eval'], ["'\\u{0000000065}val'", 'eval'], ["'\\145val'", 'eval'],
+      ["'e\\val'", 'e\val'], ["'e\\\nval'", 'eval'], ["'e\\\r\nval'", 'eval'], ["'a\\n\\\\b'", 'a\n\\b'], ["'\\u{ffffffff}x'", 'x'], ["''", ''],
+    ]) {
+      assert.equal(hodnotaRetazca(literal), hodnota, literal);
+    }
+  });
+
+  it('spája len konštanty, volania nechá', () => {
+    assert.equal(spojene("d['in' + ('ner' + `HT`) + 'ML']"), 'd [ innerHTML ]');
+    assert.equal(spojene("f('a') + 'b'"), 'f ( a ) + b');
+    assert.equal(spojene("return ('a') + 'b'"), 'return ab');
+    assert.equal(spojene("m.delete('a')"), 'm . delete ( a )');
+    assert.equal(spojene("((('a')))"), 'a');
+    assert.equal(spojene("x[0]('a')"), 'x [ 0 ] ( a )');
+    assert.equal(spojene("'a' + x + 'b'"), 'a + x + b');
+  });
+
+  it('rastie lineárne / linear time', () => {
+    for (const [meno, vytvor] of [
+      ['spájanie', (n) => `x = ${"'a' + ".repeat(n)}'b'`],
+      ['zátvorky', (n) => `x = ${'('.repeat(n)}'a'${')'.repeat(n)}`],
+      ['escape', (n) => `x = '${'\\u{'.repeat(n)}'`],
+      ['šablóny', (n) => `x = ${'`${'.repeat(n)}1${'}`'.repeat(n)}`],
+    ]) {
+      const pomer = pomerRastu(vytvor, (text) => spojRetazce(tokeny(text)), 10_000);
+      assert.ok(pomer < LINEARNE, `${meno}: ${pomer.toFixed(1)}`);
     }
   });
 });

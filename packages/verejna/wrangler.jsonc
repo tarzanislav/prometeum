@@ -28,6 +28,15 @@
   "r2_buckets": [{ "binding": "ZVEREJNENE", "bucket_name": "prometeum-tlac", "jurisdiction": "eu" }],
   // Strop CPU na požiadavku (P0-11); platí len vo Workers Paid – vlastník ho kúpi pred zlúčením (ADR-0017).
   "limits": { "cpu_ms": 50 },
+  // Workers Logs (OWASP A09): ukladajú sa hlásenia kódu (console.error – len kódy chýb, bez adries a obsahu). Záznam
+  // o každej požiadavke (invocation_logs – adresa, hlavičky) a trasovanie sú vypnuté, z adries sa odstráni dotaz.
+  // Error logs are stored; per-request invocation logs and traces are off, query strings are removed from URLs.
+  "observability": {
+    "enabled": true,
+    "redact_query_string": true,
+    "logs": { "enabled": true, "invocation_logs": false },
+    "traces": { "enabled": false }
+  },
   "vars": {
     // Doména platformy; adresy sú nastavenia, nie kód (ADR-0007). Musí sedieť s routes nižšie.
     "PLATFORM_DOMAIN": "prometeum.app"

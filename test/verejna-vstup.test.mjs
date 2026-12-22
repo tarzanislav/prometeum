@@ -18,10 +18,11 @@ afterEach(() => {
 it('a failed caches.open() is retried by the next request – cache and backup keep working (N2)', async () => {
   const kes = new FalosnaKes(new Hodiny());
   let otvoreni = 0;
+  const mena = new Set();
   globalne.caches = {
     open: (meno) => {
       otvoreni += 1;
-      assert.equal(meno, 'prometeum-tlac-v1');
+      mena.add(meno);
       return otvoreni === 1 ? Promise.reject(new Error('cache down')) : Promise.resolve(kes);
     },
   };
@@ -43,6 +44,10 @@ it('a failed caches.open() is retried by the next request – cache and backup k
   assert.equal((await get()).status, 200);
   await new Promise((hotovo) => setImmediate(hotovo)); // uloženie cez waitUntil / the waitUntil store
   assert.equal(otvoreni, 2);
+  // Číslo verzie nie je natvrdo: núdzové stiahnutie obsahu ho zvýši (v1 → v2) a test pri tom nesmie zdržať nasadenie.
+  // The version is not pinned – an emergency takedown bumps it and must not be held up by this test.
+  assert.equal(mena.size, 1, 'obe otvorenia toho istého priestoru');
+  assert.match([...mena][0], /^prometeum-tlac-v[1-9][0-9]*$/);
   assert.ok(kes.zaznamy.size > 0);
   const poPrvej = r2.celkom;
   for (let i = 0; i < 5; i += 1) assert.equal((await get()).status, 200);

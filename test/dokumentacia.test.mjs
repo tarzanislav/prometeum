@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { parseJsonc } from '../scripts/retazec.mjs';
+import { ACTIONS, parseJsonc } from '../scripts/retazec.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const citaj = (cesta) => readFile(join(root, cesta), 'utf8');
@@ -34,6 +34,17 @@ describe('dokumentácia / documentation (S11)', () => {
       }
       assert.match(text, /R2/);
     }
+  });
+
+  // docs/prevadzka/github.md (K3-N1): návod sedí s CI, neprikrášľuje upozornenie a nemá v sebe tajomstvá.
+  it('nastavenia GitHubu: schválené akcie sedia, upozornenie nie je ochrana, žiadne tajomstvá', async () => {
+    const text = await citaj('docs/prevadzka/github.md');
+    for (const meno of ACTIONS.keys()) assert.ok(text.includes(`\`${meno}\``), meno);
+    const ci = await citaj('.github/workflows/ci.yml');
+    assert.ok(text.includes('Kontroly / Checks') && ci.includes('name: Kontroly / Checks'));
+    assert.match(text, /Je to pomôcka, nie ochrana/);
+    assert.match(text, /bez prístupu k nastaveniam/);
+    for (const vzor of [/\b[0-9a-f]{32}\b/i, /[\w.+-]+@[\w-]+\.[a-z]{2,}/i]) assert.doesNotMatch(text, vzor);
   });
 
   it('popis verejného Workera nepopiera väzbu R2 / the description matches the R2 binding', async () => {
