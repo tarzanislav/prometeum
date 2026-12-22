@@ -27,15 +27,75 @@ Záznamy AAAA majú v Cloudflare komentár „ADR-0017“. Presný záznam má p
 | Worker | Pripojenie | Konfigurácia |
 |---|---|---|
 | `prometeum-pripravujeme` | Custom Domain `prometeum.app` | `wrangler.jsonc` – len statické súbory, bez kódu |
-| `prometeum-verejna` | route `*.prometeum.app/*`, zóna `prometeum.app` | `packages/verejna/wrangler.jsonc` – `limits.cpu_ms` 50, väzba R2 `ZVEREJNENE` |
+| `prometeum-verejna` | route `*.prometeum.app/*`, zóna `prometeum.app` | `packages/verejna/wrangler.jsonc` – `limits.cpu_ms` 50, služba `CITAC` → `prometeum-citac`; väzbu R2 nemá |
+| `prometeum-citac` | žiadne – bez adresy, volá ho len `prometeum-verejna` cez väzbu služby | `packages/citac/wrangler.jsonc` – `limits.cpu_ms` 50, väzba R2 `ZVEREJNENE` |
 
-- Oba bez `workers.dev` a náhľadových adries, nasadenie len z `main`.
-- **Inštalácia vo Workers Builds** (V1): závislosti sa inštalujú s voľbou `--config.ignore-pnpmfile=true`, aby pnpm nespustil žiadny pnpmfile ani plugin – napr. `pnpm install --frozen-lockfile --config.ignore-pnpmfile=true` v nastavení buildu (Build command/Install). Ak rozhranie príkaz inštalácie zmeniť nedovolí, rovnaký účinok má premenná prostredia buildu `npm_config_ignore_pnpmfile=true`. Overiť v zázname buildu.
-- **Koreňový priečinok buildu** oboch Workerov je koreň repozitára, nie `packages/verejna` – pnpm spustený vo vnorenom priečinku by si vzal konfiguráciu odtiaľ (K3-N3). Overiť v nastaveniach buildu.
-- **Záznamy (Workers Logs):** `prometeum-verejna` má v konfigurácii `observability` – ukladajú sa len hlásenia kódu (`tlac: <kód chyby>`), záznam o každej požiadavke (`invocation_logs`) a trasovanie sú vypnuté a z adries sa odstraňuje dotaz (`redact_query_string`). Brána je bez kódu a záznamy nemá. **Overiť po nasadení:** či záznam hlásenia predsa nenesie adresu alebo IP návštevníka v údajoch, ktoré pridáva Cloudflare (ak áno, rozhodne vlastník), ako dlho sa záznamy držia a koľko je ich v cene Workers Paid. Výsledok do denníka.
+- Všetky bez `workers.dev` a náhľadových adries, nasadenie len z `main`.
+- **Inštalácia vo Workers Builds** (V1): závislosti nainštaluje Workers Builds samo, Build command je prázdny (None). Premenná buildu `npm_config_ignore_pnpmfile` = `true` (typ Variable, **Settings → Builds → Variables and secrets**) zaručí, že pnpm nespustí žiadny pnpmfile ani plugin. Musí byť nastavená pred prvým buildom. Takto je nastavený `prometeum-verejna` (build používa token `prometeum-builds`), čítač rovnako.
+- **Koreňový priečinok buildu** každého Workera je koreň repozitára, nie `packages/verejna` či `packages/citac` – pnpm spustený vo vnorenom priečinku by si vzal konfiguráciu odtiaľ (K3-N3). Overiť v nastaveniach buildu.
+- **Záznamy (Workers Logs):** `prometeum-verejna` a `prometeum-citac` majú v konfigurácii `observability` – ukladajú sa len hlásenia kódu (`tlac: <kód chyby>`, `citac: <kód chyby>`), záznam o každej požiadavke (`invocation_logs`) a trasovanie sú vypnuté a z adries sa odstraňuje dotaz (`redact_query_string`). Brána je bez kódu a záznamy nemá. **Overiť po nasadení:** či záznam hlásenia predsa nenesie adresu alebo IP návštevníka v údajoch, ktoré pridáva Cloudflare (ak áno, rozhodne vlastník), ako dlho sa záznamy držia a koľko je ich v cene Workers Paid. Výsledok do denníka.
 - Route nezahŕňa samotné `prometeum.app` a platí len pre mená so záznamom DNS – nový portál nepotrebuje nasadenie.
 - Modul s vlastným Workerom (M1-6, napr. `sprava.`) dostane konkrétnejšiu route, nikdy Custom Domain.
-- **R2:** bucket `prometeum-tlac`, jurisdikcia EU, súkromný (bez verejného prístupu a bez `r2.dev`). Vytvára ho vlastník vopred. Verejný Worker z neho len číta (`get`), zapisuje len tlač ([ADR-0016](../adr/0016-tlac-do-r2-a-verejne-citanie.md)).
+- **R2:** bucket `prometeum-tlac`, jurisdikcia EU, súkromný (bez verejného prístupu a bez `r2.dev`). Vytvára ho vlastník vopred. Číta z neho jediný Worker, `prometeum-citac` (`get`), zapisuje len tlač ([ADR-0016](../adr/0016-tlac-do-r2-a-verejne-citanie.md)).
+- **Poradie nasadenia:** `prometeum-citac` musí byť nasadený skôr než `prometeum-verejna`, inak build verejnej časti skončí chybou a ostane predchádzajúca verzia. Čítač potom **nemaž, nepremenúvaj ani nevypínaj** – portály by išli len z uložených kópií (najviac 24 hodín) a potom by hlásili nedostupnosť. Brána a zástupné stránky „pripravujeme“ čítač nepotrebujú.
+
+### Nový Worker `prometeum-citac` (vlastník, asi 15 minút)
+
+Čítač bude čítať úložisko za verejnú časť. Verejná časť, ktorú vidí celý internet, potom nebude držať nič, čím sa dá do úložiska zapisovať. Kým ho nikto nevolá, na webe sa nič nezmení.
+
+**Na poradí záleží:** nasadenie Workera, ktorý čítač volá, zlyhá, ak čítač ešte neexistuje.
+
+**Príprava**
+
+1. Zlúč PR s čítačom (priečinok `packages/citac`). V Cloudflare sa tým ešte nič nezmení.
+2. V Cloudflare otvor **R2**.
+3. V zozname nájdi `prometeum-tlac` a skontroluj, že má údaj **European Union (EU)**. Ak tam nie je, nepokračuj – nasadenie by si úložisko mohlo založiť samo.
+
+**Vytvorenie**
+
+4. Otvor **Workers & Pages**.
+5. Klikni na **Create application**.
+6. Vyber **GitHub**.
+7. Vyber repozitár `prometeum`.
+8. Vyplň formulár presne podľa tabuľky:
+
+   | Pole | Hodnota |
+   |---|---|
+   | Meno (Project name) | `prometeum-citac` – presne takto, inak build skončí chybou |
+   | Vetva (Production branch) | `main` |
+   | Build command | nechaj prázdne (**None**) |
+   | Deploy command | `pnpm exec wrangler deploy -c packages/citac/wrangler.jsonc` |
+   | Root directory | `/` |
+   | API token | `prometeum-builds` – vyber ho zo zoznamu, nový nevytváraj |
+   | Náhľady (buildy ostatných vetiev) | **vypnuté** |
+
+9. Pridaj premennú buildu: typ **Variable** (nie Secret; niekde sa volá Text), meno `npm_config_ignore_pnpmfile`, hodnota `true`. Ak ju formulár neponúka, pokračuj, doplníš ju v kroku 11.
+10. Potvrď vytvorenie. Prvý build sa spustí sám.
+11. Len ak krok 9 nešiel: otvor **Settings → Builds → Variables and secrets** a premennú pridaj tam.
+12. Len ak krok 9 nešiel: spusti build znova.
+
+**Kontrola**
+
+13. Otvor **Deployments** a počkaj na koniec buildu. Bežne trvá asi 1 minútu a má skončiť úspešne.
+14. Len ak fáza **Installing** trvá nad 5 minút: build zruš.
+15. Len po kroku 14: v **Settings → Builds** klikni na **Clear Cache**.
+16. Len po kroku 15: spusti build znova.
+17. Otvor **Settings → Domains & Routes**. Nesmie tam byť žiadna doména ani route; `workers.dev` aj **Preview URLs** sú vypnuté. Čítač nesmie mať žiadnu adresu.
+18. Otvor **Bindings**. Je tam jediná väzba: R2 bucket `ZVEREJNENE` → `prometeum-tlac`.
+19. Otvor **Settings → Builds → Variables and secrets**. Je tam `npm_config_ignore_pnpmfile` s hodnotou `true`.
+20. Napíš koordinátorovi, že všetko sedí. Pripraví riadok do denníka (kap. 10) a druhý PR.
+21. Až potom zlúč druhý PR, ktorý na čítač prepne verejnú časť.
+22. Počkaj, kým build `prometeum-verejna` skončí úspešne.
+23. Otvor `prometeum-verejna` → **Bindings**. Má tam byť služba `CITAC` → `prometeum-citac` a **žiadny R2 bucket**.
+24. Otvor `https://kniznica.prometeum.app/`. Má vyzerať rovnako ako predtým.
+
+**Keď niečo nesedí** (v ktoromkoľvek kroku): nič neopravuj ani nemaž, pošli koordinátorovi snímku obrazovky a druhý PR nezlučuj. Web beží ďalej.
+
+**Ak robot Cloudflare otvorí v repozitári vlastný PR, nezlučuj ho.** Nastavenia máme v repozitári a mení ich len koordinátor.
+
+**Ak sa druhý PR zlúči priskoro,** web tiež beží ďalej: build verejnej časti skončí chybou a ostane nasadená predchádzajúca verzia. Dokonči kroky 2 – 19 a build verejnej časti spusti znova.
+
+Prečo `pnpm exec`, a nie `npx` ako pri `prometeum-verejna`: ak by inštalácia neprebehla, `npx` smie stiahnuť iný Wrangler a spustiť ho s tokenom buildu, `pnpm exec` použije len verziu z repozitára. Ten istý tvar používa CI. Na `prometeum-verejna` sa teraz nič nemení.
 
 ## 3. Vlastné pravidlá WAF
 
@@ -107,7 +167,7 @@ Poradie podľa ADR-0017, bod 11. Každý krok končí riadkom v denníku.
    4. zmazať `*`;
    5. overiť, že náhodné meno nemá A/AAAA (NXDOMAIN, alebo NOERROR s prázdnou odpoveďou a NSEC s NXNAME; záznam A/AAAA = chyba), a znova obe adresy.
 3. **Pred krokom 3 – WAF:** pravidlá 1 a 2 (kap. 3), ≈ 10 min.
-4. **Pred zlúčením kroku 3:** bucket R2 (kap. 2); Workers Paid, limit výdavkov a upozornenia (kap. 7); prah rate limitingu 1 500 (kap. 4); inštalácia vo Workers Builds s `--config.ignore-pnpmfile=true` pre oba Workery (kap. 2).
+4. **Pred zlúčením kroku 3:** bucket R2 (kap. 2); Workers Paid, limit výdavkov a upozornenia (kap. 7); prah rate limitingu 1 500 (kap. 4); inštalácia vo Workers Builds s premennou `npm_config_ignore_pnpmfile` pre každý Worker (kap. 2).
 5. **Monitoring** (kap. 8), ≈ 10 min.
 6. **Po nasadení kroku 3:** so súhlasom T33 (kap. 8).
 

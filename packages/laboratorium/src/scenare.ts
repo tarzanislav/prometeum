@@ -3,7 +3,7 @@
 // čakanie na čerstvosť manifestu (60 s); záťaž cez skript `lab` beží celá. Všetka sieť ide cez poistku.
 // Laboratory scenarios against the local public Worker: metrics plus pass criteria; a fast variant for every PR.
 import { createHash, randomBytes } from 'node:crypto';
-import { LIMITY_TLACE } from '@prometeum/jadro';
+import { LIMITY_TLACE, bratislavskyDen } from '@prometeum/jadro';
 import { SECURITY_HEADERS } from '../../verejna/src/headers.ts';
 import { RIADENIE, get, hashTela, registerLaboratoria } from './ciel.ts';
 import type { PortalLabu, Prostredie, StavR2 } from './ciel.ts';
@@ -135,8 +135,11 @@ function portal(prostredie: Prostredie, slug: string): PortalLabu {
   return najdeny;
 }
 
-/** Stropy čítaní manifestu: jedno na portál a 60 s (+ 1). / Manifest-read ceiling: one per portal per 60 s. */
-const stropManifestu = (portalov: number, trvanieMs: number): number => portalov * (Math.ceil(trvanieMs / 60_000) + 1);
+/**
+ * Strop čítaní manifestu: raz za 60 s (+ 1) ho každá práve rozbehnutá požiadavka prečíta sama (V-1).
+ * Manifest-read ceiling: once per 60 s (+ 1), by every request in flight at that moment.
+ */
+const stropManifestu = (portalov: number, volby: VolbyBehu): number => portalov * (Math.ceil(volby.trvanieMs / 60_000) + 1) * volby.subeznost;
 
 async function zahrej(prostredie: Prostredie, poziadavky: readonly Poziadavka[]): Promise<void> {
   for (const poziadavka of poziadavky) await posli(prostredie.ciel, poziadavka);
@@ -162,7 +165,7 @@ export const t01: Scenar = async (prostredie, volby, predosle) => {
   const kriteria = [
     ...kriteriaZataze(metriky),
     k('0 čítaní objektov z R2 (teplá Cache API)', metriky.r2.objekty === 0, metriky.r2.objekty),
-    k('manifest z R2 ≤ 1 na portál a 60 s', metriky.r2.manifest <= stropManifestu(2, volby.trvanieMs), metriky.r2.manifest),
+    k('manifest z R2 raz za 60 s, ≤ 1 na súbežnú požiadavku', metriky.r2.manifest <= stropManifestu(2, volby), metriky.r2.manifest),
   ];
   // Latencia je lokálne len informatívna: chvost určuje Miniflare (GC, pamäť), nie náš kód – aj prázdna požiadavka T00
   // ho má. Výkon stráži index CPU. / Local latency is informative only: the Miniflare stack sets the tail, even for T00.
@@ -176,41 +179,74 @@ export const t01: Scenar = async (prostredie, volby, predosle) => {
 const LIMIT_CPU_MS = 50;
 
 /**
- * T01b (Strážca L-I4, S1) – portál s manifestom na hranici limitov tlače (1 000 ciest, takmer 256 KiB): studená
- * požiadavka (manifest z R2, overenie a parsovanie) sa zmestí do stropu CPU a bežné zobrazenia jeho stránok idú z teplej
- * cache. / A portal whose manifest sits at the print limits: the cold request fits the CPU limit, views stay cached.
+ * T01b (Strážca L-I4, S1; ADR-0019, bod 9) – dva portály s manifestom na hranici limitov tlače: v1 (1 000 ciest, takmer
+ * 256 KiB) a v2 (1 000 ciest a zvyšok 256 KiB vo variantoch dní, teda najviac položiek). Studená požiadavka (manifest
+ * z R2, overenie a parsovanie) sa zmestí do stropu CPU a bežné zobrazenia stránok idú z teplej cache.
+ * Portals whose v1 and v2 manifests sit at the print limits: the cold request fits the CPU limit, views stay cached.
  */
 export const t01b: Scenar = async (prostredie, volby, predosle) => {
-  const p = portal(prostredie, 'limity');
-  const ciest = p.hash.size;
-  const bajty = p.manifest.length;
-  // Studená požiadavka: prvá na portál v tomto izoláte – manifest z R2 a jeho parsovanie. / The cold request.
-  const prva = p.stranky.at(-1) ?? '/';
-  let studena: Odpoved | null = null;
-  const merStudena = await meraj(prostredie, async () => {
-    studena = await posli(prostredie.ciel, get(p, prva));
-    return { zataz: null, poziadavky: 1 };
-  });
-  const studenaOk = studena !== null && statusKontrola(200, () => p.hash.get(prva))(studena, 0) === null;
-  const stranky = volby.rychla ? p.stranky.slice(-100) : p.stranky;
-  await zahrej(prostredie, stranky.map((cesta) => get(p, cesta)));
-  const metriky = await zataz(prostredie, volby, (i) => get(p, stranky[i % stranky.length] ?? '/'), statusKontrola(200, (i) => p.hash.get(stranky[i % stranky.length] ?? '/')));
-  const kriteria = [
-    k(`manifest na limitoch: ${LIMITY_TLACE.cesty} ciest, ≤ ${LIMITY_TLACE.manifest} B`, ciest === LIMITY_TLACE.cesty && bajty <= LIMITY_TLACE.manifest && bajty > 0.99 * LIMITY_TLACE.manifest, `${ciest} ciest, ${bajty} B`),
-    k('studená požiadavka: 200 so správnym telom (manifest z R2 prijatý)', studenaOk, studena === null ? '–' : (studena as Odpoved).status),
-    k('studená požiadavka: manifest z R2 raz', merStudena.r2.manifest === 1, merStudena.r2.manifest),
+  const kriteria: Kriterium[] = [];
+  const poznamky: string[] = [];
+  const zobrazenia: { readonly poziadavka: Poziadavka; readonly hash: string | undefined }[][] = [];
+  for (const slug of ['limity', 'limity-dni']) {
+    const p = portal(prostredie, slug);
+    const ciest = p.hash.size;
+    const variantov = [...p.dni.values()].reduce((spolu, stranky) => spolu + stranky.length, 0);
+    const bajty = p.manifest.length;
+    // Studená požiadavka: prvá na portál v tomto izoláte – manifest z R2 a jeho parsovanie. / The cold request.
+    const prva = p.stranky.at(-1) ?? '/';
+    let studena: Odpoved | null = null;
+    const merStudena = await meraj(prostredie, async () => {
+      studena = await posli(prostredie.ciel, get(p, prva));
+      return { zataz: null, poziadavky: 1 };
+    });
+    const studenaOk = studena !== null && statusKontrola(200, () => p.hash.get(prva))(studena, 0) === null;
+    kriteria.push(
+      k(`${slug}: manifest na limitoch – ${LIMITY_TLACE.cesty} ciest, ≤ ${LIMITY_TLACE.manifest} B`, ciest === LIMITY_TLACE.cesty && bajty <= LIMITY_TLACE.manifest && bajty > 0.99 * LIMITY_TLACE.manifest, `${ciest} ciest, ${variantov} variantov, ${bajty} B`),
+      k(`${slug}: studená požiadavka – 200 so správnym telom (manifest z R2 prijatý)`, studenaOk, studena === null ? '–' : (studena as Odpoved).status),
+      k(`${slug}: studená požiadavka – manifest z R2 raz`, merStudena.r2.manifest === 1, merStudena.r2.manifest),
+    );
+    // CPU len v skripte lab (rýchla sada CPU neposudzuje – audit S9). / CPU only in the lab script.
+    const cpuStudena = merStudena.cpuWorkeraNaPoziadavkuMs;
+    if (!volby.rychla && cpuStudena !== null) kriteria.push(k(`${slug}: studená požiadavka – CPU Workera ≤ ${LIMIT_CPU_MS} ms (limits.cpu_ms)`, cpuStudena <= LIMIT_CPU_MS, `${cpuStudena} ms`));
+    poznamky.push(`${slug}: studená požiadavka, CPU Workera ${cpuStudena ?? '–'} ms (vrátane HTTP a vstupu Miniflare)`);
+    const stranky = volby.rychla ? p.stranky.slice(-50) : p.stranky;
+    zobrazenia.push(stranky.map((cesta) => ({ poziadavka: get(p, cesta), hash: p.hash.get(cesta) })));
+  }
+  // Striedavo oba portály. / Both portals in turn.
+  const [v1 = [], v2 = []] = zobrazenia;
+  const polozka = (i: number) => (i % 2 === 0 ? v1 : v2)[Math.floor(i / 2) % (i % 2 === 0 ? v1 : v2).length] as (typeof v1)[number];
+  await zahrej(prostredie, zobrazenia.flat().map(({ poziadavka }) => poziadavka));
+  const metriky = await zataz(prostredie, volby, (i) => polozka(i).poziadavka, statusKontrola(200, (i) => polozka(i).hash));
+  kriteria.push(
     ...kriteriaZataze(metriky),
     k('0 čítaní objektov z R2 (teplá Cache API)', metriky.r2.objekty === 0, metriky.r2.objekty),
-    k('manifest z R2 ≤ 1 na 60 s', metriky.r2.manifest <= stropManifestu(1, volby.trvanieMs), metriky.r2.manifest),
-  ];
-  // CPU len v skripte lab (rýchla sada CPU neposudzuje – audit S9). / CPU only in the lab script.
-  const cpuStudena = merStudena.cpuWorkeraNaPoziadavkuMs;
-  if (!volby.rychla && cpuStudena !== null) kriteria.push(k(`studená požiadavka: CPU Workera ≤ ${LIMIT_CPU_MS} ms (limits.cpu_ms)`, cpuStudena <= LIMIT_CPU_MS, `${cpuStudena} ms`));
+    k('manifest z R2 raz za 60 s, ≤ 1 na súbežnú požiadavku', metriky.r2.manifest <= stropManifestu(2, volby), metriky.r2.manifest),
+  );
   const t01 = predosle.get('T01')?.metriky.cpuWorkeraNaPoziadavkuMs;
   const teplo = metriky.cpuWorkeraNaPoziadavkuMs;
   if (!volby.rychla && t01 && teplo !== null) kriteria.push(k('CPU ≤ 1,2 × T01', teplo <= 1.2 * t01, `${teplo} ms vs. T01 ${t01} ms`));
-  return vysledok('T01b', `manifest na hranici limitov (${ciest} ciest, ${bajty} B) – studená požiadavka a zobrazenia`, metriky, kriteria, [
-    `studená požiadavka: CPU Workera ${cpuStudena ?? '–'} ms (vrátane HTTP a vstupu Miniflare)`,
+  return vysledok('T01b', 'manifest v1 a v2 na hranici limitov – studená požiadavka a zobrazenia', metriky, kriteria, poznamky);
+};
+
+/**
+ * T01c (ADR-0019, I11) – Worker v kroku 1 nasadenia s manifestom v2: portál má variant aj pre dnešok, web napriek tomu
+ * podáva základné stránky a objekt variantu nikdy nečíta; deň sa nedá vynútiť ani adresou či dotazom.
+ * Rollout step 1: the manifest has a variant for today, yet the base pages are served and no variant is ever read.
+ */
+export const t01c: Scenar = async (prostredie, volby) => {
+  const p = portal(prostredie, 'varianty');
+  const dnes = bratislavskyDen(Date.now()) ?? '';
+  const denne = p.dni.get(dnes) ?? [];
+  const metriky = await zataz(prostredie, volby, (i) => get(p, `${denne[i % denne.length] ?? '/'}${i % 2 === 0 ? '' : `?den=${dnes}`}`), statusKontrola(200, (i) => p.hash.get(denne[i % denne.length] ?? '/')));
+  const adresa = await posli(prostredie.ciel, get(p, `/.prometeum/den/${dnes}/`));
+  const { kluce } = await prostredie.stav();
+  const citane = Object.keys(kluce).filter((kluc) => p.klucDni.has(kluc));
+  return vysledok('T01c', 'manifest v2 s variantmi dňa – krok 1 podáva základné stránky', metriky, [
+    k('manifest v2 má varianty pre dnešok', denne.length > 0, `${dnes}: ${denne.length} stránok, spolu ${p.dni.size} dní`),
+    ...kriteriaZataze(metriky),
+    k('0 čítaní objektov variantov', citane.length === 0, citane.length),
+    k('interný kľúč dňa nie je adresa', adresa.status === 404, adresa.status),
   ]);
 };
 
@@ -416,31 +452,48 @@ export const t09: Scenar = async (prostredie, volby) => {
   };
 };
 
-/** T13 (R4) – zlúčenie čítaní R2: 200 súbežných GET studenej stránky = 1 čítanie; tisíc neznámych ciest = 0. / Coalescing. */
+/**
+ * T13 (R4) – súbežné čítania R2: 200 súbežných GET studenej stránky odpovie správne a každý číta najviac raz (V-1, žiadne
+ * zlučovanie); druhá vlna = 0 čítaní; tisíc neznámych ciest = 0. / Concurrent cold reads, then no reads at all.
+ */
 export const t13: Scenar = async (prostredie, volby) => {
-  const p = portal(prostredie, 'zlucenie');
+  const p = portal(prostredie, 'subeh');
   const cesta = '/novinky/';
   const naraz = volby.rychla ? 100 : 200;
   const neznamych = volby.rychla ? 300 : 1000;
+  const davkou = 50;
   const zle: string[] = [];
+  let druhaVlna = 0;
   const metriky = await meraj(prostredie, async () => {
-    const odpovede = await Promise.all(Array.from({ length: naraz }, () => posli(prostredie.ciel, get(p, cesta))));
-    for (const odpoved of odpovede) if (odpoved.status !== 200 || hashTela(odpoved) !== p.hash.get(cesta)) zle.push(`status ${odpoved.status}`);
-    for (let i = 0; i < neznamych; i += 50) {
-      const davka = await Promise.all(Array.from({ length: Math.min(50, neznamych - i) }, (_, j) => posli(prostredie.ciel, get(p, `/x${i + j}-${nahodne(6)}/`))));
+    const vlna = async (): Promise<number> => {
+      const pred = (await prostredie.stav()).get;
+      const odpovede = await Promise.all(Array.from({ length: naraz }, () => posli(prostredie.ciel, get(p, cesta))));
+      for (const odpoved of odpovede) if (odpoved.status !== 200 || hashTela(odpoved) !== p.hash.get(cesta)) zle.push(`status ${odpoved.status}`);
+      return (await prostredie.stav()).get - pred;
+    };
+    // Oneskorené R2, aby sa čítania naozaj prekryli. / A delayed R2, so that the reads really overlap.
+    try {
+      await prostredie.nastav({ oneskorenieR2Ms: 300 });
+      await vlna();
+    } finally {
+      await prostredie.nastav({});
+    }
+    druhaVlna = await vlna();
+    for (let i = 0; i < neznamych; i += davkou) {
+      const davka = await Promise.all(Array.from({ length: Math.min(davkou, neznamych - i) }, (_, j) => posli(prostredie.ciel, get(p, `/x${i + j}-${nahodne(6)}/`))));
       for (const odpoved of davka) if (odpoved.status !== 404) zle.push(`neznáma ${odpoved.status}`);
     }
-    return { zataz: null, poziadavky: naraz + neznamych };
+    return { zataz: null, poziadavky: 2 * naraz + neznamych };
   });
   const kluc = p.kluce.get(cesta) ?? '';
   const objektov = metriky.r2.kluce[kluc] ?? 0;
   const ine = Object.entries(metriky.r2.kluce).filter(([x]) => x !== kluc && !x.endsWith('/manifest.json')).reduce((a, [, n]) => a + n, 0);
-  return vysledok('T13', `R2: ${naraz} súbežných GET studenej stránky a ${neznamych} neznámych ciest (R4 T13)`, metriky, [
-    k('všetky odpovede správne', zle.length === 0, zle.length === 0 ? `${naraz + neznamych} odpovedí` : zle.slice(0, 5).join('; ')),
-    // ≤ 2: medzi koncom čítania a uložením do Cache API (waitUntil) je krátke okno. / A short window before the cache put.
-    k('studená stránka: ≤ 2 čítania R2 pre všetky súbežné (zlúčenie)', objektov >= 1 && objektov <= 2, objektov),
-    k('studený manifest: ≤ 2 čítania R2', metriky.r2.manifest >= 1 && metriky.r2.manifest <= 2, metriky.r2.manifest),
-    k('neznáme cesty: ≤ 1 čítanie (404 portálu raz)', ine <= 1, ine),
+  return vysledok('T13', `R2: 2 × ${naraz} súbežných GET studenej stránky a ${neznamych} neznámych ciest (R4 T13)`, metriky, [
+    k('všetky odpovede správne', zle.length === 0, zle.length === 0 ? `${2 * naraz + neznamych} odpovedí` : zle.slice(0, 5).join('; ')),
+    k('studená stránka: najviac 1 čítanie R2 na súbežnú požiadavku', objektov >= 1 && objektov <= naraz, objektov),
+    k('studený manifest: najviac 1 čítanie R2 na súbežnú požiadavku', metriky.r2.manifest >= 1 && metriky.r2.manifest <= naraz, metriky.r2.manifest),
+    k('druhá vlna: 0 čítaní R2', druhaVlna === 0, druhaVlna),
+    k(`neznáme cesty: 404 portálu číta z R2 len prvá dávka (≤ ${davkou})`, ine <= davkou, ine),
   ]);
 };
 
@@ -467,9 +520,9 @@ export const t21: Scenar = async (prostredie, volby) => {
   return vysledok('T21', 'dvaja hostitelia, tie isté cesty – nikdy cudzie telo', metriky, [...kriteriaZataze(metriky), k('objekt iného portálu = 404', krizom.status === 404, krizom.status)]);
 };
 
-const ZLE_PORTALY = ['zlyjson', 'cudzi', 'prazdny', 'velky', 'zlacesta'] as const;
+const ZLE_PORTALY = ['zlyjson', 'cudzi', 'prazdny', 'velky', 'zlacesta', 'zlyden'] as const;
 
-/** T22 – zlý manifest (nečitateľný, cudzí, chýbajúci, priveľký, zlá cesta) a poškodené objekty: fail closed. / Bad manifests. */
+/** T22 – zlý manifest (nečitateľný, cudzí, chýbajúci, priveľký, zlá cesta, deň mimo okna) a poškodené objekty: fail closed. / Bad manifests. */
 export const t22: Scenar = async (prostredie, volby) => {
   const kniznica = portal(prostredie, 'kniznica');
   const css = kniznica.objekty.find((x) => x.endsWith('.css')) ?? '/o/x.css';
@@ -508,7 +561,7 @@ export const t22: Scenar = async (prostredie, volby) => {
   const manifesty = Object.entries(metriky.r2.kluce).filter(([kluc]) => kluc.endsWith('/manifest.json'));
   const strop = Math.ceil((metriky.zataz?.trvanieMs ?? 0) / 10_000) + 1;
   return vysledok('T22', 'zlý manifest a poškodené objekty – fail closed (503), nikdy cudzí či poškodený obsah', metriky, [
-    k('nečitateľný, cudzí, chýbajúci, priveľký manifest a zlá cesta → 503 s hlavičkami; poškodený objekt → 503', zle.length === 0, zle.length === 0 ? `${sekvencia.poziadavky} prípadov` : zle.join('; ')),
+    k('nečitateľný, cudzí, chýbajúci, priveľký manifest, zlá cesta a zlý deň → 503 s hlavičkami; poškodený objekt → 503', zle.length === 0, zle.length === 0 ? `${sekvencia.poziadavky} prípadov` : zle.join('; ')),
     k('bez platného manifestu 0 čítaní objektov', objektyZlych.length === 0, objektyZlych.length === 0 ? 0 : JSON.stringify(Object.fromEntries(objektyZlych))),
     ...kriteriaZataze(metriky, false),
     k('pod záťažou manifest z R2 ≤ 1 na portál a 10 s (odklad)', manifesty.every(([, n]) => n <= strop), JSON.stringify(Object.fromEntries(manifesty))),
@@ -646,7 +699,7 @@ export const t35: Scenar = async (_prostredie, _volby, predosle) => {
 
 /** Poradie dlhého behu (skript `lab`). / The order of the long run. */
 export const SCENARE: readonly (readonly [string, Scenar])[] = Object.freeze([
-  ['T00', t00], ['T01', t01], ['T01b', t01b], ['T02', t02], ['T03', t03], ['T04', t04], ['T06', t06], ['T07', t07], ['T09', t09], ['T13', t13], ['T21', t21], ['T22', t22], ['T15', t15], ['T20', t20], ['T35', t35],
+  ['T00', t00], ['T01', t01], ['T01b', t01b], ['T01c', t01c], ['T02', t02], ['T03', t03], ['T04', t04], ['T06', t06], ['T07', t07], ['T09', t09], ['T13', t13], ['T21', t21], ['T22', t22], ['T15', t15], ['T20', t20], ['T35', t35],
 ]);
 
 /** Spustí scenáre v poradí a vráti výsledky. / Runs scenarios in order. */

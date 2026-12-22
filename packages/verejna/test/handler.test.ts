@@ -9,8 +9,8 @@ import registerData from '../../../portaly/register.json' with { type: 'json' };
 import { handle, loadRegistry } from '../src/handler.ts';
 import type { Assets, Context } from '../src/handler.ts';
 import { SECURITY_HEADERS, SECURITY_TXT_CONTENT_TYPE, secure } from '../src/headers.ts';
-import { VSEOBECNE_404, notFoundPage, paragraph, portalPage, serverErrorText } from '../src/pages.ts';
-import { vytlac } from './support/tlac.ts';
+import { VSEOBECNE_404, notFoundPage, portalPage, serverErrorText } from '../src/pages.ts';
+import { objektR2, vytlac } from './support/tlac.ts';
 
 const DOMAIN = 'prometeum.app';
 const registry = loadRegistry(registerData);
@@ -283,7 +283,8 @@ describe('site/_headers = headers.ts (ADR-0013, ADR-0016 bod 10)', () => {
 });
 
 describe('handle() – fail-safe', () => {
-  it('answers any exception with a generic 500 and no technical details', async () => {
+  it('answers any exception with a generic 500 and no technical details', async (t) => {
+    t.mock.method(console, 'error', () => undefined);
     const assets = fakeAssets(() => Promise.reject(new Error('secret internal detail')));
     const response = await get('https://prometeum.app/', {}, context(assets));
     assert.equal(response.status, 500);
@@ -299,7 +300,21 @@ describe('handle() – fail-safe', () => {
     assert.equal(head.body, null);
   });
 
-  it('answers with 500 when the asset response cannot be copied', async () => {
+  // V-2: neočakávanú chybu vidno v záznamoch, ale len ako kód. / An unexpected error is logged, as a code only.
+  it('logs an unexpected exception as a bare code – no message, stack, address or header', async (t) => {
+    const log = t.mock.method(console, 'error', () => undefined);
+    const ostatne = (['log', 'warn', 'info', 'debug', 'trace'] as const).map((uroven) => t.mock.method(console, uroven, () => undefined));
+    const assets = fakeAssets((request) => Promise.reject(new Error(`tajne ${request.url} ${request.headers.get('Cookie')}`)));
+    for (const method of ['GET', 'HEAD']) {
+      const response = await get('https://prometeum.app/cesta?heslo=x', { method, headers: { Cookie: 'relacia=1', 'User-Agent': 'meno' } }, context(assets));
+      assert.equal(response.status, 500);
+    }
+    assert.deepEqual(log.mock.calls.map((call) => call.arguments), [['verejna: 500'], ['verejna: 500']]);
+    for (const { mock: m } of ostatne) assert.equal(m.callCount(), 0);
+  });
+
+  it('answers with 500 when the asset response cannot be copied', async (t) => {
+    t.mock.method(console, 'error', () => undefined);
     const broken = fakeAssets(() => ({ status: 200, headers: null }) as unknown as Response);
     const response = await get('https://prometeum.app/', {}, context(broken));
     assert.equal(response.status, 500);
@@ -315,16 +330,11 @@ describe('pages', () => {
     assertSafeHtml(notFoundPage('cs', DOMAIN));
   });
 
-  it('renders the content through the block renderer and the heading as plain text', () => {
+  it('renders the content as one paragraph and the heading as plain text', () => {
     const html = notFoundPage('sk', DOMAIN);
     assert.ok(html.includes('<p>Táto adresa neexistuje alebo bola presunutá.</p>'));
-    assert.equal(paragraph('sk', 'Ide o test.').blocks.length, 1);
     const forged = { ...registry.portals[0], name: { sk: 'Ide o test' } } as Portal;
     assert.ok(portalPage(forged, 'sk', DOMAIN).includes('<h1>Ide o test</h1>'), 'headings are plain escaped text');
-  });
-
-  it('refuses content the block model rejects', () => {
-    assert.throws(() => paragraph('en', 'a\u202eb'), /Invalid page content/);
   });
 
   // Všeobecná 404 sa skladá raz na izolát, jazyk a doménu (Laboratórium). / Composed once per isolate and language.
@@ -365,8 +375,7 @@ describe('Worker entry point', () => {
     const entry = String(new URL('../src/index.ts', import.meta.url));
     const worker = (await import(entry)) as { default: { fetch(request: Request, env: unknown): Promise<Response> } };
     const worker2 = worker as unknown as { default: { fetch(request: Request, env: unknown, ctx: unknown): Promise<Response> } };
-    const r2 = { get: () => Promise.reject(new Error('not used')), put: () => assert.fail('the Worker must never write') };
-    const env = { ASSETS: fakeAssets(), PLATFORM_DOMAIN: DOMAIN, ZVEREJNENE: r2 };
+    const env = { ASSETS: fakeAssets(), PLATFORM_DOMAIN: DOMAIN, CITAC: { get: () => Promise.reject(new Error('not used')) } };
     const ctx = { waitUntil: () => undefined };
     const portal = await worker2.default.fetch(new Request('https://kniznica.prometeum.app/'), env, ctx);
     assert.equal(portal.status, 200);
@@ -374,24 +383,22 @@ describe('Worker entry point', () => {
     assert.equal(await gateway.text(), 'asset');
   });
 
-  it('reads a published portal through the get-only wrapper of the R2 binding, never writing', async () => {
+  it('reads a published portal through the reader service, only with get()', async () => {
     const entry = String(new URL('../src/index.ts', import.meta.url));
     const { vytvorWorker } = (await import(entry)) as { vytvorWorker(data: unknown): { fetch(request: Request, env: unknown, ctx: unknown): Promise<Response> } };
     const printed = vytlac('kniznica', ['sk', 'cs', 'en']);
     const seen: string[] = [];
-    const bucket = {
+    const citac = {
       get(key: string) {
         seen.push(key);
         const bajty = printed.objekty.get(key);
-        return Promise.resolve(bajty ? { size: bajty.length, arrayBuffer: () => Promise.resolve(bajty.slice().buffer) } : null);
+        return Promise.resolve(bajty ? objektR2(bajty) : null);
       },
-      put: () => assert.fail('the Worker must never write'),
-      delete: () => assert.fail('the Worker must never delete'),
-      list: () => assert.fail('the Worker must never list'),
+      fetch: () => assert.fail('the reader answers nothing over HTTP'),
     };
     const worker = vytvorWorker({ schema: 1, portals: [{ ...registerData.portals[0], status: 'published' }] });
     const waits: Promise<unknown>[] = [];
-    const response = await worker.fetch(new Request('https://kniznica.prometeum.app/cs/'), { ASSETS: fakeAssets(), PLATFORM_DOMAIN: DOMAIN, ZVEREJNENE: bucket }, { waitUntil: (p: Promise<unknown>) => waits.push(p) });
+    const response = await worker.fetch(new Request('https://kniznica.prometeum.app/cs/'), { ASSETS: fakeAssets(), PLATFORM_DOMAIN: DOMAIN, CITAC: citac }, { waitUntil: (p: Promise<unknown>) => waits.push(p) });
     assert.equal(response.status, 200);
     assert.equal(await response.text(), printed.tela.get('/cs/'));
     await Promise.all(waits);

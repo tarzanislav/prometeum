@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { HtmlWriter } from '../src/html.ts';
-import { OUTPUT_ISSUE_CODES, checkCss, checkOutput, maPodpis, parseManifest, rozmeryObrazka, utf8Length } from '../src/index.ts';
+import { JAZYKY_TEXTOV, OUTPUT_ISSUE_CODES, checkCss, checkOutput, maPodpis, parseManifest, rozmeryObrazka, utf8Length } from '../src/index.ts';
 import type { Language, OutputIssueCode, TypObrazka } from '../src/index.ts';
 import { checkHtml } from '../src/tlac/brana.ts';
 import { tokenizeHtml } from '../src/tlac/tokenizer.ts';
@@ -67,6 +67,8 @@ interface Vystup {
   css?: string;
   png?: Uint8Array;
   navyse?: Record<string, string>;
+  /** deň → cesta → HTML variantu (manifest v2) / day → path → variant HTML */
+  dni?: Record<string, Record<string, string>>;
 }
 
 /** Celý výstup s manifestom z obsahu (hash je len meno, brána ho nepočíta). / A whole output built from contents. */
@@ -90,9 +92,11 @@ function vystup(zmena: Vystup = {}): Parameters<typeof checkOutput>[0] {
   subory[`/o/${PNG_HASH}.png`] = { hash: PNG_HASH, typ: 'png', velkost: png.length };
   objekty.set(`${PNG_HASH}.png`, png);
   for (const [kluc, obsah] of Object.entries(zmena.navyse ?? {})) objekty.set(kluc, obsah);
+  const dni = zmena.dni && Object.fromEntries(Object.entries(zmena.dni).map(([den, stranky]) => [den, Object.fromEntries(Object.entries(stranky).map(([cesta, obsah]) => [cesta, pridaj(obsah)]))]));
   const text = JSON.stringify({
-    schema: 1, portal: 'kniznica', domena: DOMENA, vytlacene: '2026-12-04T00:00:00Z', jazyky: ['sk', 'cs', 'en'], predvolenyJazyk: 'sk', subory,
+    schema: dni ? 2 : 1, portal: 'kniznica', domena: DOMENA, vytlacene: '2026-12-04T00:00:00Z', jazyky: ['sk', 'cs', 'en'], predvolenyJazyk: 'sk', subory,
     nenajdene: Object.fromEntries(Object.entries(nenajdene).map(([jazyk, obsah]) => [jazyk, pridaj(obsah)])),
+    ...(dni && { dni }),
   });
   const parsed = parseManifest(text, { portal: portal(), domena: DOMENA });
   assert.ok(parsed.ok, JSON.stringify(parsed));
@@ -152,6 +156,44 @@ describe('checkOutput()', () => {
     assert.deepEqual(kody(vystup({ html: { '/': stranka('sk'), '/cs/': stranka('en'), '/en/': stranka('en'), '/novinky/': stranka('sk') } })), ['html.language']);
   });
 
+  // N2 (ADR-0019): variant nesie práve svoj deň, základná stránka a 404 žiadny. / A variant names its own day only.
+  it('ties every day variant to its day in the manifest and keeps the base pages free of days', () => {
+    const variant = (den: string, jazyk: Language = 'sk'): string => stranka(jazyk, (w) => {
+      w.open('time', [['class', 'den-variantu'], ['datetime', den]]);
+      w.text(den);
+      w.close('time');
+    });
+    const chyby = (zmena: Vystup): unknown[] => {
+      const vysledok = checkOutput(vystup(zmena), { assets: ASSETS });
+      return vysledok.ok ? [] : vysledok.issues.map((issue) => ({ ...issue }));
+    };
+    const [D, E] = ['2026-12-04', '2026-12-05'];
+    assert.deepEqual(chyby({ dni: { [D]: { '/': variant(D), '/cs/': variant(D, 'cs') }, [E]: { '/': variant(E) } } }), []);
+    // Iný deň, žiadny deň, cudzí jazyk – chyba patrí len svojmu dňu. / The issue names the day it belongs to.
+    assert.deepEqual(chyby({ dni: { [D]: { '/': variant(D) }, [E]: { '/': variant(D) } } }), [{ objekt: '/', code: 'html.dayMismatch', den: E }]);
+    assert.deepEqual(chyby({ dni: { [D]: { '/': stranka('sk') } } }), [{ objekt: '/', code: 'html.dayMismatch', den: D }]);
+    assert.deepEqual(chyby({ dni: { [D]: { '/': variant(D).replace(` datetime="${D}"`, '').replaceAll('time', 'span') } } }), [{ objekt: '/', code: 'html.dayMismatch', den: D }]);
+    assert.deepEqual(chyby({ dni: { [D]: { '/': variant(D).replace('</main>', `<time class="x den-variantu" datetime="${E}">x</time></main>`) } } }), [{ objekt: '/', code: 'html.dayMismatch', den: D }]);
+    assert.deepEqual(chyby({ dni: { [D]: { '/cs/': variant(D) } } }), [{ objekt: '/cs/', code: 'html.language', den: D }]);
+    assert.deepEqual(chyby({ html: { '/': variant(D), '/cs/': stranka('cs'), '/en/': stranka('en'), '/novinky/': stranka('sk') } }), [{ objekt: '/', code: 'html.dayMismatch' }]);
+    // Značka bez datetime je v základe chyba tiež (Strážca N4). / A mark without a date is no base page either.
+    for (const cesta of ['/', '/novinky/']) {
+      const html = { '/': stranka('sk'), '/cs/': stranka('cs'), '/en/': stranka('en'), '/novinky/': stranka('sk') };
+      assert.deepEqual(chyby({ html: { ...html, [cesta]: stranka('sk').replace('</main>', '<time class="den-variantu">x</time></main>') } }), [{ objekt: cesta, code: 'html.dayMismatch' }], cesta);
+    }
+    // Bežný dátum v texte dňom variantu nie je. / An ordinary date is no day marker.
+    assert.deepEqual(chyby({ dni: { [D]: { '/': variant(D).replace('</main>', `<time datetime="${E}">x</time></main>`) } } }), []);
+    const v = vystup({ dni: { [D]: { '/': variant(D) } } });
+    const polozka = v.manifest.schema === 2 ? v.manifest.dni[D]?.['/'] : undefined;
+    const bez = new Map(v.objekty);
+    bez.delete(`${polozka?.hash}.html`);
+    const vysledok = checkOutput({ ...v, objekty: bez }, { assets: ASSETS });
+    assert.deepEqual(vysledok.ok ? [] : vysledok.issues.map((issue) => ({ ...issue })), [{ objekt: '/', code: 'output.objectMissing', den: D }]);
+    const ina = new Map(v.objekty).set(`${polozka?.hash}.html`, `${variant(D)}\n`);
+    const inaVelkost = checkOutput({ ...v, objekty: ina }, { assets: ASSETS });
+    assert.deepEqual(inaVelkost.ok ? [] : inaVelkost.issues.map((issue) => ({ ...issue })), [{ objekt: '/', code: 'output.sizeMismatch', den: D }]);
+  });
+
   it('reports a thrown error as a failure, never as success', () => {
     const v = vystup();
     const objekty = { get: () => { throw new Error('boom'); }, keys: () => [] } as unknown as Map<string, string>;
@@ -195,12 +237,18 @@ describe('checkHtml() – one page', () => {
     assert.deepEqual(head('<meta name="description" content="x"><meta name="color-scheme" content="light dark">'), []);
   });
 
+  // Originály pranostík a citátov (ADR-0019, bod 8): uzavretý zoznam jazykov textov, koreň len v jazyku portálu.
+  it('accepts inner texts in every daily text language, but the root element only in a page language', () => {
+    for (const jazyk of JAZYKY_TEXTOV) assert.deepEqual(html(insert(`<p lang="${jazyk}">x</p>`)), [], jazyk);
+    assert.deepEqual(html(stranka('sk').replace('<html lang="sk">', '<html lang="la">')), ['html.attributeValue', 'html.language']);
+  });
+
   it('rejects attribute values it can check: surfaces, roles, tabindex, aria-*, scope, dates, languages, tokens', () => {
     const bad = [
       '<div data-povrch="neznamy"></div>', '<div data-povrch="kat-8"></div>', '<div role="button"></div>', '<div role="alert"></div>',
       '<div tabindex="5"></div>', '<span aria-hidden="yes"></span>', '<a href="/" aria-current="x">x</a>', '<div aria-labelledby="nic"></div>',
       '<div aria-labelledby="s-uvod nic"></div>', '<div aria-label=" "></div>', '<td scope="col"></td>', '<time datetime="zajtra"></time>',
-      '<span datetime="2026-12-04"></span>', '<a href="/cs/" hreflang="de">x</a>', '<p lang="de">x</p>', '<a href="/" rel="nofollow">x</a>',
+      '<span datetime="2026-12-04"></span>', '<a href="/cs/" hreflang="de">x</a>', '<p lang="xx">x</p>', '<p lang="sk-SK">x</p>', '<a href="/" rel="nofollow">x</a>',
       '<p class="Karta">x</p>', '<p class="a  b">x</p>', '<p id="-x">x</p>', '<a href="/" as="font">x</a>',
     ];
     for (const fragment of bad) assert.deepEqual(html(insert(fragment)), ['html.attributeValue'], fragment);

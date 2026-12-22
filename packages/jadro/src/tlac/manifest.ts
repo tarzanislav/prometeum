@@ -1,13 +1,20 @@
 // Manifest v1 vytlačeného portálu (ADR-0016, bod 2): jediný meniteľný objekt portálu v R2. Mapuje kanonické cesty
 // na nemenné objekty pomenované hashom obsahu (`<slug>/o/<sha256>.<typ>`). Overuje sa „parse, don't trust“
 // (ADR-0011): neznáme polia, cudzí portál, doména či jazyky, nekanonická cesta alebo prekročený limit = odmietnutie.
-// Manifest v1 of a printed portal: canonical paths → content-addressed objects; strictly validated like ADR-0011.
+// Manifest v2 (ADR-0019, bod 3) má navyše povinné pole `dni`: deň okna → cesta stránky → jej variant pre ten deň.
+// Manifest of a printed portal: canonical paths → content-addressed objects; strictly validated like ADR-0011.
+// Version 2 adds the mandatory `dni` field: a day of the print window → a page path → its variant for that day.
 import { record } from '../blocks/model.ts';
+import { bratislavskeDni } from '../dnes/kalendar.ts';
 import { LANGUAGES, isLanguage } from '../languages.ts';
 import type { Language } from '../languages.ts';
+import { jeSlugPortalu } from '../portals/registry.ts';
 import type { Portal } from '../portals/registry.ts';
 
+/** Manifest bez variantov dňa. / A manifest without day variants. */
 export const MANIFEST_SCHEMA_VERSION = 1;
+/** Manifest s poľom `dni` (ADR-0019, bod 3). / A manifest with the `dni` field. */
+export const MANIFEST_SCHEMA_DNI = 2;
 
 /** Typy objektov; SVG nikdy (ADR-0016). / Object types; never SVG. */
 export const TYPY_SUBOROV = Object.freeze(['html', 'css', 'avif', 'webp', 'jpg', 'png'] as const);
@@ -33,7 +40,7 @@ const KIB = 1024;
 const MIB = 1024 * KIB;
 
 /**
- * Limity tlače a manifestu (ADR-0016, bod 2 a 3). Manifest na limite sa musí prečítať hlboko pod `cpu_ms: 50` aj
+ * Limity tlače a manifestu (ADR-0016, bod 2 a 3; dni ADR-0019, bod 3). Manifest na limite sa musí prečítať hlboko pod `cpu_ms: 50` aj
  * dvakrát v jednej požiadavke (Strážca S1): 1 000 ciest / 256 KiB ≈ 3 ms v Node.js. / Print and manifest limits.
  */
 export const LIMITY_TLACE = record({
@@ -41,6 +48,10 @@ export const LIMITY_TLACE = record({
   manifest: 256 * KIB,
   /** cesty v manifeste / paths in a manifest */
   cesty: 1000,
+  /** okno dní: deň tlače + 14 / the day window */
+  dni: 15,
+  /** položky všetkých dní / entries of all days */
+  polozkyDni: 2000,
   /** najväčší objekt podľa typu / largest object by type */
   html: MIB,
   css: 256 * KIB,
@@ -66,9 +77,7 @@ export interface PolozkaManifestu {
   readonly velkost: number;
 }
 
-/** Overený manifest (hlboko zmrazený, bez prototypov). / A validated, deeply frozen manifest. */
-export interface Manifest {
-  readonly schema: typeof MANIFEST_SCHEMA_VERSION;
+interface ZakladManifestu {
   readonly portal: string;
   readonly domena: string;
   /** čas tlače `YYYY-MM-DDTHH:MM:SSZ` / print time */
@@ -80,6 +89,22 @@ export interface Manifest {
   /** 404 portálu v každom jazyku / the portal's 404 page per language */
   readonly nenajdene: Readonly<Partial<Record<Language, PolozkaManifestu>>>;
 }
+
+export interface ManifestV1 extends ZakladManifestu {
+  readonly schema: typeof MANIFEST_SCHEMA_VERSION;
+}
+
+export interface ManifestV2 extends ZakladManifestu {
+  readonly schema: typeof MANIFEST_SCHEMA_DNI;
+  /**
+   * Bratislavský deň `YYYY-MM-DD` → cesta stránky zo `subory` → variant dňa. Deň ani cesta, ktorá tu nie je, nemá
+   * náhradu v inom dni – platí základný variant. / Day → page path → its variant; anything missing means the base page.
+   */
+  readonly dni: Readonly<Record<string, Readonly<Record<string, PolozkaManifestu>>>>;
+}
+
+/** Overený manifest (hlboko zmrazený, bez prototypov). / A validated, deeply frozen manifest. */
+export type Manifest = ManifestV1 | ManifestV2;
 
 /** S čím sa manifest musí zhodovať: portál z registra a doména platformy. / What the manifest must match. */
 export interface KontextManifestu {
@@ -111,6 +136,10 @@ export const MANIFEST_ISSUE_CODES = Object.freeze([
   'manifest.sizeInvalid',
   'manifest.pathTypeMismatch',
   'manifest.homeMissing',
+  'manifest.tooManyDays',
+  'manifest.tooManyDayEntries',
+  'manifest.dayOutOfWindow',
+  'manifest.dayPageUnknown',
 ] as const);
 export type ManifestIssueCode = (typeof MANIFEST_ISSUE_CODES)[number];
 
@@ -131,6 +160,7 @@ const PRINTED = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 // First segments a page never uses: language prefixes (two characters), objects, shared assets, Cloudflare.
 const RESERVED_FIRST = new Set(['o', 'assets', 'cdn-cgi']);
 const MANIFEST_FIELDS = Object.freeze(['schema', 'portal', 'domena', 'vytlacene', 'jazyky', 'predvolenyJazyk', 'subory', 'nenajdene']);
+const MANIFEST_DNI_FIELDS = Object.freeze([...MANIFEST_FIELDS, 'dni']);
 const ENTRY_FIELDS = Object.freeze(['hash', 'typ', 'velkost']);
 const MAX_ISSUES = 100;
 
@@ -152,6 +182,30 @@ export function klucObjektu(slug: string, polozka: Pick<PolozkaManifestu, 'hash'
 /** Kľúč R2 manifestu portálu. / R2 key of a portal's manifest. */
 export function klucManifestu(slug: string): string {
   return `${slug}/manifest.json`;
+}
+
+/**
+ * Dni, pre ktoré smie mať tlač z času `vytlacene` varianty: [D0, D0 + 14], D0 = bratislavský deň toho času. Čas mimo
+ * rozsahu hodín (pred rokom 1996, po roku 9999) nemá žiadny. / The days a print made at this time may carry variants for.
+ */
+export function oknoTlace(vytlacene: string): readonly string[] {
+  return Object.freeze(bratislavskeDni(Date.parse(vytlacene), LIMITY_TLACE.dni));
+}
+
+const OBJEKT = /^([0-9a-f]{64})\.([a-z]+)$/;
+
+/**
+ * Je to presne kľúč, aký vytvorí klucManifestu() alebo klucObjektu()? Kľúč sa rozloží, zloží znova a porovná, takže iný
+ * zápis (`..`, `//`, veľké písmená, `_platforma/`, neznámy typ) neprejde. Rozhoduje podľa toho čítač R2 (ADR-0016).
+ * Is it exactly a key our own functions build? It is taken apart, rebuilt and compared; the R2 reader accepts no other.
+ */
+export function jeKlucTlace(kluc: unknown): kluc is string {
+  if (typeof kluc !== 'string') return false;
+  const [slug, , subor = ''] = kluc.split('/', 3);
+  if (!jeSlugPortalu(slug)) return false;
+  if (kluc === klucManifestu(slug)) return true;
+  const [, hash = '', typ = ''] = OBJEKT.exec(subor) ?? [];
+  return Object.hasOwn(TYPY_OBSAHU, typ) && kluc === klucObjektu(slug, { hash, typ: typ as TypSuboru });
 }
 
 /**
@@ -241,9 +295,11 @@ function read(issues: Issues, text: unknown, kontext: KontextManifestu): Manifes
   if (JSON.stringify(data) !== text) return issues.report('', 'manifest.notCanonical');
   const root = asObject(issues, data, '');
   if (!root) return undefined;
-  const f = fields(issues, root, '', MANIFEST_FIELDS);
+  // Pole `dni` pozná len verzia 2; vo verzii 1 je neznáme. / Only version 2 knows `dni`.
+  const sDnami = Object.hasOwn(root, 'schema') && root['schema'] === MANIFEST_SCHEMA_DNI;
+  const f = fields(issues, root, '', sDnami ? MANIFEST_DNI_FIELDS : MANIFEST_FIELDS);
   const schema = f.get('schema');
-  if (schema !== MANIFEST_SCHEMA_VERSION) return issues.report('/schema', schema === undefined ? 'field.missing' : 'manifest.schemaUnsupported');
+  if (!sDnami && schema !== MANIFEST_SCHEMA_VERSION) return issues.report('/schema', schema === undefined ? 'field.missing' : 'manifest.schemaUnsupported');
   const slug = f.get('portal');
   if (slug === undefined) issues.report('/portal', 'field.missing');
   else if (slug !== portal.slug) issues.report('/portal', 'manifest.portalMismatch');
@@ -257,17 +313,11 @@ function read(issues: Issues, text: unknown, kontext: KontextManifestu): Manifes
   else if (predvoleny !== portal.defaultLanguage) issues.report('/predvolenyJazyk', 'manifest.defaultLanguageMismatch');
   const subory = readFiles(issues, f.get('subory'), portal);
   const nenajdene = readNotFound(issues, f.get('nenajdene'), portal);
+  const dni = sDnami && vytlacene !== undefined && subory !== undefined ? readDays(issues, f.get('dni'), vytlacene, subory) : undefined;
   if (issues.list.length > 0 || vytlacene === undefined || jazyky === undefined || subory === undefined || nenajdene === undefined) return undefined;
-  return record({
-    schema: MANIFEST_SCHEMA_VERSION,
-    portal: portal.slug,
-    domena,
-    vytlacene,
-    jazyky,
-    predvolenyJazyk: portal.defaultLanguage,
-    subory,
-    nenajdene,
-  });
+  const zaklad = { portal: portal.slug, domena, vytlacene, jazyky, predvolenyJazyk: portal.defaultLanguage, subory, nenajdene };
+  if (!sDnami) return record({ schema: MANIFEST_SCHEMA_VERSION, ...zaklad });
+  return dni && record({ schema: MANIFEST_SCHEMA_DNI, ...zaklad, dni });
 }
 
 function readPrinted(issues: Issues, value: unknown): string | undefined {
@@ -345,4 +395,36 @@ function readNotFound(issues: Issues, value: unknown, portal: Portal): Manifest[
     else if (entry) out[jazyk] = entry;
   }
   return issues.list.length > before ? undefined : record(out);
+}
+
+/**
+ * Varianty dní: najprv typy a počty (dni aj všetky položky spolu), až potom prechod. Deň musí byť v okne tlače a cesta musí byť
+ * stránka zo `subory` – nie 404 ani objekt. Volá sa, len keď platí čas tlače aj `subory`.
+ * Day variants: types and counts first, then every entry; a day must lie in the print window and a path must be a page of `subory`.
+ */
+function readDays(issues: Issues, value: unknown, vytlacene: string, subory: ManifestV2['subory']): ManifestV2['dni'] | undefined {
+  const input = asObject(issues, value, '/dni');
+  if (!input) return undefined;
+  const kluce = Object.keys(input);
+  if (kluce.length > LIMITY_TLACE.dni) return issues.report('/dni', 'manifest.tooManyDays');
+  // Typ dňa sa overí pred počítaním: reťazec či pole by dali kľúč na každý znak a prvok (Strážca N1). / Type first.
+  const dni = kluce.map((den) => [den, asObject(issues, input[den], pointer('/dni', den)) ?? {}] as const);
+  const poloziek = dni.reduce((spolu, [, polozky]) => spolu + Object.keys(polozky).length, 0);
+  if (poloziek > LIMITY_TLACE.polozkyDni) return issues.report('/dni', 'manifest.tooManyDayEntries');
+  const okno = oknoTlace(vytlacene);
+  const out = Object.create(null) as Record<string, Readonly<Record<string, PolozkaManifestu>>>;
+  for (const [den, polozky] of dni) {
+    const path = pointer('/dni', den);
+    if (!okno.includes(den)) issues.report(path, 'manifest.dayOutOfWindow');
+    const varianty = Object.create(null) as Record<string, PolozkaManifestu>;
+    for (const [cesta, polozka] of Object.entries(polozky)) {
+      const miesto = pointer(path, cesta);
+      const entry = readEntry(issues, polozka, miesto);
+      if (subory[cesta]?.typ !== 'html') issues.report(miesto, 'manifest.dayPageUnknown');
+      else if (entry && entry.typ !== 'html') issues.report(`${miesto}/typ`, 'manifest.typeInvalid');
+      if (entry) varianty[cesta] = entry;
+    }
+    out[den] = Object.freeze(varianty);
+  }
+  return Object.freeze(out);
 }

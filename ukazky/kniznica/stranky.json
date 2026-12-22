@@ -18,5 +18,9 @@
   {
     "id": "svetlo",
     "cesta": "svetlo"
+  },
+  {
+    "id": "dnes",
+    "cesta": "dnes"
   }
 ]

@@ -1,0 +1,9 @@
+// Testy bežia v Node.js (node:test); vstupný bod index.ts s typmi Workers kontroluje tsconfig.json.
+// Tests run on Node.js; the entry point with the Workers types is checked by tsconfig.json.
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "include": ["test/**/*.ts"]
+}

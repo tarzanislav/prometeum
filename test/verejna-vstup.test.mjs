@@ -1,6 +1,6 @@
 // Vstupný bod verejného Workera (src/index.ts) v Node.js s falošným `caches`, R2 a ASSETS (Strážca N2): zlyhané
-// otvorenie Cache API sa nezapamätá, ďalšia požiadavka ho skúsi znova a cache aj záloha potom fungujú.
-// The Worker entry point: a failed Cache API open is not remembered; the next request opens it again.
+// otvorenie Cache API sa nezapamätá, ďalšie čítanie ju otvorí znova a cache aj záloha potom fungujú.
+// The Worker entry point: a failed Cache API open is not remembered; the next read opens it again.
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, it, mock } from 'node:test';
 import { vytvorWorker } from '../packages/verejna/src/index.ts';
@@ -15,15 +15,17 @@ afterEach(() => {
   mock.restoreAll();
 });
 
-it('a failed caches.open() is retried by the next request – cache and backup keep working (N2)', async () => {
+it('a failed or stuck caches.open() affects only its own read – cache and backup keep working (N2, V-1)', async () => {
   const kes = new FalosnaKes(new Hodiny());
   let otvoreni = 0;
+  let uviazne = 0;
   const mena = new Set();
   globalne.caches = {
     open: (meno) => {
       otvoreni += 1;
       mena.add(meno);
-      return otvoreni === 1 ? Promise.reject(new Error('cache down')) : Promise.resolve(kes);
+      if (otvoreni === 1) return Promise.reject(new Error('cache down'));
+      return otvoreni === uviazne ? new Promise(() => undefined) : Promise.resolve(kes);
     },
   };
   const r2 = new FalosneR2();
@@ -35,7 +37,7 @@ it('a failed caches.open() is retried by the next request – cache and backup k
   const env = {
     ASSETS: { fetch: () => Promise.resolve(new Response('404', { status: 404 })) },
     PLATFORM_DOMAIN: DOMAIN,
-    ZVEREJNENE: r2,
+    CITAC: r2,
   };
   const ctx = { waitUntil: () => undefined, passThroughOnException: () => undefined, props: {} };
   const get = () => worker.fetch(new Request('https://kniznica.prometeum.app/novinky/'), env, ctx);
@@ -51,7 +53,13 @@ it('a failed caches.open() is retried by the next request – cache and backup k
   assert.ok(kes.zaznamy.size > 0);
   const poPrvej = r2.celkom;
   for (let i = 0; i < 5; i += 1) assert.equal((await get()).status, 200);
-  assert.equal(otvoreni, 2, 'úspešné otvorenie sa pamätá');
   assert.equal(r2.celkom, poPrvej, 'ďalšie požiadavky z cache, bez R2');
   // Bez opravy by izolát zostal bez cache: každá požiadavka by čítala R2. / Without the fix every request reads R2.
+  // Uviaznuté otvorenie zdrží len svoju požiadavku (stránku prečíta z R2). / A stuck open holds up its own request only.
+  uviazne = otvoreni + 1;
+  const uviaznuta = get();
+  assert.equal((await get()).status, 200);
+  assert.equal(r2.celkom, poPrvej, 'súbežná požiadavka ide z cache');
+  assert.equal((await uviaznuta).status, 200);
+  assert.equal(r2.celkom, poPrvej + 1);
 });

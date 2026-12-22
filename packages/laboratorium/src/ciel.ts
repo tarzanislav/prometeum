@@ -1,20 +1,22 @@
 // Lokálny cieľ Laboratória (ADR-0020, bod 5): skutočný verejný Worker s produkčnou konfiguráciou
 // (packages/verejna/wrangler.jsonc – väzby, assets, run_worker_first, Cache API) vo workerd cez createTestHarness,
-// so vstupom worker/vstup.mjs (testovací register, obal R2 s počítadlom a poruchami). R2 (Miniflare) naplní tlač
+// so vstupom worker/vstup.mjs (testovací register, obal čítača s počítadlom a poruchami), a za ním skutočný čítač
+// packages/citac so svojou produkčnou konfiguráciou – jediný s väzbou R2. R2 (Miniflare) naplní tlač
 // ukážky ukazky/kniznica a testovacieho portálu galeria – v pamäti, bez dočasných súborov – plus kópie pre izolované
 // scenáre a zámerne pokazené manifesty (T22). workerd spúšťa a overuje len poistka (spustiWorkerd, zostavWorkera);
 // všetka sieť ide cez ňu. Bez siete von, bez tokenov.
-// The local target: the real public Worker in workerd with the production config, R2 filled by the printer in memory.
+// The local target: the real public Worker and the real R2 reader in workerd with their production configs, R2 filled
+// by the printer in memory.
 import { createHash } from 'node:crypto';
 import { readFile, readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
-import { LIMITY_TLACE, parseRegistry } from '@prometeum/jadro';
+import { LIMITY_TLACE, oknoTlace, parseRegistry } from '@prometeum/jadro';
 import type { PortalRegistry } from '@prometeum/jadro';
 import { tlacPortal } from '@prometeum/tlac';
 import type { MoznostiTlace, VstupTlace } from '@prometeum/tlac';
-import { nacitajVstup } from '../../tlac/scripts/tlac.ts';
+import { nacitajDnes, nacitajVstup } from '../../tlac/scripts/tlac.ts';
 import { OBRAZKY, vstup as testovaciVstup, vstupneSubory } from '../../tlac/test/support/portal.ts';
 import { RIADENIE, posli, spustiWorkerd, zostavWorkera } from './poistka.ts';
 import type { Ciel, KonfiguraciaWorkerd, Odpoved, Poziadavka } from './poistka.ts';
@@ -41,6 +43,10 @@ export interface PortalLabu {
   readonly hash: ReadonlyMap<string, string>;
   /** jazyk → SHA-256 tela 404 portálu / language → 404 body SHA-256 */
   readonly nenajdene: ReadonlyMap<string, string>;
+  /** deň → stránky s variantom dňa (manifest v2) / day → pages with a day variant */
+  readonly dni: ReadonlyMap<string, readonly string[]>;
+  /** kľúče R2 variantov dňa / R2 keys of day variants */
+  readonly klucDni: ReadonlySet<string>;
   /** cesta → kľúč R2 / path → R2 key */
   readonly kluce: ReadonlyMap<string, string>;
   /** text manifestu v R2 / the manifest text in R2 */
@@ -84,19 +90,24 @@ interface R2Zapis {
 const sha256 = (bajty: Uint8Array): string => createHash('sha256').update(bajty).digest('hex');
 const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text);
 
-/** Produkčná konfigurácia verejného Workera, prečítaná čítačom politiky (ADR-0018). / The production config. */
-async function produkcnaKonfiguracia(): Promise<Record<string, unknown>> {
+/** Produkčná konfigurácia Workera, prečítaná čítačom politiky (ADR-0018). / A Worker's production config. */
+async function produkcnaKonfiguracia(balik: 'verejna' | 'citac'): Promise<Record<string, unknown>> {
   const { parseJsonc } = (await import(String(new URL('../../../scripts/retazec.mjs', import.meta.url)))) as { parseJsonc(text: string): unknown };
-  const { $schema: _schema, ...konfiguracia } = parseJsonc(await readFile(join(KOREN, 'packages/verejna/wrangler.jsonc'), 'utf8')) as Record<string, unknown>;
+  const { $schema: _schema, ...konfiguracia } = parseJsonc(await readFile(join(KOREN, `packages/${balik}/wrangler.jsonc`), 'utf8')) as Record<string, unknown>;
   return konfiguracia;
 }
 
 /**
- * Konfigurácia workerd pre poistku: produkčná konfigurácia verejného Workera s iným vstupom (main). Koreň je priečinok
- * laboratória (rovnaká hĺbka ako verejna – relatívne cesty konfigurácie platia bez zmeny). / Config for the guard.
+ * Konfigurácia workerd pre poistku: produkčná konfigurácia verejného Workera s iným vstupom (main) a produkčný čítač R2.
+ * Koreň je priečinok laboratória (rovnaká hĺbka ako verejna – relatívne cesty konfigurácie platia bez zmeny).
+ * Config for the guard: the public Worker with another entry point, and the production reader behind it.
  */
 export async function konfiguraciaWorkerd(main: string): Promise<KonfiguraciaWorkerd> {
-  return { koren: BALIK, konfiguracia: { ...(await produkcnaKonfiguracia()), main } };
+  return {
+    koren: BALIK,
+    konfiguracia: { ...(await produkcnaKonfiguracia('verejna')), main },
+    sluzba: { ...(await produkcnaKonfiguracia('citac')), main: '../citac/src/index.ts' },
+  };
 }
 
 /** Register laboratória (worker/register.json). / The Laboratory registry. */
@@ -107,19 +118,24 @@ export async function registerLaboratoria(): Promise<PortalRegistry> {
 }
 
 /** Vytlačí portál v pamäti skutočnou tlačou (predvolený renderer, CSS tém, ASSETS). / Prints a portal in memory. */
-export async function vytlac(vstup: VstupTlace, register: PortalRegistry): Promise<ReadonlyMap<string, Uint8Array>> {
+export async function vytlac(vstup: VstupTlace, register: PortalRegistry, vytlacene = VYTLACENE): Promise<ReadonlyMap<string, Uint8Array>> {
   const znameAssets = (await readdir(join(KOREN, 'site/assets'))).map((meno) => `/assets/${meno}`);
-  const moznosti: MoznostiTlace = { register, domena: DOMENA, vytlacene: VYTLACENE, znameAssets };
+  const moznosti: MoznostiTlace = { register, domena: DOMENA, vytlacene, znameAssets };
   const vysledok = await tlacPortal(vstup, moznosti);
   if (!vysledok.ok) throw new Error(`tlač zlyhala: ${vysledok.chyby.map((chyba) => `${chyba.subor} ${chyba.path} ${chyba.code}`).join('; ')}`);
   return vysledok.objekty;
 }
 
+type Polozky = Record<string, { hash: string; typ: string; velkost: number }>;
+
 export interface Manifest {
+  schema?: number;
   portal: string;
+  vytlacene?: string;
   jazyky: string[];
-  subory: Record<string, { hash: string; typ: string; velkost: number }>;
-  nenajdene: Record<string, { hash: string; typ: string; velkost: number }>;
+  subory: Polozky;
+  nenajdene: Polozky;
+  dni?: Record<string, Polozky>;
 }
 
 /** Popis portálu z textu manifestu. / Describes a portal from its manifest text. */
@@ -132,6 +148,7 @@ export function popisPortalu(slug: string, text: string): PortalLabu {
     kluce.set(cesta, `${slug}/o/${polozka.hash}.${polozka.typ}`);
   }
   const cesty = [...hash.keys()];
+  const dni = Object.entries(manifest.dni ?? {});
   return {
     slug,
     hostitel: `${slug}.${DOMENA}`,
@@ -140,6 +157,8 @@ export function popisPortalu(slug: string, text: string): PortalLabu {
     objekty: cesty.filter((cesta) => cesta.startsWith('/o/')),
     hash,
     nenajdene: new Map(Object.entries(manifest.nenajdene).map(([jazyk, polozka]) => [jazyk, polozka.hash])),
+    dni: new Map(dni.map(([den, varianty]) => [den, Object.keys(varianty)])),
+    klucDni: new Set(dni.flatMap(([, varianty]) => Object.values(varianty).map((polozka) => `${slug}/o/${polozka.hash}.${polozka.typ}`))),
     kluce,
     manifest: text,
   };
@@ -182,6 +201,30 @@ export function doplnNaLimity(manifest: Manifest, cesty: number = LIMITY_TLACE.c
   for (let i = 0; i < chyba; i += 1) manifest.subory[cestaNaHranici(i, 14 + Math.floor(navyse / chyba) + (i < navyse % chyba ? 1 : 0))] = vzor;
 }
 
+/**
+ * T01b pre manifest v2 (ADR-0019, bod 9): `cesty` stránok s krátkymi cestami a zvyšok do `bajty` vo variantoch dní okna –
+ * najviac položiek, aké sa do manifestu zmestia. / A v2 manifest with as many entries as the limits allow.
+ */
+export function doplnDniNaLimity(manifest: Manifest, cesty: number = LIMITY_TLACE.cesty, bajty: number = LIMITY_TLACE.manifest): void {
+  const vzor = manifest.subory['/'];
+  if (!vzor) throw new Error('manifest sa nedá doplniť na limity');
+  for (let i = Object.keys(manifest.subory).length; i < cesty; i += 1) manifest.subory[cestaNaHranici(i, 14)] = vzor;
+  manifest.schema = 2;
+  const dni: Record<string, Polozky> = Object.fromEntries(oknoTlace(manifest.vytlacene ?? '').map((den) => [den, {}]));
+  manifest.dni = dni;
+  let volne = bajty - JSON.stringify(manifest).length;
+  let poloziek = 0;
+  for (const cesta of Object.keys(manifest.subory).filter((x) => x.startsWith('/hranica-'))) {
+    const dlzka = JSON.stringify({ [cesta]: vzor }).length - 1; // položka s čiarkou, bez zátvoriek / entry and comma
+    for (const varianty of Object.values(dni)) {
+      if (volne < dlzka || poloziek === LIMITY_TLACE.polozkyDni) return;
+      varianty[cesta] = vzor;
+      volne -= dlzka;
+      poloziek += 1;
+    }
+  }
+}
+
 /** Objekty portálu pod iným slugom (kópia pre izolovaný scenár). / Copies a printed portal under another slug. */
 export function kopiaPortalu(objekty: ReadonlyMap<string, Uint8Array>, z: string, na: string, uprav: (manifest: Manifest) => void = () => {}): Map<string, Uint8Array> {
   const vysledok = new Map<string, Uint8Array>();
@@ -204,7 +247,7 @@ export async function obsahR2(register: PortalRegistry): Promise<{ objekty: Map<
   const kniznica = await vytlac(await nacitajVstup(join(KOREN, 'ukazky/kniznica')), register);
   const galeria = await vytlac(testovaciVstup(vstupneSubory('galeria'), OBRAZKY), register);
   const objekty = new Map<string, Uint8Array>([...kniznica, ...galeria]);
-  for (const slug of ['zlucenie', 'vypadok', 'zaloha']) for (const [kluc, bajty] of kopiaPortalu(kniznica, 'kniznica', slug)) objekty.set(kluc, bajty);
+  for (const slug of ['subeh', 'vypadok', 'zaloha']) for (const [kluc, bajty] of kopiaPortalu(kniznica, 'kniznica', slug)) objekty.set(kluc, bajty);
   // T22: nečitateľný JSON, manifest cudzieho portálu, poškodené objekty, nič, priveľký manifest, cesta s „%2e%2e“.
   const platny = kniznica.get(MANIFEST('kniznica')) as Uint8Array;
   objekty.set(MANIFEST('zlyjson'), platny.slice(0, 120));
@@ -217,6 +260,15 @@ export async function obsahR2(register: PortalRegistry): Promise<{ objekty: Map<
   objekty.set(MANIFEST('velky'), utf8(`${new TextDecoder().decode(velky)}${' '.repeat(1024 * 1024)}`));
   // T01b: manifest na hranici limitov tlače – 1 000 ciest, takmer 256 KiB (Strážca L-I4, S1). / At the print limits.
   for (const [kluc, bajty] of kopiaPortalu(kniznica, 'kniznica', 'limity', (manifest) => doplnNaLimity(manifest))) objekty.set(kluc, bajty);
+  for (const [kluc, bajty] of kopiaPortalu(kniznica, 'kniznica', 'limity-dni', (manifest) => doplnDniNaLimity(manifest))) objekty.set(kluc, bajty);
+  // T01c: skutočné varianty dňa ukážky vytlačené teraz, aby manifest mal variant aj pre dnešok hodín Workera (I11).
+  // Real day variants printed now, so that the manifest covers the Worker clock's today.
+  const teraz = `${new Date().toISOString().slice(0, 19)}Z`;
+  const { dnes } = await nacitajDnes(join(KOREN, 'ukazky/dnes'));
+  const sDnami = await vytlac({ ...(await nacitajVstup(join(KOREN, 'ukazky/kniznica'))), dnes }, register, teraz);
+  for (const [kluc, bajty] of kopiaPortalu(sDnami, 'kniznica', 'varianty')) objekty.set(kluc, bajty);
+  // T22: deň mimo okna tlače – neplatí celý manifest. / A day outside the print window invalidates the manifest.
+  for (const [kluc, bajty] of kopiaPortalu(sDnami, 'kniznica', 'zlyden', (manifest) => (manifest.dni = { ...manifest.dni, '2020-01-01': {} }))) objekty.set(kluc, bajty);
   for (const [kluc, bajty] of kopiaPortalu(kniznica, 'kniznica', 'zlacesta', (manifest) => {
     const [prva] = Object.values(manifest.subory);
     if (prva) manifest.subory['/%2e%2e/kniznica/'] = prva;
@@ -224,7 +276,7 @@ export async function obsahR2(register: PortalRegistry): Promise<{ objekty: Map<
     objekty.set(kluc, bajty);
   }
   const manifesty = new Map<string, string>();
-  for (const slug of ['kniznica', 'galeria', 'zlucenie', 'vypadok', 'zaloha', 'limity']) manifesty.set(slug, new TextDecoder().decode(objekty.get(MANIFEST(slug))));
+  for (const slug of ['kniznica', 'galeria', 'subeh', 'vypadok', 'zaloha', 'limity', 'limity-dni', 'varianty']) manifesty.set(slug, new TextDecoder().decode(objekty.get(MANIFEST(slug))));
   return { objekty, manifesty };
 }
 
@@ -256,7 +308,7 @@ export async function spustiProstredie(): Promise<Prostredie> {
   const workerd = await spustiWorkerd(await konfiguraciaWorkerd('worker/vstup.mjs'));
   const { ciel } = workerd;
   try {
-    const env = (await workerd.prostredie()) as { ZVEREJNENE: R2Zapis };
+    const env = (await workerd.prostredie('prometeum-citac')) as { ZVEREJNENE: R2Zapis };
     // Manifesty až po objektoch (ako tlač v M1-6). / Manifests after objects, as the real print does.
     const poradie = [...obsah.objekty.keys()].sort((a, b) => Number(a.endsWith('/manifest.json')) - Number(b.endsWith('/manifest.json')));
     for (const kluc of poradie) await env.ZVEREJNENE.put(kluc, obsah.objekty.get(kluc) as Uint8Array);
@@ -311,7 +363,9 @@ export interface VelkostBalika {
  */
 export async function velkostBalika(): Promise<VelkostBalika> {
   const zaciatok = Date.now() - 1000;
-  return zostavWorkera(await konfiguraciaWorkerd('../verejna/src/index.ts'), async () => {
+  // Len verejný Worker: s čítačom by v priečinku pribudol druhý index.js. / Without the reader, whose bundle is another one.
+  const { sluzba: _sluzba, ...lenVerejna } = await konfiguraciaWorkerd('../verejna/src/index.ts');
+  return zostavWorkera(lenVerejna, async () => {
     const tmp = join(BALIK, '.wrangler/tmp');
     let najdeny: Buffer | null = null;
     for (const priecinok of await readdir(tmp)) {

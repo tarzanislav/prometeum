@@ -4,7 +4,7 @@
     { "slug": "kniznica", "status": "published", "languages": ["sk", "cs", "en"], "defaultLanguage": "sk", "name": { "sk": "Knižnica", "cs": "Knihovna", "en": "Library" } },
     { "slug": "galeria", "status": "published", "languages": ["sk", "en"], "defaultLanguage": "sk", "name": { "sk": "Galéria", "en": "Gallery" } },
     { "slug": "ucebne", "status": "preparing", "languages": ["sk"], "defaultLanguage": "sk", "name": { "sk": "Učebne" } },
-    { "slug": "zlucenie", "status": "published", "languages": ["sk", "cs", "en"], "defaultLanguage": "sk", "name": { "sk": "Zlúčenie", "cs": "Sloučení", "en": "Coalescing" } },
+    { "slug": "subeh", "status": "published", "languages": ["sk", "cs", "en"], "defaultLanguage": "sk", "name": { "sk": "Súbeh", "cs": "Souběh", "en": "Concurrency" } },
     { "slug": "vypadok", "status": "published", "languages": ["sk", "cs", "en"], "defaultLanguage": "sk", "name": { "sk": "Výpadok", "cs": "Výpadek", "en": "Outage" } },
     { "slug": "zaloha", "status": "published", "languages": ["sk", "cs", "en"], "defaultLanguage": "sk", "name": { "sk": "Záloha", "cs": "Záloha", "en": "Backup" } },
     { "slug": "zlyjson", "status": "published", "languages": ["sk", "cs", "en"], "defaultLanguage": "sk", "name": { "sk": "Zlý JSON", "cs": "Špatný JSON", "en": "Bad JSON" } },
@@ -13,6 +13,9 @@
     { "slug": "prazdny", "status": "published", "languages": ["sk", "cs", "en"], "defaultLanguage": "sk", "name": { "sk": "Prázdny", "cs": "Prázdný", "en": "Empty" } },
     { "slug": "velky", "status": "published", "languages": ["sk", "cs", "en"], "defaultLanguage": "sk", "name": { "sk": "Veľký", "cs": "Velký", "en": "Large" } },
     { "slug": "limity", "status": "published", "languages": ["sk", "cs", "en"], "defaultLanguage": "sk", "name": { "sk": "Limity", "cs": "Limity", "en": "Limits" } },
+    { "slug": "limity-dni", "status": "published", "languages": ["sk", "cs", "en"], "defaultLanguage": "sk", "name": { "sk": "Limity s dňami", "cs": "Limity s dny", "en": "Limits with days" } },
+    { "slug": "varianty", "status": "published", "languages": ["sk", "cs", "en"], "defaultLanguage": "sk", "name": { "sk": "Varianty dňa", "cs": "Varianty dne", "en": "Day variants" } },
+    { "slug": "zlyden", "status": "published", "languages": ["sk", "cs", "en"], "defaultLanguage": "sk", "name": { "sk": "Zlý deň", "cs": "Špatný den", "en": "Bad day" } },
     { "slug": "zlacesta", "status": "published", "languages": ["sk", "cs", "en"], "defaultLanguage": "sk", "name": { "sk": "Zlá cesta", "cs": "Špatná cesta", "en": "Bad path" } }
   ]
 }

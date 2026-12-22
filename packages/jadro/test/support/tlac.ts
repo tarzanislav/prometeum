@@ -46,6 +46,12 @@ export function vstupManifestu(): Record<string, unknown> {
   };
 }
 
+/** Manifest v2: ten istý portál tlačený 4. 12. 2026 s variantmi dneška a posledného dňa okna. / A v2 manifest input. */
+export function vstupManifestuDni(): Record<string, unknown> {
+  const variant = (znak: string): Record<string, unknown> => ({ hash: H(znak), typ: 'html', velkost: 100 });
+  return { ...vstupManifestu(), schema: 2, dni: { '2026-12-04': { '/': variant('a'), '/cs/': variant('b') }, '2026-12-18': { '/': variant('e') } } };
+}
+
 export function manifest(vstup: Record<string, unknown> = vstupManifestu(), kontext = { portal: portal(), domena: DOMENA }): Manifest {
   const result = parseManifest(JSON.stringify(vstup), kontext);
   assert.ok(result.ok, JSON.stringify(result));
