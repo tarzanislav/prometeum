@@ -362,7 +362,9 @@ function checkElement(meno: string, attributes: ReadonlyMap<string, string>, con
       if (href.length === 1) codes.add('html.urlNotAllowed');
       else fragments.push(href.slice(1));
     } else if (href.startsWith('/')) {
-      if (!page(base)) codes.add('html.urlNotAllowed');
+      // Stránka výstupu, alebo obrázok výstupu (väčší obrázok galérie; bez dotazu a kotvy) – nikdy CSS či cudzí objekt.
+      // A page of the output, or exactly one of its images (the gallery's larger file), never CSS or anything else.
+      if (!page(base) && !object(href, true)) codes.add('html.urlNotAllowed');
     } else {
       // Externé: https, http, mailto podľa gramatiky ADR-0011 a bez zmeny pri normalizácii. / External links.
       const parsed = parseHref(href);

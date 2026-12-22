@@ -344,10 +344,71 @@ const casopis = (): Json => ({
   ],
 });
 
-/** Štyri stránky knižnice (nové objekty pri každom volaní). / The four library pages, fresh on every call. */
-export const strankyKniznice = (): Record<'domov' | 'novinky' | 'maturanti' | 'casopis', Json> => ({
+/** Vymyslená stránka s typmi a variantmi z dodatku ADR-0015 (22. 12. 2026). / An invented page with the added types. */
+const svetlo = (): Json => ({
+  schema: 1,
+  sekcie: [
+    {
+      typ: 'uvod',
+      variant: 'na-pozadi',
+      povrch: 'tmavy',
+      sirkaPozadia: 'cela',
+      nadtitulok: sk('Ukážka'),
+      nadpis: { sk: 'Týždeň svetla', cs: 'Týden světla', en: 'A week of light' },
+      perex: skContent('Pokusy a čítanie pri lampe.'),
+      tlacidla: [{ odkaz: '#s-program', text: sk('Program') }],
+      obrazok: { subor: 'mesto', sirka: 1600, vyska: 900, alt: sk('Nočné mesto'), popis: skContent('Vlastná ilustrácia') },
+    },
+    {
+      typ: 'fakty',
+      variant: 'cisla',
+      nadpis: sk('V číslach'),
+      polozky: [{ hodnota: { sk: '1 200 +', en: '1,200+' }, nazov: sk('strán'), popis: skContent('Za týždeň.') }, { hodnota: sk('4. st. pred n. l.'), nazov: sk('prvé lampy') }],
+    },
+    {
+      typ: 'mriezka',
+      nadpis: sk('Dielne'),
+      karta: 'obraz-hore',
+      rozvrhnutie: 'mozaika',
+      medzery: 'ciary',
+      polozky: [{ nazov: sk('Hranol'), obrazok: { subor: 'hranol', sirka: 640, vyska: 480, decorative: true } }, { nazov: sk('Lampa') }],
+    },
+    {
+      typ: 'tabulka',
+      id: 'program',
+      variant: 'rozvrh',
+      popis: sk('Program týždňa'),
+      hlavicky: [{ sk: 'Pondelok', en: 'Monday' }, sk('Utorok')],
+      riadky: [
+        { nazov: sk('1. hodina'), cas: sk('8.00 – 8.45'), bunky: [{ nazov: sk('Pokusy'), poznamka: sk('Dielňa'), kategoria: 1 }, null] },
+        { nazov: sk('2. hodina'), bunky: [null, { nazov: sk('Beseda') }] },
+      ],
+    },
+    { typ: 'fakty', id: 'os', variant: 'casova-os', nadpis: sk('Ako to vznikalo'), polozky: [{ hodnota: sk('2025'), nazov: sk('Nápad') }, { hodnota: sk('2026'), nazov: sk('Týždeň'), popis: skContent('Prvý ročník.') }] },
+    {
+      typ: 'galeria',
+      nadpis: sk('Obrázky'),
+      polozky: [
+        { obrazok: { subor: 'lampa', sirka: 640, vyska: 480, alt: sk('Lampa'), popis: skContent('Lampa z čitárne') }, autor: sk('[Autor]'), vacsi: 'lampa-velka' },
+        { obrazok: { subor: 'slnko', sirka: 640, vyska: 480, decorative: true } },
+      ],
+    },
+    {
+      typ: 'kviz',
+      nadpis: sk('Kvíz'),
+      otazky: [
+        { otazka: sk('Čo vznikne zmiešaním červeného, zeleného a modrého svetla?'), moznosti: [sk('Tma'), { sk: 'Biele svetlo', en: 'White light' }], spravna: 1, vysvetlenie: skContent('Svetlá sa sčítavajú.') },
+        { otazka: sk('Čo treba na tieň?'), moznosti: [sk('Svetlo a prekážku'), sk('Len tmu'), sk('Nič')], spravna: 0 },
+      ],
+    },
+  ],
+});
+
+/** Stránky knižnice (nové objekty pri každom volaní). / The library pages, fresh on every call. */
+export const strankyKniznice = (): Record<'domov' | 'novinky' | 'maturanti' | 'casopis' | 'svetlo', Json> => ({
   domov: domov(),
   novinky: novinky(),
   maturanti: maturanti(),
   casopis: casopis(),
+  svetlo: svetlo(),
 });
