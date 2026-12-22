@@ -81,6 +81,11 @@ const PORTAL_FIELDS = Object.freeze(['slug', 'status', 'languages', 'defaultLang
 // Lowercase ASCII letters and digits with single inner hyphens, starting with a letter; no "--", so no punycode.
 const SLUG = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 
+/** Má hodnota tvar slugu portálu (dĺžka a znaky)? Vyhradené mená rieši register. / Is it shaped like a portal slug? */
+export function jeSlugPortalu(value: unknown): value is string {
+  return typeof value === 'string' && value.length >= REGISTRY_LIMITS.slugMin && value.length <= REGISTRY_LIMITS.slugMax && SLUG.test(value);
+}
+
 type Input = Readonly<Record<string, unknown>>;
 
 class Issues {
@@ -172,12 +177,7 @@ function readPortal(issues: Issues, value: unknown, path: string, slugs: Set<str
 
 function readSlug(issues: Issues, value: unknown, path: string, slugs: Set<string>): string | undefined {
   if (value === undefined) return issues.report(path, 'field.missing');
-  const valid =
-    typeof value === 'string' &&
-    value.length >= REGISTRY_LIMITS.slugMin &&
-    value.length <= REGISTRY_LIMITS.slugMax &&
-    SLUG.test(value);
-  if (!valid) return issues.report(path, 'portal.slugInvalid');
+  if (!jeSlugPortalu(value)) return issues.report(path, 'portal.slugInvalid');
   if (isReservedName(value)) return issues.report(path, 'portal.slugReserved');
   if (slugs.has(value)) return issues.report(path, 'portal.slugDuplicate');
   slugs.add(value);
