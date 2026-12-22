@@ -25,9 +25,9 @@ export function pageOf(input: unknown, categories = 6): Page {
   return result.page;
 }
 
-export function strankyOf(): Record<'domov' | 'novinky' | 'maturanti' | 'casopis', Page> {
+export function strankyOf(): Record<'domov' | 'novinky' | 'maturanti' | 'casopis' | 'svetlo', Page> {
   const raw = strankyKniznice();
-  return { domov: pageOf(raw.domov), novinky: pageOf(raw.novinky), maturanti: pageOf(raw.maturanti), casopis: pageOf(raw.casopis) };
+  return { domov: pageOf(raw.domov), novinky: pageOf(raw.novinky), maturanti: pageOf(raw.maturanti), casopis: pageOf(raw.casopis), svetlo: pageOf(raw.svetlo) };
 }
 
 export const home = (jazyk: Language): string => (jazyk === 'sk' ? '/' : `/${jazyk}/`);
@@ -81,7 +81,7 @@ const PAGE_TAGS: ReadonlyMap<string, readonly string[]> = new Map([
   ['ul', ['class']], ['ol', ['class']], ['li', ['class']], ['a', ['class', 'href', 'rel', 'hreflang', 'lang', 'aria-current', 'aria-label']],
   ['img', ['class', 'src', 'alt', 'width', 'height', 'loading', 'decoding', 'fetchpriority', 'lang']],
   ['figure', ['class']], ['figcaption', ['lang']], ['blockquote', ['class', 'lang']], ['strong', []], ['em', []], ['code', []], ['sub', []], ['sup', []], ['br', []], ['hr', []],
-  ['table', ['class']], ['caption', ['id', 'class', 'lang']], ['thead', []], ['tbody', []], ['tr', ['lang']], ['th', ['class', 'scope']], ['td', ['class']],
+  ['table', ['class']], ['caption', ['id', 'class', 'lang']], ['thead', []], ['tbody', []], ['tr', ['lang']], ['th', ['class', 'scope', 'lang']], ['td', ['class']],
   ['dl', ['class']], ['dt', ['lang']], ['dd', ['lang']], ['time', ['class', 'datetime']],
 ]);
 const VOID = new Set(['meta', 'link', 'img', 'br', 'hr']);

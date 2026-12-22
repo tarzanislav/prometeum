@@ -1,7 +1,7 @@
-// Vykreslenie sekcií stránky (ADR-0015, 12 typov v1). Vzhľad určuje téma cez CSS: renderer zapisuje len štruktúru,
-// triedy z hodnôt enumov a povrchy (`data-povrch`). Interaktivita bez JS (katalóg C2): ponuka a podrobnosti cez
-// <details>, filtre, strany a mesiace kalendára ako odkazy na vytlačené stránky. `pas-dnes` bez denných údajov
-// (M1-5) sa nevykreslí – nič sa nevymýšľa.
+// Vykreslenie sekcií stránky (ADR-0015); fakty, galéria, kvíz a rozvrh hodín sú v obsahove-sekcie.ts. Vzhľad určuje
+// téma cez CSS: renderer zapisuje len štruktúru, triedy z hodnôt enumov a povrchy (`data-povrch`). Interaktivita bez
+// JS (katalóg C2): ponuka a podrobnosti cez <details>, filtre, strany a mesiace kalendára ako odkazy na vytlačené
+// stránky. `pas-dnes` bez denných údajov (M1-5) sa nevykreslí – nič sa nevymýšľa.
 // Section renderers: structure, enum-derived classes and surfaces only; the theme stylesheet decides the look.
 import { writeDocument } from '../blocks/document.ts';
 import { RenderError } from '../blocks/issues.ts';
@@ -15,6 +15,7 @@ import type {
   ContactSection,
   FeatureSection,
   FeatureVariant,
+  GridGaps,
   GridLayout,
   GridSection,
   IntroSection,
@@ -28,12 +29,14 @@ import type {
   StepsSection,
   StepsVariant,
   TableSection,
+  TableVariant,
   TextSection,
   TodaySection,
 } from '../stranky/model.ts';
 import { cardDate, cardImage, cardText, cardTitle, category, fromItem, fromResult, generatedCover, renderCard } from './karty.ts';
 import type { Card } from './karty.ts';
 import type { NavigaciaDotazu, PolozkaDotazu } from './kontext.ts';
+import { fakty, galeria, kviz, rozvrh } from './obsahove-sekcie.ts';
 import { checkItems, checkNavigation } from './overenie.ts';
 import { cls } from './stav.ts';
 import type { Attrs, Heading, Stav, Tag } from './stav.ts';
@@ -139,16 +142,25 @@ function emptyList(s: Stav): void {
 // Tabuľky variantov: nový variant bez položky neprejde kontrolou typov (audit S8); triedy majú pravidlá v portal.css.
 // Exhaustive variant tables: a variant without an entry fails type checking; the classes are styled in portal.css.
 export const UVODY = Object.freeze({
-  jednoduchy: { trieda: 'uvod-jednoduchy' },
-  delene: { trieda: 'uvod-delene' },
-  periodikum: { trieda: 'uvod-periodikum' },
-} satisfies Record<IntroVariant, { readonly trieda: string }>);
+  jednoduchy: { trieda: 'uvod-jednoduchy', scena: false },
+  delene: { trieda: 'uvod-delene', scena: false },
+  periodikum: { trieda: 'uvod-periodikum', scena: false },
+  // Obrázok pod nepriehľadným panelom – vlastný rám sekcie, scene(). / An image under an opaque panel.
+  'na-pozadi': { trieda: 'uvod-na-pozadi', scena: true },
+  typograficky: { trieda: 'uvod-typograficky', scena: false },
+} satisfies Record<IntroVariant, { readonly trieda: string; readonly scena: boolean }>);
 
 export const ROZVRHNUTIA = Object.freeze({
   rovnomerne: 'rozvrhnutie-rovnomerne',
   novinove: 'rozvrhnutie-novinove',
   'prva-velka': 'rozvrhnutie-prva-velka',
+  mozaika: 'rozvrhnutie-mozaika',
 } satisfies Record<GridLayout, string>);
+
+export const MEDZERY_MRIEZKY = Object.freeze({
+  normalne: false,
+  ciary: 'medzery-ciary',
+} satisfies Record<GridGaps, string | false>);
 
 export const ZOZNAMY = Object.freeze({
   'riadky-miniatura': { trieda: 'zoznam-riadky-miniatura', miniatura: true },
@@ -167,15 +179,46 @@ export const KROKY = Object.freeze({
   rebricek: { trieda: 'kroky-rebricek', ikona: false },
 } satisfies Record<StepsVariant, { readonly trieda: string; readonly ikona: boolean }>);
 
+/** Dlhý nadpis typografického úvodu dostane menší stupeň písma. / A long typographic title gets a smaller size. */
+const LONG_TITLE = 32;
+
 function uvod(s: Stav, section: IntroSection, path: string): void {
   const { out } = s;
   const variant = section.variant;
-  out.open('div', [cls('uvod', UVODY[variant].trieda, section.obrazokStrana === 'vlavo' && 'obrazok-vlavo', section.pomer === '3:2' && 'pomer-3-2')]);
-  out.open('div', [cls('uvod-text')]);
+  const long = variant === 'typograficky' && s.pick(section.nadpis).value.length > LONG_TITLE;
+  out.open('div', [cls('uvod', UVODY[variant].trieda, section.obrazokStrana === 'vlavo' && 'obrazok-vlavo', section.pomer === '3:2' && 'pomer-3-2', long && 'dlhy-nadpis')]);
+  introText(s, section, path, [cls('uvod-text')]);
+  if (section.obrazok !== undefined) s.pageImage(section.obrazok, 'uvod-obrazok', `${path}/obrazok`);
+  out.close('div');
+}
+
+/**
+ * Úvod `na-pozadi`: obrázok a na ňom panel s textom. Čitateľnosť nezávisí od obrázka – panel je nepriehľadný povrch
+ * témy (`povrch`, predvolene `plocha`) s overeným kontrastom. V HTML je text prvý, obrázok pod panel posunie CSS.
+ * An image with the text on an opaque theme surface, so contrast never depends on the image; text comes first.
+ */
+function scene(s: Stav, section: IntroSection, path: string): void {
+  const { out } = s;
+  const surface = section.povrch ?? 'plocha';
+  s.checkSurface(surface, `${path}/povrch`);
+  out.open('section', [cls('sekcia', 's-uvod', 'scena', section.sirkaPozadia === 'cela' && 'scena-cela', ...switches(section)), ...idAttrs(section)]);
+  out.open('div', [cls('uvod', UVODY[section.variant].trieda)]);
+  out.open('div', [cls('scena-panel')]);
+  introText(s, section, path, [cls('uvod-text'), ['data-povrch', surface]]);
+  out.close('div');
+  if (section.obrazok !== undefined) s.pageImage(section.obrazok, 'uvod-obrazok', `${path}/obrazok`);
+  out.close('div');
+  out.close('section');
+}
+
+/** Texty úvodu: nadtitulok, h1, údaje vydania, podponuka, perex a tlačidlá. / The text part of an intro. */
+function introText(s: Stav, section: IntroSection, path: string, attrs: Attrs): void {
+  const { out } = s;
+  out.open('div', attrs);
   if (section.nadtitulok !== undefined) s.localized('p', section.nadtitulok, [cls('nadtitulok')]);
   const title = s.pick(section.nadpis);
   out.open('h1', s.langAttr(title.lang));
-  if (variant === 'periodikum' && section.emblem !== undefined) s.icon(section.emblem, 'periodikum-emblem');
+  if (section.emblem !== undefined) s.icon(section.emblem, 'periodikum-emblem');
   s.plain(title.value, undefined);
   out.close('h1');
   if (section.vydanie !== undefined) s.localized('p', section.vydanie, [cls('vydanie')]);
@@ -196,8 +239,6 @@ function uvod(s: Stav, section: IntroSection, path: string): void {
     s.link(section.odkazHlavicky.odkaz, section.odkazHlavicky.text, [cls('odkaz-hlavicky')], `${path}/odkazHlavicky/odkaz`);
   }
   out.close('div');
-  if (section.obrazok !== undefined) s.pageImage(section.obrazok, 'uvod-obrazok', `${path}/obrazok`);
-  out.close('div');
 }
 
 /** Mriežka minSirka v krokoch po 20 px (CSS bez vložených štýlov). / minSirka rounded to 20 px steps. */
@@ -214,7 +255,7 @@ function mriezka(s: Stav, section: GridSection, path: string, heading: Heading):
     emptyList(s);
     return;
   }
-  s.out.open('ul', [cls('mriezka', `mriezka-${section.karta}`, ROZVRHNUTIA[section.rozvrhnutie ?? 'rovnomerne'], minWidthClass(section.minSirka), section.maxStlpcov !== undefined && `max-${section.maxStlpcov}`)]);
+  s.out.open('ul', [cls('mriezka', `mriezka-${section.karta}`, ROZVRHNUTIA[section.rozvrhnutie ?? 'rovnomerne'], MEDZERY_MRIEZKY[section.medzery ?? 'normalne'], minWidthClass(section.minSirka), section.maxStlpcov !== undefined && `max-${section.maxStlpcov}`)]);
   for (const card of cards) renderCard(s, card, section.karta, heading);
   s.out.close('ul');
 }
@@ -340,9 +381,20 @@ function zvyraznene(s: Stav, section: FeatureSection, path: string): void {
   out.close('article');
 }
 
+export const TABULKY = Object.freeze({
+  materialy,
+  rozvrh,
+} satisfies Record<TableVariant, (s: Stav, section: TableSection, path: string) => void>);
+
 function tabulka(s: Stav, section: TableSection, path: string): void {
+  TABULKY[section.variant ?? 'materialy'](s, section, path);
+}
+
+function materialy(s: Stav, section: TableSection, path: string): void {
   const { out } = s;
-  const items = results(s, section.dotaz, PAGE_LIMITS.queryCount, `${path}/dotaz`);
+  // Polia variantu sú po parsePage() vždy prítomné. / Always present after parsePage().
+  const columns = section.stlpce as NonNullable<TableSection['stlpce']>;
+  const items = results(s, section.dotaz as Query, PAGE_LIMITS.queryCount, `${path}/dotaz`);
   const secondary = new Set(section.vedlajsie ?? []);
   const captionId = s.nextId();
   const caption = s.pick(section.popis);
@@ -351,7 +403,7 @@ function tabulka(s: Stav, section: TableSection, path: string): void {
   s.textIn('caption', caption.value, caption.lang, [['id', captionId]]);
   out.open('thead');
   out.open('tr');
-  for (const column of section.stlpce) {
+  for (const column of columns) {
     out.open('th', [cls(secondary.has(column) && 'vedlajsi'), ['scope', 'col']]);
     out.text(s.say(`portal.table.${column}`));
     out.close('th');
@@ -362,7 +414,7 @@ function tabulka(s: Stav, section: TableSection, path: string): void {
   items.forEach((item) => {
     const lang = s.langAttr(item.lang);
     out.open('tr', lang);
-    for (const column of section.stlpce) {
+    for (const column of columns) {
       const className = cls(secondary.has(column) && 'vedlajsi');
       if (column === 'nazov') {
         out.open('th', [className, ['scope', 'row']]);
@@ -601,6 +653,9 @@ export const VYKRESLENIE = Object.freeze({
   kontakt: { hlavicka: true, vykresli: kontakt },
   vyzva: { hlavicka: false, vykresli: vyzva },
   text: { hlavicka: true, vykresli: text },
+  fakty: { hlavicka: true, vykresli: fakty },
+  galeria: { hlavicka: true, vykresli: galeria },
+  kviz: { hlavicka: true, vykresli: kviz },
 } satisfies { readonly [T in Exclude<SectionType, 'pas-dnes'>]: SectionRenderer<Extract<Section, { readonly typ: T }>> });
 
 function body(s: Stav, section: Exclude<Section, TodaySection>, path: string): void {
@@ -647,6 +702,12 @@ function sectionAt(s: Stav, section: Section, path: string, place: Place): void 
       s.out.close('div');
       s.line();
     }
+    return;
+  }
+  if (section.typ === 'uvod' && UVODY[section.variant].scena) {
+    // Scéna nie je v skupine ani v ráme (overenie). / Validation keeps the scene out of groups and frames.
+    scene(s, section, path);
+    s.line();
     return;
   }
   if (place === 'group') {

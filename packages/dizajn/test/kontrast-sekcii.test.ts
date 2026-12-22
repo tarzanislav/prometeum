@@ -1,0 +1,57 @@
+// Kontrast textov nových sekcií (ADR-0015, dodatok 22. 12. 2026) výpočtom: z portal.css sa prečíta každá farba textu
+// a každé pozadie ich pravidiel a každá dvojica musí mať ≥ 4,5 : 1 (vysoký kontrast 7 : 1) na každom povrchu vo všetkých
+// 4 témach – aj pri veľkom písme. Nová farba v pravidle sa tak skontroluje sama.
+// Computed text contrast of the added sections: every text colour × background used by their rules, on every surface.
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { describe, it } from 'node:test';
+import { kontrast } from '../src/farby.ts';
+import { odvodPovrchy, parseTemaSablony } from '../src/sablona.ts';
+import { LYCEUM } from '../src/temy-sablon/lyceum.ts';
+import { FAREBNE_TOKENY, MIN_KONTRAST, MIN_KONTRAST_VYSOKY, TEMY_ID, jeVysokyKontrast, type FarebnyToken, type Tema } from '../src/temy.ts';
+
+const css = (await readFile(new URL('../css/portal.css', import.meta.url), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '');
+const NOVE = /\.(?:scena|uvod-na-pozadi|uvod-typograficky|rozvrhnutie-mozaika|medzery-ciary|fakt|galeria|kviz|otazk|moznost|pismeno|odpoved|spravna|rozvrh|volno|stlpcov)/;
+/** Pozadia bez textu: čiara typografického úvodu. / Backgrounds that never carry text. */
+const OZDOBA = new Set(['.uvod-typograficky .uvod-text::before']);
+
+const pravidla = [...css.matchAll(/([^{};]+)\{([^{}]*)\}/g)].map(([, selektor = '', telo = '']) => [selektor.trim().replace(/\s+/g, ' '), telo] as const).filter(([selektor]) => NOVE.test(selektor));
+
+function tokeny(vlastnost: RegExp): FarebnyToken[] {
+  const mena = pravidla.filter(([selektor]) => !OZDOBA.has(selektor)).flatMap(([, telo]) => [...telo.matchAll(vlastnost)].map(([, token = '']) => token));
+  for (const meno of mena) assert.ok((FAREBNE_TOKENY as readonly string[]).includes(meno), meno);
+  return [...new Set(mena)] as FarebnyToken[];
+}
+
+describe('kontrast nových sekcií / contrast of the added sections', () => {
+  const texty = new Set<FarebnyToken>(['text', ...tokeny(/(?:^|[\s;])color:\s*var\(--farba-([a-z-]+)\)/g)]);
+  const pozadia = new Set<FarebnyToken>(['pozadie', ...tokeny(/background(?:-color)?:\s*var\(--farba-([a-z-]+)\)/g)]);
+
+  it('reads the rules it checks', () => {
+    assert.ok(pravidla.length > 60, String(pravidla.length));
+    assert.deepEqual([...texty].sort(), ['odkaz', 'text', 'text-tlmeny']);
+    assert.deepEqual([...pozadia].sort(), ['plocha', 'plocha-tlmena', 'pozadie']);
+    // Farby len z tokenov, žiadna priama hodnota ani priehľadnosť pod textom. / Tokens only, no raw colours or opacity.
+    for (const [selektor, telo] of pravidla) assert.doesNotMatch(telo, /#[0-9a-f]{3}|\b(?:rgb|hsl|oklch|color-mix)\(|opacity:/i, selektor);
+  });
+
+  it('keeps every text at 4.5 : 1 or more on every surface in all four themes', () => {
+    const tema = parseTemaSablony(JSON.parse(JSON.stringify(LYCEUM)));
+    assert.ok(tema.ok);
+    const farby = odvodPovrchy(tema.tema);
+    let dvojice = 0;
+    for (const id of TEMY_ID) {
+      const minimum = jeVysokyKontrast(id) ? MIN_KONTRAST_VYSOKY : MIN_KONTRAST.text;
+      for (const [povrch, farebnost] of Object.entries(farby.temy[id]) as [string, Tema][]) {
+        for (const popredie of texty) {
+          for (const pozadie of pozadia) {
+            const pomer = kontrast(farebnost[popredie], farebnost[pozadie]);
+            assert.ok(pomer >= minimum, `${id}/${povrch}: ${popredie} na ${pozadie} = ${pomer.toFixed(2)}`);
+            dvojice += 1;
+          }
+        }
+      }
+    }
+    assert.equal(dvojice, 4 * 13 * 3 * 3);
+  });
+});

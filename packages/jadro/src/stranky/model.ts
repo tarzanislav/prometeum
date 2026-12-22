@@ -23,6 +23,9 @@ export const SECTION_TYPES = Object.freeze([
   'kontakt',
   'vyzva',
   'text',
+  'fakty',
+  'galeria',
+  'kviz',
 ] as const);
 export type SectionType = (typeof SECTION_TYPES)[number];
 
@@ -61,18 +64,26 @@ export type Surface = (typeof SURFACES)[number];
  * v portal/) – nový variant bez vykreslenia neprejde kontrolou typov (audit S8).
  * Variant lists shared by the types, the validation and the exhaustive rendering tables.
  */
-export const INTRO_VARIANTS = Object.freeze(['jednoduchy', 'delene', 'periodikum'] as const);
+export const INTRO_VARIANTS = Object.freeze(['jednoduchy', 'delene', 'periodikum', 'na-pozadi', 'typograficky'] as const);
 export type IntroVariant = (typeof INTRO_VARIANTS)[number];
 export const GRID_CARDS = Object.freeze(['ikona-hore', 'ikona-vedla', 'obraz-hore', 'obalka', 'obalka-vedla', 'odkaz-s-ikonou'] as const);
 export type GridCard = (typeof GRID_CARDS)[number];
-export const GRID_LAYOUTS = Object.freeze(['rovnomerne', 'novinove', 'prva-velka'] as const);
+export const GRID_LAYOUTS = Object.freeze(['rovnomerne', 'novinove', 'prva-velka', 'mozaika'] as const);
 export type GridLayout = (typeof GRID_LAYOUTS)[number];
+/** Medzery mriežky: voľné miesto, alebo čiary medzi bunkami (hrúbku a farbu určí téma). / Gaps or ruled cells. */
+export const GRID_GAPS = Object.freeze(['normalne', 'ciary'] as const);
+export type GridGaps = (typeof GRID_GAPS)[number];
 export const LIST_VARIANTS = Object.freeze(['riadky-miniatura', 'riadky', 'oznamy'] as const);
 export type ListVariant = (typeof LIST_VARIANTS)[number];
 export const FEATURE_VARIANTS = Object.freeze(['velke', 'panel'] as const);
 export type FeatureVariant = (typeof FEATURE_VARIANTS)[number];
 export const STEPS_VARIANTS = Object.freeze(['kroky-kruh', 'kroky-karty', 'rebricek'] as const);
 export type StepsVariant = (typeof STEPS_VARIANTS)[number];
+/** Bez `variant` je tabuľka `materialy` (stránky spred 22. 12. 2026). / A table without a variant lists materials. */
+export const TABLE_VARIANTS = Object.freeze(['materialy', 'rozvrh'] as const);
+export type TableVariant = (typeof TABLE_VARIANTS)[number];
+export const FACTS_VARIANTS = Object.freeze(['cisla', 'casova-os'] as const);
+export type FactsVariant = (typeof FACTS_VARIANTS)[number];
 
 export const FRAMES = Object.freeze(['ziadny', 'okraj', 'horna-ciara', 'dvojita-ciara'] as const);
 export const BACKGROUND_WIDTHS = Object.freeze(['obsah', 'cela'] as const);
@@ -146,6 +157,15 @@ export const PAGE_LIMITS = Object.freeze({
   /** stĺpce päty a odkazy v jednom stĺpci / footer columns and links per column */
   footerColumns: 4,
   footerLinks: 8,
+  /** veľké číslo alebo letopočet / a big number or a year */
+  factLength: 24,
+  /** otázky kvízu, možnosti jednej otázky a dĺžka otázky / quiz questions, options per question, question length */
+  questions: 10,
+  questionOptions: 6,
+  questionLength: 300,
+  /** rozvrh: stĺpce (dni) a riadky (hodiny) / timetable columns and rows */
+  timetableColumns: 7,
+  timetableRows: 12,
 });
 
 /** Lokalizovaný údaj: predvolený jazyk portálu je povinný, iné jazyky portálu nepovinné. / A localized value. */
@@ -220,8 +240,9 @@ export interface IntroSection extends SectionBase {
   readonly nadpis: LocalizedText;
   readonly variant: IntroVariant;
   readonly tlacidla?: readonly Button[];
-  /** len `delene` (povinný) / only (and always) with `delene` */
+  /** len (a povinne) `delene` a `na-pozadi` / only (and always) with `delene` and `na-pozadi` */
   readonly obrazok?: PageImage;
+  /** len `delene` / only with `delene` */
   readonly obrazokStrana?: 'vlavo' | 'vpravo';
   readonly pomer?: '1:1' | '3:2';
   /** len `periodikum` / only with `periodikum` */
@@ -242,6 +263,7 @@ export interface GridSection extends SectionBase {
   readonly rozvrhnutie?: GridLayout;
   readonly minSirka?: number;
   readonly maxStlpcov?: number;
+  readonly medzery?: GridGaps;
   readonly polozky?: readonly Item[];
   readonly dotaz?: Query;
 }
@@ -265,14 +287,35 @@ export interface FeatureSection extends SectionBase {
   readonly iniciala?: boolean;
 }
 
+/** Hodina v rozvrhu; `null` = voľno. / A timetable entry; `null` marks a free slot. */
+export interface TimetableCell {
+  readonly nazov: LocalizedText;
+  /** miestnosť, skupina… (nie meno osoby) / room or group, never a person's name */
+  readonly poznamka?: LocalizedText;
+  readonly kategoria?: number;
+}
+
+export interface TimetableRow {
+  /** hlavička riadka, napr. „1. hodina“ / row header */
+  readonly nazov: LocalizedText;
+  readonly cas?: LocalizedText;
+  /** presne toľko buniek, koľko má tabuľka stĺpcov / exactly one cell per column */
+  readonly bunky: readonly (TimetableCell | null)[];
+}
+
+/** `materialy` (predvolené): `stlpce`, `vedlajsie`, `dotaz`; `rozvrh`: `hlavicky`, `riadky`. / Fields by variant. */
 export interface TableSection extends SectionBase {
   readonly typ: 'tabulka';
+  readonly variant?: TableVariant;
   /** popis tabuľky (caption) / table caption */
   readonly popis: LocalizedText;
-  readonly stlpce: readonly TableColumn[];
+  readonly stlpce?: readonly TableColumn[];
   /** stĺpce skryté na úzkej obrazovke; podmnožina `stlpce` / columns hidden on narrow screens */
   readonly vedlajsie?: readonly TableColumn[];
-  readonly dotaz: Query;
+  readonly dotaz?: Query;
+  /** hlavičky stĺpcov rozvrhu (dni) / timetable column headers */
+  readonly hlavicky?: readonly LocalizedText[];
+  readonly riadky?: readonly TimetableRow[];
 }
 
 export interface CalendarSection extends SectionBase {
@@ -316,6 +359,47 @@ export interface TextSection extends SectionBase {
   readonly dokument: Localized<ContentDocument>;
 }
 
+/** Letopočet alebo veľké číslo s názvom. / A year or a big number with its label. */
+export interface Fact {
+  readonly hodnota: LocalizedText;
+  readonly nazov: LocalizedText;
+  readonly popis?: LocalizedContent;
+}
+
+/** Fakty; `casova-os` = udalosti v poradí, v akom ich autor zapísal. / Big numbers or a timeline in author order. */
+export interface FactsSection extends SectionBase {
+  readonly typ: 'fakty';
+  readonly variant: FactsVariant;
+  readonly polozky: readonly Fact[];
+}
+
+export interface GalleryItem {
+  /** alternatívny text alebo `decorative`, popis v `popis` / alt text or decorative, caption in `popis` */
+  readonly obrazok: PageImage;
+  readonly autor?: LocalizedText;
+  /** id väčšieho súboru toho istého obrázka (odkaz, bez JS); nie pri `decorative` / id of a larger file to link to */
+  readonly vacsi?: string;
+}
+
+export interface GallerySection extends SectionBase {
+  readonly typ: 'galeria';
+  readonly polozky: readonly GalleryItem[];
+}
+
+export interface QuizQuestion {
+  readonly otazka: LocalizedText;
+  readonly moznosti: readonly LocalizedText[];
+  /** index správnej možnosti od 0 / zero-based index of the correct option */
+  readonly spravna: number;
+  readonly vysvetlenie?: LocalizedContent;
+}
+
+/** Kvíz bez JS a bez bodov; odpoveď je v <details> a v zdroji stránky viditeľná. / Script-free, no scoring. */
+export interface QuizSection extends SectionBase {
+  readonly typ: 'kviz';
+  readonly otazky: readonly QuizQuestion[];
+}
+
 /** Stĺpec dvojstĺpca – vnorenie len jedna úroveň. / A column of `dvojstlpec`; nesting is one level deep. */
 export type ColumnSection = ListSection | FeatureSection | CalendarSection | TextSection | GridSection;
 
@@ -340,7 +424,10 @@ export type Section =
   | StepsSection
   | ContactSection
   | CallSection
-  | TextSection;
+  | TextSection
+  | FactsSection
+  | GallerySection
+  | QuizSection;
 
 /** Overená stránka (hlboko zmrazená, bez prototypov). / A validated, deeply frozen page. */
 export interface Page {

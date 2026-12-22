@@ -266,6 +266,19 @@ describe('checkHtml() – one page', () => {
     assert.deepEqual(html(insert('<a href="/novinky/#s-uvod">x</a><a href="/cs/">y</a>')), []);
   });
 
+  // Väčší obrázok galérie (ADR-0015, dodatok 22. 12. 2026): odkaz presne na obrázok výstupu, na nič iné z `/o/`.
+  it('allows a link to an image of the output, but to no other object, foreign hash or variant of the address', () => {
+    assert.deepEqual(html(insert(`<a class="galeria-odkaz" href="/o/${PNG_HASH}.png">x</a>`)), []);
+    const bad = [
+      `/o/${CSS_HASH}.css`, `/o/${H('e')}.png`, `/o/${PNG_HASH}.webp`, `/o/${PNG_HASH}.svg`, `/o/${PNG_HASH}.png/`, `/o/${PNG_HASH}.png#x`, `/o/${PNG_HASH}.png?x=1`,
+      `/O/${PNG_HASH}.png`, `/o/${PNG_HASH.toUpperCase()}.png`, `/o//${PNG_HASH}.png`, `/o/../o/${PNG_HASH}.png`, `//o/${PNG_HASH}.png`, `/galeria/o/${PNG_HASH}.png`,
+      '/o/', '/manifest.json', '/assets/zaklad.0123abcd.css', '/favicon.svg', '/__proto__', '/constructor',
+    ];
+    for (const href of bad) assert.deepEqual(html(insert(`<a href="${href}">x</a>`)), ['html.urlNotAllowed'], href);
+    // Obrázok nie je jazyková verzia stránky. / An image is no language version of a page.
+    assert.deepEqual(html(insert(`<a href="/o/${PNG_HASH}.png" hreflang="cs">x</a>`)), ['html.urlNotAllowed']);
+  });
+
   it('allows link href only to output objects, shared files and – for canonical and alternates – this portal', () => {
     const head = (link: string): string[] => html(stranka('sk').replace('</head>', `${link}</head>`));
     assert.deepEqual(head('<link rel="alternate" href="https://kniznica.prometeum.app/cs/">'), []);

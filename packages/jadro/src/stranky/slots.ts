@@ -270,7 +270,7 @@ export const surface: Slot<Surface> = (c, value, path) => {
   return Number(result.slice(4)) < c.context.categories ? result : c.report(path, 'category.outOfRange');
 };
 
-const fileId = identifier('image.fileInvalid');
+export const fileId: Slot<string> = identifier('image.fileInvalid');
 const dimension = integer(1, LIMITS.imageDimension, 'image.sizeInvalid');
 export const altText: Slot<LocalizedText> = localized(plainText(LIMITS.altLength, 'image.altMissing'));
 const IMAGE_FIELDS = Object.freeze(['subor', 'sirka', 'vyska', 'alt', 'decorative', 'popis']);
