@@ -44,7 +44,9 @@ function textAkoPrvy(zoznam, i) {
 // Dynamický import, ktorý nie je povoleným volaním súboru (porovnávajú sa tokeny). / Dynamic imports not on the list.
 function prejdiImporty(zoznam, povolene, nahlas) {
   for (const [i, token] of zoznam.entries()) {
-    if (token.druh !== 'slovo' || token.text !== 'import' || znak(zoznam[i - 1], '.')) continue;
+    if (token.druh !== 'slovo' || token.text !== 'import') continue;
+    // `x.import(…)` je metóda, `...import(…)` nie: rozbalenie sú tri bodky (D-5). / A method call, not a spread.
+    if (znak(zoznam[i - 1], '.') && !znak(zoznam[i - 2], '.')) continue;
     const faza = znak(zoznam[i + 1], '.') && FAZY_IMPORTU.has(zoznam[i + 2]?.text);
     if (!znak(zoznam[i + (faza ? 3 : 1)], '(')) continue;
     if (povolene.length > 0 && povolene.every((t, k) => zoznam[i + k]?.druh === t.druh && zoznam[i + k].text === t.text)) continue;

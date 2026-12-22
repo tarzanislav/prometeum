@@ -2,12 +2,19 @@
 // Translation completeness and basic typography checks for every catalog.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { HIDDEN_CHARACTER } from '../src/blocks/unicode.ts';
 import { LANGUAGES } from '../src/languages.ts';
 import { CATALOGS, message, placeholderNames } from '../src/messages.ts';
 import type { MessageKey } from '../src/messages.ts';
 
 const source = CATALOGS.sk;
 const keys = Object.keys(source).sort();
+/** Prečo text nesmie do katalógu: nie je NFC, má skrytý alebo riadiaci znak. / Why a text may not be in a catalog. */
+const chybyZnakov = (text: string): string[] => [
+  ...(text === text.normalize('NFC') ? [] : ['nfc']),
+  ...(HIDDEN_CHARACTER.test(text) ? ['hidden'] : []),
+  ...(/\p{Cc}/u.test(text) ? ['control'] : []),
+];
 const placeholders = (text: string): string[] => placeholderNames(text).sort();
 
 describe('message catalogs', () => {
@@ -28,6 +35,12 @@ describe('message catalogs', () => {
       }
     });
 
+    // Texty katalógu idú do stránky bez parseDocument(), preto ich skryté znaky a NFC stráži tento test (D-6).
+    // Catalog texts bypass parseDocument(), so hidden characters and NFC are checked here.
+    it(`${language}: texts are NFC, without hidden or control characters`, () => {
+      for (const key of keys) assert.deepEqual(chybyZnakov(catalog[key] ?? ''), [], `${language}/${key}`);
+    });
+
     if (language !== 'en') {
       it(`${language}: follows basic typography (quotes „…“, dash –)`, () => {
         for (const key of keys) {
@@ -38,6 +51,10 @@ describe('message catalogs', () => {
       });
     }
   }
+});
+
+it('the character check catches hidden, control and decomposed characters and accepts a non-breaking space', () => {
+  assert.deepEqual(['a\u200bb', 'a\u202eb', 'a\nb', 'c\u030c', 'v\u00a0knižnici'].map(chybyZnakov), [['hidden'], ['hidden'], ['control'], ['nfc'], []]);
 });
 
 describe('placeholderNames()', () => {
