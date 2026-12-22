@@ -86,7 +86,7 @@ Revízia našla cesty, ktoré boli „mimo zoznamu“. Kde sa predtým hľadal z
 
 **Čítač R2 (tretí Worker, ADR-0016, bod 8).** Zoznamy sa rozšírili, žiadne pravidlo sa neuvoľnilo.
 - **Konfigurácia (k bodu 2 rozhodnutia)** – `packages/citac/wrangler.jsonc` je tretí povolený súbor: meno `prometeum-citac`, vstup `src/index.ts`, jediná väzba R2 `prometeum-tlac` (EÚ), `limits.cpu_ms` 50 a `observability` ako vo verejnom Workeri. `routes`, `assets`, `vars`, `services` a každý iný kľúč je chyba – čítač nesmie mať adresu.
-- **Kód (k bodu 9)** – jediný súbor `src/index.ts`; väzba sa použije raz, presne ako `this.env.ZVEREJNENE.get(kluc)`; trieda má len metódy `fetch` a `get`, lebo každá ďalšia by sa dala zavolať cez väzbu služby; importy len `WorkerEntrypoint` a jadro.
+- **Kód (k bodu 9)** – jediný súbor `src/index.ts`; väzba sa použije raz, presne ako `this.env.ZVEREJNENE.get(kluc)`; trieda má len metódy `fetch` a `get`, lebo každá ďalšia by sa dala zavolať cez väzbu služby (preto ani `static`, `prototype` či dekorátor); importy len `WorkerEntrypoint` a jadro.
 - **CI (k bodu 6)** – typy a `deploy --dry-run` aj pre čítač, príkazy doplnené do `COMMANDS`.
 
 **Dôsledky.** + Čo nie je v zozname, neprejde, nech je zapísané akokoľvek. − PR od Dependabota je červený, kým sa SHA nedoplní do `ACTIONS`; nová verzia Wranglera, pnpm či Node.js mení aj zoznam a odtlačok lockfile, nový skript aj `SCRIPTS`. − `write` a `Function` sú zakázané aj tam, kde by boli neškodné (`writer.write()`, typ `Function`); výnimka je zmena `scripts/kod.mjs`. − Meno poskladané až za behu zdrojová kontrola neuvidí.

@@ -152,6 +152,8 @@ const CITAC_TRIEDA = ['export', 'default', 'class', 'Citac', 'extends', 'WorkerE
 const CITAC_VAZBA = ['this', '.', 'env', '.', 'ZVEREJNENE', '.', 'get', '(', 'kluc', ')'];
 const CITAC_MODULY = ['cloudflare:workers', '@prometeum/jadro'];
 const CITAC_METODY = ['fetch', 'get'];
+// Čím by sa metóda dala triede pridať inak než v jej tele. / Ways to add a method from outside the class body.
+const CITAC_DOPLNENIE = ['static', 'prototype', '__proto__', 'defineProperty', 'setPrototypeOf'];
 
 /**
  * Čítač R2 (ADR-0016, bod 8): jediný súbor, z R2 len this.env.ZVEREJNENE.get(kluc) a navonok len fetch a get – každá
@@ -183,6 +185,7 @@ export function checkCitac(subory) {
     for (const [i, { druh, text: slovo, hodnota }] of zoznam.entries()) {
       const pred = zoznam[i - 1];
       if (hlbka === 0 && jeZnak(pred, '}') && slovo !== 'from') zle('za triedou už nič – vonku by sa dala doplniť');
+      if (CITAC_DOPLNENIE.includes(hodnota) || slovo === '@') zle(`„${slovo}“ – metódy čítača len v tele triedy, bez static, prototype a dekorátorov`);
       if (druh === 'znak') {
         // Čo je v tele triedy pred „(“, je meno metódy – aj v úvodzovkách, hranatých zátvorkách či s „#“. / A method name.
         if (slovo === '(' && hlbka === 1 && okruhle === 0 && !(jeSlovo(pred) && CITAC_METODY.includes(pred.text))) zle(`metóda „${pred?.text ?? ''}“ – čítač má len ${CITAC_METODY.join(' a ')}`);

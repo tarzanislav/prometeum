@@ -277,6 +277,16 @@ describe('čítač R2 / the R2 reader (ADR-0016, bod 8)', async () => {
     for (const podvrh of ['zapis(k: string): void {}', 'async kluce() { return []; }', 'get bucket() { return 1; }', "'zapis'() {}", "['za' + 'pis']() {}", 'static nic() {}', '#tajna() {}', 'x = () => 1;', 'constructor(a: never, b: never) { super(a, b); }']) {
       assert.ok(metoda(podvrh).some((e) => /metóda „.*“ – čítač má len fetch a get/.test(e)), `${podvrh}: ${JSON.stringify(metoda(podvrh))}`);
     }
+    // Strážca N3: takto pridaná metóda sa cez väzbu služby dala zavolať. / Such a method really was callable.
+    for (const podvrh of [
+      "static { Object.assign(Citac.prototype, { ine: () => 'x' }); }", 'static ine = 1;', '@dekorator', "x = Object.assign(Citac['proto' + 'type'], {});",
+      'x = Object.defineProperty(Citac, k, v);', 'x = Object.setPrototypeOf(Citac, k);',
+    ]) {
+      assert.ok(metoda(podvrh).some((e) => /metódy čítača len v tele triedy/.test(e)), `${podvrh}: ${JSON.stringify(metoda(podvrh))}`);
+    }
+    for (const dekorator of ['@dekorator', "@(Reflect.get(x, 'y'))"]) {
+      assert.ok(citac(replace(CITAC, 'export default class Citac', `${dekorator}\nexport default class Citac`)).some((e) => /„@“ – metódy čítača/.test(e)), dekorator);
+    }
     for (const podvrh of ['Object.assign(Citac.prototype, {});', 'export const ine = 1;', "export * from '@prometeum/jadro';", 'export class Iny extends WorkerEntrypoint<Env> {}']) {
       assert.ok(citac(`${CITAC}\n${podvrh}\n`).some((e) => /za triedou už nič/.test(e)), podvrh);
     }
