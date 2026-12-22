@@ -18,7 +18,7 @@
   .obal {
     inline-size: min(100% - 2 * var(--okraj-stranky), var(--tema-sirka, 72rem));
     margin-inline: auto;
-    container-type: inline-size;
+    container: obal / inline-size;
   }
 
   .hlavicka,
@@ -273,9 +273,12 @@
     padding-block: var(--medzera-5) var(--medzera-2);
   }
 
+  /* Pri texte 200 % na mobile sa názov zalomí pod znak a nič nepretečie (WCAG 1.4.4); pri 100 % bez zmeny. */
   .logo {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
+    min-inline-size: 0;
     gap: var(--medzera-3);
     min-block-size: var(--tema-ciel, 2.75rem);
     color: var(--farba-text);
@@ -301,7 +304,9 @@
 
   .logo-texty {
     display: flex;
+    flex: 1 1 0;
     flex-direction: column;
+    min-inline-size: min-content;
     line-height: 1.2;
   }
 
@@ -454,7 +459,9 @@
     align-items: center;
     justify-content: center;
     min-block-size: max(var(--tema-ciel, 2.75rem), 3rem);
-    padding: var(--medzera-2) var(--medzera-6);
+    max-inline-size: 100%;
+    padding: var(--medzera-2) min(var(--medzera-6), 14cqi);
+    overflow-wrap: anywhere;
     border: 0.125rem solid transparent;
     border-radius: var(--tema-zaoblenie-ovladac, var(--zaoblenie-2));
     font-weight: var(--tema-tlacidla-hrubka, 700);
@@ -608,6 +615,8 @@
 
   .uvod-periodikum h1 {
     display: inline-flex;
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
     align-items: center;
     gap: 0.14em;
     font-size: var(--tema-displej, var(--typo-6));
@@ -675,7 +684,7 @@
   /* Úvod na pozadí: obrázok a na ňom panel – nepriehľadný povrch témy, takže kontrast nezávisí od obrázka.
      Na mobile panel prekryje len spodok obrázka. / An opaque panel over the image; contrast never depends on it. */
   .scena {
-    container-type: inline-size;
+    container: obal / inline-size;
   }
 
   .uvod-na-pozadi {
@@ -1298,7 +1307,7 @@
     flex: none;
     align-self: flex-start;
     inline-size: 5.25rem;
-    inline-size: clamp(5.25rem, 24cqi, 11.25rem);
+    inline-size: min(30cqi, clamp(5.25rem, 24cqi, 11.25rem));
     aspect-ratio: 3 / 2;
     border-radius: calc(var(--tema-zaoblenie-obrazok, 1rem) / 2);
   }
@@ -1387,7 +1396,8 @@
     align-items: center;
     gap: 0.3em;
     min-block-size: var(--tema-ciel, 2.75rem);
-    padding-inline: var(--medzera-5);
+    max-inline-size: 100%;
+    padding-inline: min(var(--medzera-5), 10cqi);
     border: 0.125rem solid var(--farba-okraj-ovladac);
     border-radius: var(--tema-zaoblenie-ovladac, var(--zaoblenie-plne));
     color: var(--farba-text);
@@ -1734,7 +1744,7 @@
     inline-size: 100%;
     margin-block: var(--medzera-2);
     border-collapse: separate;
-    border-spacing: 0.1875rem;
+    border-spacing: min(0.1875rem, 1.25cqi);
     font-variant-numeric: tabular-nums;
     text-align: center;
   }
@@ -1746,14 +1756,16 @@
     text-align: center;
   }
 
+  /* Sedem stĺpcov sa zmestí aj pri texte 200 % na mobile; pri 100 % limit neplatí. / Seven columns fit at 200 %. */
   .kalendar-tabulka th {
-    font-size: var(--typo-m1);
+    font-size: min(var(--typo-m1), 9cqi);
     font-weight: 400;
     color: var(--farba-text-tlmeny);
   }
 
   .kalendar-tabulka td {
     block-size: 2.5rem;
+    font-size: min(1em, 9cqi);
     border-radius: var(--zaoblenie-1);
   }
 
@@ -2242,6 +2254,7 @@
   /* ——— Kontakt ——— */
   .kontakt {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--medzera-5);
   }
 
@@ -2278,6 +2291,7 @@
 
   .kontakt-udaje a {
     display: inline-flex;
+    overflow-wrap: anywhere;
     align-items: center;
     min-block-size: var(--tema-ciel, 2.75rem);
   }
@@ -2443,7 +2457,8 @@
     border-block-start: var(--tema-okraj, 1px) solid var(--farba-okraj);
   }
 
-  /* ——— Tlač na papier ——— nové sekcie: nič sa neprekrýva, neposúva ani nedelí uprostred; zatvorené odpovede kvízu sa
+  /* ——— Tlač na papier ——— nové sekcie; pravidlá .tlacidlo.hlavne a .tabulka-obal platia aj pre staršie (ADR-0015,
+     dodatok). Nič sa neprekrýva, neposúva ani nedelí uprostred; zatvorené odpovede kvízu sa
      nevytlačia (pracovný list), otvorené áno. / On paper nothing overlaps or scrolls; closed answers stay hidden. */
   @media print {
     .uvod-na-pozadi {
@@ -2509,6 +2524,36 @@
     .odpoved:not([open]),
     .odpoved summary {
       display: none;
+    }
+  }
+
+  /* ——— Zväčšený text na mobile (WCAG 1.4.4) ——— obsah užší než 15 rem je len pri texte nad 100 % (320 px = 18 rem):
+     menej vnútorných okrajov, slová sa delia podľa jazyka, riadky sa zalomia. / Only with enlarged text on phones. */
+  @container obal (width < 15rem) {
+    h1 {
+      font-size: min(var(--tema-h1, var(--typo-5)), 20cqi);
+    }
+
+    :is(h1, h2, h3) {
+      -webkit-hyphens: auto;
+      hyphens: auto;
+    }
+
+    .ramec:is([data-povrch], .ram-okraj),
+    .kontakt-udaje,
+    .kontakt-mapa,
+    .otazka,
+    .uvod-na-pozadi .uvod-text {
+      padding: var(--medzera-3);
+    }
+
+    .tlacidlo {
+      padding-inline: var(--medzera-3);
+    }
+
+    .hodiny > div,
+    .udalost {
+      flex-wrap: wrap;
     }
   }
 

@@ -73,6 +73,19 @@ describe('site/assets', () => {
     assert.deepEqual([PISMA.kniha[0], PISMA.kniha[1], PISMA.rozhranie[1], PISMA.kod[1]], ['Literata', 'Literata zaloha', 'Atkinson zaloha', 'Atkinson Mono zaloha']);
   });
 
+  // Text 200 % pri 390 px (WCAG 1.4.4): pretečenie sa meria v prehliadači, tu sú poistky jeho príčin.
+  it('keeps the rules that stop enlarged text from overflowing on phones', () => {
+    const css = bezKomentarov(portalCss);
+    const telo = (selektor: string): string => new RegExp(`\\n  ${selektor.replaceAll('.', '\\.')} \\{([^}]*)\\}`).exec(css)?.[1] ?? '';
+    assert.match(telo('.kontakt'), /grid-template-columns: minmax\(0, 1fr\)/);
+    assert.match(telo('.logo'), /flex-wrap: wrap/);
+    assert.match(telo('.tlacidlo'), /max-inline-size: 100%;[^}]*overflow-wrap: anywhere/);
+    assert.match(telo('.kalendar-tabulka td'), /font-size: min\(1em, \d+cqi\)/);
+    // Pomenovaný kontajner obsahu: vnorené stĺpce by podmienku splnili aj pri 100 %. / Nested columns must not match.
+    assert.match(telo('.obal'), /container: obal \/ inline-size/);
+    assert.ok(css.includes('@container obal (width < 15rem)'));
+  });
+
   it('keeps the shared portal CSS within layers, motion preferences and forced colours', () => {
     const css = bezKomentarov(portalCss);
     assert.ok(css.trimStart().startsWith('@layer tokeny, tema, zaklad, rozlozenie, komponenty, pomocky;'));
