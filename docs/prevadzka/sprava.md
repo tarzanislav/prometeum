@@ -1,5 +1,5 @@
 # Správa portálu – čo nastaví vlastník a kedy
-*English: Step-by-step list for the owner: security keys, what to set up before and after each of the six pull requests, regular backups, and what to do in an emergency. No secrets, addresses or IDs belong here.*
+*English: Step-by-step list for the owner: security keys, what to set up before and after each pull request, regular backups, and what to do in an emergency. No secrets, addresses or IDs belong here.*
 
 Správa je miesto, kde sa bude písať obsah portálov. Dostane sa do nej len ten, kto má váš účet Google **a** fyzický kľúč s PIN-om. Dôvody sú v [ADR-0021](../adr/0021-sprava-a-prihlasenie.md) a [ADR-0022](../adr/0022-databazy-zverejnenie-zalohy.md).
 
@@ -8,7 +8,7 @@ Správa je miesto, kde sa bude písať obsah portálov. Dostane sa do nej len te
 2. Nikdy sa neprihlasujte cez odkaz z e-mailu. Adresu správy si uložte medzi záložky.
 3. Keď vás stránka žiada dotknúť sa kľúča a vy ste práve nič nepotvrdzovali, nedotýkajte sa.
 
-Názvy tlačidiel sú písané bez prístupu do vašich účtov, môžu sa trochu líšiť. Keď niečo nenájdete, spýtajte sa vo vlákne POMOC.
+Časť názvov tlačidiel je overená v dokumentácii Cloudflare (22. 12. 2026), ostatné sú písané bez prístupu do vašich účtov a môžu sa líšiť. Keď niečo nenájdete, spýtajte sa vo vlákne POMOC.
 
 ## 1. Kľúče (23. 12., asi 45 minút)
 
@@ -33,35 +33,43 @@ Koordinátor vám pri každom kroku pošle odkaz na PR a napíše, že je na rad
 | 1 – čítač | nič | pripojiť nový Worker `prometeum-citac` (kap. 3) |
 | 2 – verejná časť | pozrieť, že krok 1 je nasadený | otvoriť knižnicu a `www` – majú vyzerať ako predtým |
 | 3 – kostra správy | nastaviť Access (kap. 4) a upraviť dve pravidlá WAF | pripojiť `prometeum-sprava`, zadať dve nastavenia, **až potom** pridať DNS |
-| 4 – ľudia a kľúče | vytvoriť dve databázy (kap. 5) | pripojiť `prometeum-kluce`, prvé prihlásenie (kap. 6) |
-| 5 – obsah | vytvoriť databázu portálu a bucket `prometeum-subory` (EÚ, bez verejného prístupu) | vyskúšať napísať a uložiť článok |
+| 4a – kľúče | vytvoriť databázu `prometeum-kluce` (kap. 5) a token (kap. 3, bod 5) | pripojiť `prometeum-kluce`; počkať na zelené nasadenie |
+| 4b – ľudia | **skontrolovať, že 4a je nasadený**; vytvoriť `prometeum-platforma` | prvé prihlásenie (kap. 6) |
+| 5 – obsah | vytvoriť databázu portálu a bucket `prometeum-subory` (EÚ, bez verejného prístupu) | vyskúšať napísať a uložiť článok; s koordinátorom vyskúšať obnovu databázy |
 | 6 – zverejnenie | vyrobiť podpisový kľúč (kap. 7) | stiahnuť prvú zálohu a vyskúšať obnovu (kap. 8) |
 
-Všetko sa zmestí do dnešných 5 $ mesačne. Každú zmenu v Cloudflare zapíšte do denníka v [zona.md](zona.md).
+Medzi krokmi 2 a 3 môže prísť ručné zverejnenie časopisu – kroky sú v [ADR-0023](../adr/0023-casopis-na-webe.md), bod 8. Poradie nemeňte: Worker, ktorý volá iný Worker, sa nasadí, len ak ten druhý už existuje. Všetko sa zmestí do dnešných 5 $ mesačne. Každú zmenu v Cloudflare zapíšte do denníka v [zona.md](zona.md).
 
 ## 3. Pripojenie nového Workera
 
 1. Cloudflare → **Workers & Pages → Create → Import a repository** → `prometeum`.
-2. Meno a príkazy skopírujte presne z popisu PR. Vetva len `main`.
-3. Vypnite buildy ostatných vetiev a náhľady.
+2. Meno skopírujte presne z popisu PR. V **Settings → Build** nastavte podľa PR: **Build command**, **Deploy command**, **Git branch** = `main`.
+3. Vypnite **Preview builds** (buildy ostatných vetiev).
 4. Po nasadení skontrolujte v **Settings → Domains & Routes**: pri čítači a kľúčoch nesmie byť **žiadna** adresa, pri správe len `sprava.prometeum.app/*`.
+5. **Len pri `prometeum-kluce` a `prometeum-sprava` – vlastný token.** Bežný token nemá právo na databázy.
+   1. Cloudflare → **My Profile → API Tokens → Create Token → Custom token**. Meno napríklad „Build – kľúče“.
+   2. Pridajte **len** práva zo zoznamu v popise PR (úprava skriptov a D1, pri správe aj routes). Nie R2, nie „všetko“.
+   3. Token skopírujte rovno do **Settings → Build → API token** daného Workera. Nikam inam ho neukladajte a nikomu neposielajte.
+   4. Ak prvé nasadenie zlyhalo ešte bez tokenu, spustite ho znova (**Retry build**). Nič sa nepokazilo.
+   5. Raz ročne ho vymeňte: nový vytvoriť, vložiť, starý zmazať.
 
 ## 4. Access – dvere do správy (asi 30 minút)
 
 1. Cloudflare → **Zero Trust**. Ak sa pýta na plán, vyberte bezplatný.
 2. Pridajte prihlasovanie cez **Google**. Koordinátor pripraví návod s obrázkami na vytvorenie prístupu v Google Cloud.
 3. Prihlasovanie **kódom z e-mailu (One-time PIN) vypnite.**
-4. Vytvorte aplikáciu typu **Self-hosted** pre `sprava.prometeum.app`, platnosť 8 hodín.
+4. Vytvorte aplikáciu typu **Self-hosted** pre `sprava.prometeum.app`, platnosť relácie 8 hodín. Rovnaký čas nastavte aj v pravidle z bodu 5, alebo ho tam nechajte prevzatý z aplikácie – pravidlo má prednosť.
 5. Pravidlo **Allow** → len presné e-maily: váš a núdzový. Žiadne „všetci z domény“, žiadny **Bypass**.
-6. V nastaveniach cookies zapnite **HTTP Only**, **SameSite Lax** a **Binding Cookie**.
-7. Pozrite, či ponúka **Independent MFA** s bezpečnostným kľúčom. Ak áno, zapnite. Ak nie, nič sa nedeje, kľúč si vypýta aj správa sama.
-8. Až po pripojení Workera správy (kap. 3): dve hodnoty, ktoré koordinátor pomenuje, vložte priamo do **prometeum-sprava → Settings → Variables and Secrets** ako **Secret**.
+6. V nastaveniach cookies zapnite **HTTP Only** (pri novej aplikácii je vypnuté), **SameSite Lax** a **Binding Cookie**.
+7. Pozrite **Access controls → Access settings → Allow multi-factor authentication (MFA)**. Ak tam voľba je, zapnite ju s bezpečnostným kľúčom a v **App Launcheri** zaregistrujte oba kľúče. Ak nie je, nič sa nedeje, kľúč si vypýta správa sama.
+8. Až po pripojení Workera správy (kap. 3): dve hodnoty, ktoré koordinátor pomenuje, vložte priamo do **prometeum-sprava → Settings → Variables and Secrets** ako **Secret**. Ak aplikáciu v Accesse niekedy zmažete a vytvoríte znova, jedna z nich sa zmení.
 
 ## 5. Databázy
 
-1. Cloudflare → **Storage & databases → D1 → Create**.
-2. Meno skopírujte z popisu PR. Umiestnenie: **Jurisdiction → European Union**. Neskôr sa to zmeniť nedá.
-3. Ak voľba jurisdikcie chýba, databázu **nevytvárajte** a napíšte koordinátorovi.
+1. Cloudflare → **Storage & databases → D1 → Create Database**.
+2. Meno skopírujte z popisu PR.
+3. **Data location → Specify jurisdiction** → vyberte **European Union** → **Create**. Neskôr sa to zmeniť nedá.
+4. Ak voľba jurisdikcie chýba, databázu **nevytvárajte** a napíšte koordinátorovi.
 
 ## 6. Prvé prihlásenie
 
@@ -73,6 +81,8 @@ Všetko sa zmestí do dnešných 5 $ mesačne. Každú zmenu v Cloudflare zapí�
 6. Odhláste sa a skúste sa prihlásiť kľúčom 2.
 
 ## 7. Podpisový kľúč (raz, potom raz ročne)
+
+Ak ste už zverejnili časopis ručne, máte kľúč v zašifrovanom súbore na PC. Tu vyrobíte **nový**; starý potom zmažete.
 
 1. Na svojom PC spustite nástroj, ktorý pošle koordinátor s krokom 6. Internet nepotrebuje.
 2. Dlhší text (**súkromný**) vložte rovno do **prometeum-kluce → Secrets** ako `PODPIS_KLUC`. Nikam inam si ho neukladajte – keď sa stratí, vyrobí sa nový.
@@ -93,13 +103,14 @@ Všetko sa zmestí do dnešných 5 $ mesačne. Každú zmenu v Cloudflare zapí�
 
 **Mám podozrenie, že v správe je niekto cudzí.**
 1. Cloudflare → `prometeum.app` → **Security → Security rules** → nové pravidlo: **Hostname equals** `sprava.prometeum.app` → **Block**. Portály bežia ďalej.
-2. Napíšte koordinátorovi. Zatiaľ nič nemažte.
-3. Spolu prejdite, čo mohol zanechať: ľudia a API tokeny v Cloudflare, zoznam Workerov, pravidlá Accessu, ľudia a kľúče v správe, posledné zverejnenia.
-4. Až potom odhláste všetky relácie, vymeňte podpisový kľúč (kap. 7) a prípadne vráťte staršiu verziu portálu.
+2. **Ešte v ten deň** uložte záznamy prihlásení: Zero Trust → **Logs → Access** → stiahnuť alebo odfotiť do svojho PC. Cloudflare ich po 24 hodinách zmaže.
+3. Napíšte koordinátorovi. Zatiaľ nič nemažte a záznamy s adresami mu neposielajte, len povedzte, že ich máte.
+4. Spolu prejdite, čo mohol zanechať: ľudia a API tokeny v Cloudflare, zoznam Workerov, pravidlá Accessu, ľudia a kľúče v správe, posledné zverejnenia.
+5. Až potom odhláste všetky relácie, vymeňte tokeny buildov (kap. 3), vymeňte podpisový kľúč (kap. 7) a prípadne vráťte staršiu verziu portálu.
 
 **Na webe je niečo, čo tam nesmie byť.** V správe **Stiahnuť obsah** a dotyk kľúča, zmena platí do 2 minút. Pri fotografii žiaka alebo inom osobnom údaji adresu najprv zablokujte pravidlom ako v bode 1 vyššie (pole **URI Path**) a napíšte koordinátorovi „Stiahni obsah hneď“ – treba zahodiť aj uložené kópie. Povedzte to hneď aj škole.
 
-**Omylom som niečo zmazal alebo pokazil.** Kôš → **Obnoviť**, alebo pri zverejnenej stránke **Vrátiť verziu**. Až keď to nestačí, napíšte koordinátorovi – databáza sa dá vrátiť v čase, no stratí sa všetko, čo ste urobili potom.
+**Omylom som niečo zmazal alebo pokazil.** Kôš → **Obnoviť**, alebo pri zverejnenej stránke **Vrátiť verziu**. Až keď to nestačí, **najprv stiahnite zálohu** a napíšte koordinátorovi. Celá databáza sa dá vrátiť do 30 dní späť, no stratí sa všetko, čo ste urobili potom, a možno na to bude treba krátky návod s príkazom na vašom PC.
 
 **Správa sa neotvára.** Portály fungujú ďalej, neponáhľajte sa. Pozrite [cloudflarestatus.com](https://www.cloudflarestatus.com/) a skúste to o hodinu. Prihlásenie nikdy neobchádzajte vypnutím Accessu.
 

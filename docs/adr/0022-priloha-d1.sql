@@ -1,4 +1,4 @@
--- Príloha ADR-0022: návrh schém D1 pre prvú verziu správy. Nie je to migrácia – tá vznikne v PR 4 a PR 5.
+-- Príloha ADR-0022: návrh schém D1 pre prvú verziu správy. Nie je to migrácia – tá vznikne v PR 4a, 4b a 5.
 -- Annex to ADR-0022: proposed D1 schemas (three databases). Not a migration.
 --
 -- Spoločné pravidlá:
@@ -136,24 +136,25 @@ BEGIN
   SELECT RAISE(ABORT, 'version.immutable');
 END;
 
--- Obrázok v buckete prometeum-subory (kľúč <slug>/<hash>.<typ>). Pôvodné meno súboru sa neukladá.
+-- Obrázok alebo PDF v buckete prometeum-subory (kľúč <slug>/<hash>.<typ>). Pôvodné meno súboru sa neukladá.
 CREATE TABLE subor (
   id            TEXT PRIMARY KEY CHECK (length(id) = 22),
   hash          TEXT NOT NULL CHECK (length(hash) = 64),
-  typ           TEXT NOT NULL,                                      -- jpg | png | webp | avif (kód)
+  typ           TEXT NOT NULL,                                      -- jpg | png | webp | avif | pdf (kód, ADR-0023)
   velkost       INTEGER NOT NULL CHECK (velkost > 0),
-  sirka         INTEGER NOT NULL CHECK (sirka > 0),
-  vyska         INTEGER NOT NULL CHECK (vyska > 0),
+  sirka         INTEGER CHECK (sirka > 0),                          -- pri pdf NULL
+  vyska         INTEGER CHECK (vyska > 0),
   skupina       TEXT NOT NULL,
   popis         TEXT NOT NULL CHECK (length(popis) BETWEEN 1 AND 200),  -- na vyhľadanie v správe
   zdroj         TEXT,                                               -- zdroj a licencia
   autor_diela   TEXT,                                               -- nepovinné; systém meno nikdy nevyžaduje
-  osoby         TEXT NOT NULL CHECK (osoby IN ('ziadne', 'so-suhlasom')),  -- potvrdzuje nahrávajúci
+  osoby         TEXT NOT NULL,                                      -- ziadne | verejne-znama | so-suhlasom (len pdf) – kód
   nahral        TEXT NOT NULL,
   nahraty       INTEGER NOT NULL,
   verzia_riadku INTEGER NOT NULL DEFAULT 1,
   stiahnuty_od  INTEGER,
   kos_od        INTEGER,
+  CHECK ((typ = 'pdf') = (sirka IS NULL) AND (typ = 'pdf') = (vyska IS NULL)),
   UNIQUE (hash, typ)
 ) STRICT;
 

@@ -3,7 +3,7 @@
 - Stav: navrhnuté, čiastočne nahrádza [ADR-0003](0003-tri-kruhy-a-zavislosti.md) (overenie WebAuthn: vlastný kód namiesto knižnice), dopĺňa ADR-0017 (výnimky WAF pre `sprava.`) · Dátum: 2026-12-22 · Schválil: vlastník (zlúčením PR)
 
 ## Kontext
-Obsah portálov zatiaľ nemá kto bezpečne zapísať: ADR-0016 čaká na správu (M1-6). Správa je najcennejší cieľ – kto ju ovládne, píše v mene školy. Analýza v3 (P1-1 – P1-7) určila hranice: Access vie overiť druhý faktor len pri niektorých poskytovateľoch (nie Google ani GitHub), portály a správa sú „same-site“, väzba R2 vždy vie aj zapisovať. Vlastník má dva kľúče Yubico Security Key C NFC (FIDO2) a nie je programátor. Databázy, zverejnenie, podpis, zálohy a plán PR sú v [ADR-0022](0022-databazy-zverejnenie-zalohy.md). Trieda R3. Značka **(O1)** = údaj o Cloudflare na overenie, zoznam na konci.
+Obsah portálov zatiaľ nemá kto bezpečne zapísať: ADR-0016 čaká na správu (M1-6). Správa je najcennejší cieľ – kto ju ovládne, píše v mene školy. Analýza v3 (P1-1 – P1-7) určila hranice: Access vie overiť druhý faktor len pri niektorých poskytovateľoch (nie Google ani GitHub), portály a správa sú „same-site“, väzba R2 vždy vie aj zapisovať. Vlastník má dva kľúče Yubico Security Key C NFC (FIDO2) a nie je programátor. Databázy, zverejnenie, podpis, zálohy a plán PR sú v [ADR-0022](0022-databazy-zverejnenie-zalohy.md). Trieda R3. Údaje o Cloudflare sú overené v dokumentácii 22. 12. 2026 (odkazy na konci); značka **(O2)** = ešte otvorené.
 
 ## Rozhodnutie
 **1. Tri nové Workery, každý s najmenšími právami.** Vlastný balík, `wrangler.jsonc` aj prepojenie Workers Builds, nasadenie len z `main`; `workers_dev`, `preview_urls`, `send_metrics` = `false`; záznamy ako verejná časť (len kódy chýb).
@@ -14,23 +14,23 @@ Obsah portálov zatiaľ nemá kto bezpečne zapísať: ADR-0016 čaká na správ
 | `prometeum-kluce` | žiadna | D1 `prometeum-kluce`; tajomstvá `PODPIS_KLUC`, `KOD_OBNOVY` | R2, obsah, e-maily, sieť |
 | `prometeum-citac` | žiadna | R2 `prometeum-tlac` | čokoľvek okrem `get` (ADR-0022, bod 5) |
 
-- **Zapisuje len správa.** Von volá jedinú adresu – kľúče Accessu. Žiadne KV, fronty ani Cache API. Bez adresy = dostupný len cez väzbu služby **(O1)**.
+- **Zapisuje len správa.** Von volá jedinú adresu – kľúče Accessu. Žiadne KV, fronty ani Cache API. Worker bez adresy je dostupný len cez väzbu služby; tá nič nestojí navyše. **Cieľ väzby musí byť nasadený skôr** než ten, kto ho volá, inak nasadenie zlyhá – určuje to poradie PR. Každá výnimka z volania = zlyhanie cieľa, nikdy nie súhlas.
 - **Nastavenia Accessu** (`ACCESS_ISSUER`, `ACCESS_AUD`) zadá vlastník ako tajomstvá Workera: nie sú tajné, ale nepatria do verejného repozitára a nasadenie ich neprepíše **(O2)**. Chýbajú → 503 na všetko.
 - **DNS** `AAAA sprava 100::` až keď je Access nastavený. Bez route by meno obslúžila verejná časť všeobecnou 404.
-- **WAF (ADR-0017)** – nové znenie pravidiel; `/cdn-cgi/` patrí Cloudflaru a návrat z prihlásenia Accessu má dlhý dotaz, ktorý by pravidlo 2 zablokovalo **(O3)**:
+- **WAF (ADR-0017)** – nové znenie pravidiel; `/cdn-cgi/` patrí Cloudflaru a návrat z prihlásenia Accessu by pravidlo 2 mohlo zablokovať. Dokumentácia to nerieši, výnimka je preto opatrná: za touto cestou nie je náš kód. Na poradí WAF a Accessu nestaviame **(O3)**:
   1. `(not http.request.method in {"GET" "HEAD"} and not starts_with(http.request.uri.path, "/cdn-cgi/") and not (http.host eq "sprava.prometeum.app" and http.request.method eq "POST"))`
   2. `((len(http.request.uri.path) > 256 or len(http.request.uri.query) > 512) and not starts_with(http.request.uri.path, "/cdn-cgi/"))`
 
 **Keď správa nejde,** verejná časť to nespozná: číta len vytlačené objekty. **Keď je napadnutá,** nevie bez dotyku kľúča podpísať nový manifest, nepodpísaný verejná časť odmietne a skript zastaví CSP. Vie však obsah zmazať (kópia ≤ 24 h, potom 503; obnova v ADR-0022, bod 8) a človeku pri dotyku ukázať niečo iné, než podpisuje. Prvá pomoc: pravidlo WAF, ktoré zablokuje `sprava.`.
 
 **2. Prihlásenie = Access + kľúč.**
-- **Access** chráni celý hostiteľ, bez výnimiek a pravidiel Bypass. Politika Allow vymenúva presné e-maily. Jediný poskytovateľ Google, **kód e-mailom vypnutý**, žiadne servisné tokeny. Relácia 8 h, cookie HttpOnly, SameSite Lax, väzbová cookie **(O4)**.
+- **Access** chráni celý hostiteľ, bez výnimiek a pravidiel Bypass. Politika Allow vymenúva presné e-maily. Jediný poskytovateľ Google, **kód e-mailom vypnutý**, žiadne servisné tokeny. Relácia 8 h (v aplikácii aj v politike – politika má prednosť), cookie HttpOnly (pri novej aplikácii vypnutá, treba zapnúť), SameSite Lax, väzbová cookie; tá sa neznáša so Zaraz a Google tag gateway, na `sprava.` sa nezapnú. Bezplatný Zero Trust stačí (do 50 ľudí), **záznamy prihlásení však drží len 24 hodín**.
 - **Vlastné overenie JWT** pri každej požiadavke, len z hlavičky `Cf-Access-Jwt-Assertion` (≤ 8 KiB, tri časti, prísne base64url): `alg` presne `RS256` (nikdy podľa tokenu, `crit` = odmietnuť, `jku` a `jwk` sa nečítajú), `kid` zo zoznamu kľúčov, podpis cez Web Crypto a až potom obsah: `iss` presne, `aud` obsahuje našu hodnotu, `exp` a `nbf` s odchýlkou 60 s, `sub` a `email` neprázdne texty. Token bez e-mailu (servisný) = odmietnuť.
-- **Kľúče Accessu** len z adresy zloženej z nastavenia, bez presmerovaní, limit 2 s a 64 KiB; pamäť izolátu 1 h. Neznámy `kid` → najviac jedna obnova za minútu, potom 403. Adresa nedostupná → známy kľúč platí do 24 h od načítania, inak **503** **(O5)**.
-- **`ctx.access` ako druhá kontrola:** e-mail aj `aud` sa musia zhodovať, chýba alebo nesedí → 403 **(O6)**. Obe kontroly robí Cloudflare aj my – samotná chyba v nastavení správu neotvorí.
+- **Kľúče Accessu** len z adresy zloženej z nastavenia, bez presmerovaní, limit 2 s a 64 KiB; pamäť izolátu 1 h. Neznámy `kid` → najviac jedna obnova za minútu, potom 403. Adresa nedostupná → známy kľúč platí do 24 h od načítania, inak **503**. Cloudflare kľúč mení po 6 týždňoch a starý platí ešte 7 dní.
+- **`ctx.access` ako druhá kontrola – najprv vyskúšať, potom vyžadovať.** `aud` je priamo v objekte, e-mail vráti až `getIdentity()`. Či je naplnený aj pri vlastnej route, dokumentácia nehovorí **(O6)** a predčasná požiadavka by zamkla každého. Preto PR 3 výsledok len zapíše do záznamov (kód, nie e-mail) a **PR 4b ho urobí povinným**: `aud` pri každej požiadavke, e-mail pri vzniku relácie; chýba, nesedí alebo volanie zlyhá → 403. Ak sa ukáže, že naplnený nie je, kontrola sa vypustí zmenou tohto ADR, nie potichu. Cez väzbu služby sa neprenáša, `prometeum-kluce` naň nespolieha.
 - **Vlastný zoznam:** e-mail z tokenu musí mať aktívny riadok v `spravca`. Odobratie platí od najbližšej požiadavky.
 - **Relácia správy:** až po dotyku kľúča vznikne `__Host-sprava` (32 náhodných bajtov, v D1 len hash; `Secure; HttpOnly; Path=/; SameSite=Strict`), najviac 8 h, 1 h nečinnosti. Bez nej správa ukáže len prihlásenie – ukradnutá cookie Accessu nestačí ani na čítanie konceptov.
-- **Independent MFA** (Access si sám vypýta kľúč) zapneme navyše, ak ho náš plán má **(O7)**. Ak nemá, **nič sa nemení**: dotyk kľúča vynucuje náš kód.
+- **Independent MFA** (Access si sám vypýta kľúč) zapneme navyše, ak ho účet ponúkne – dokumentácia plán ani vynútenie PIN-u neuvádza **(O7)**. Vlastný dotyk kľúča nenahrádza; ak ho nemáme, **nič sa nemení**.
 
 **3. Kľúče a rizikové akcie.** WebAuthn overuje len `prometeum-kluce`. Dve úrovne potvrdenia, vždy s PIN-om (UV):
 - **čerstvé** – dotyk platí 10 minút pre bežné rizikové akcie;
@@ -92,15 +92,17 @@ Odmietnuté:
 − Výpadok Accessu či Google = správa stojí; obchádzka zámerne neexistuje, portály bežia.
 − Pri strate oboch kľúčov treba prístup do účtu Cloudflare – jeho kódy obnovy musia byť v trezore.
 
-## OVERIŤ v dokumentácii Cloudflare (koordinátor, pred PR v zátvorke)
-- **O1** (PR 1) Worker bez route a `workers.dev` je dostupný len cez väzbu služby; volanie metódy (`WorkerEntrypoint`), cena volania, čo vidí volajúci pri chybe, či nasadenie zlyhá, keď cieľ neexistuje.
-- **O2** (PR 3) Tajomstvá Workera prežijú `wrangler deploy`; strop `limits.cpu_ms` v Paid (správa potrebuje 30 000).
-- **O3** (PR 3) Vlastné pravidlá WAF bežia pred Accessom a platia aj pre `/cdn-cgi/access/…`; dĺžka dotazu pri návrate z prihlásenia; Access zastaví cudzieho skôr, než sa spustí (a zaplatí) Worker.
-- **O4** (PR 3) Aplikácia Access: relácia 8 h, HttpOnly, SameSite, väzbová cookie, vypnutie kódu e-mailom, cena a počet ľudí v bezplatnom Zero Trust.
-- **O5** (PR 3) Ako často sa menia kľúče Accessu a ako dlho platí predchádzajúci; presný tvar `iss`, `aud`, prítomnosť `sub`.
-- **O6** (PR 3) `ctx.access`: tvar, potrebný `compatibility_date`, či je naplnený pri vlastnej route a aplikácii typu self-hosted.
-- **O7** (PR 3) Independent MFA: na ktorom pláne, či vie vyžadovať hardvérový kľúč s PIN-om.
-- **O8** (PR 4) Mimo Cloudflare: testovacie vektory v norme W3C WebAuthn úrovne 3 (ES256, attestation none).
+## Overené v dokumentácii (22. 12. 2026)
+[Väzby služieb](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/) (dostupnosť, cena, chýbajúci cieľ) · [Access pred Workerom a `ctx.access`](https://developers.cloudflare.com/workers/configuration/cloudflare-access/) · [cookies Accessu](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/) · [overenie JWT a výmena kľúčov](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/) · [plány a dĺžka záznamov](https://www.cloudflare.com/plans/zero-trust-services/) · [Independent MFA](https://developers.cloudflare.com/cloudflare-one/access-controls/access-settings/independent-mfa/)
+
+## OVERIŤ – ostáva otvorené
+- **O2** (pred PR 3) Tajomstvá Workera prežijú `wrangler deploy`; strop `limits.cpu_ms` v Paid (správa potrebuje 30 000).
+- **O3** (PR 3, v zóne) Či vlastné pravidlá WAF platia aj pre `/cdn-cgi/access/…` – prihlásiť sa a pozrieť Security Analytics.
+- **O4** (PR 3, v účte) Vypnutie kódu e-mailom.
+- **O5** (PR 3, na skutočnom tokene) Prítomnosť `sub` a `email`; dovtedy platí chýbajúce = odmietnuť.
+- **O6** (medzi PR 3 a PR 4b, v záznamoch) `ctx.access` pri vlastnej route a aplikácii self-hosted; potrebný `compatibility_date`.
+- **O7** (PR 3, v účte) Či účet ponúka Independent MFA.
+- **O8** (pred PR 4a) Testovacie vektory v norme W3C WebAuthn úrovne 3 (ES256, attestation none) – rozhodujú o vlastnom kóde.
 
 ## Otázky pre vlastníka
 1. **Bude druhým vlastníkom iný človek alebo váš núdzový účet?** Odporúčam zatiaľ váš druhý účet Google s tými istými kľúčmi, používaný len v núdzi. Ďalší človek pribudne, keď bude mať vlastný portál.
