@@ -1,0 +1,1167 @@
+{
+  "schema": 1,
+  "sekcie": [
+    {
+      "typ": "uvod",
+      "variant": "na-pozadi",
+      "sirkaPozadia": "cela",
+      "povrch": "plocha",
+      "nadtitulok": {
+        "sk": "Vymyslená ukážka",
+        "cs": "Vymyšlená ukázka",
+        "en": "An invented example"
+      },
+      "nadpis": {
+        "sk": "Týždeň svetla v knižnici",
+        "cs": "Týden světla v knihovně",
+        "en": "A week of light in the library"
+      },
+      "perex": {
+        "sk": [
+          {
+            "type": "text",
+            "text": "Päť dní pokusov, čítania pri lampe a papierových lampášov. Príďte sa pozrieť, čo všetko svetlo dokáže."
+          }
+        ],
+        "cs": [
+          {
+            "type": "text",
+            "text": "Pět dní pokusů, čtení při lampě a papírových lampionů. Přijďte se podívat, co všechno světlo dokáže."
+          }
+        ],
+        "en": [
+          {
+            "type": "text",
+            "text": "Five days of experiments, reading by lamplight and paper lanterns. Come and see what light can do."
+          }
+        ]
+      },
+      "tlacidla": [
+        {
+          "odkaz": "#s-program",
+          "text": {
+            "sk": "Pozrieť program",
+            "cs": "Prohlédnout program",
+            "en": "See the programme"
+          },
+          "druh": "hlavne"
+        },
+        {
+          "odkaz": "#s-kviz",
+          "text": {
+            "sk": "Skúsiť kvíz",
+            "cs": "Zkusit kvíz",
+            "en": "Try the quiz"
+          },
+          "druh": "vedlajsie"
+        }
+      ],
+      "obrazok": {
+        "subor": "svetlo-mesto",
+        "sirka": 1600,
+        "vyska": 900,
+        "alt": {
+          "sk": "Nakreslené nočné mesto s rozsvietenými oknami a mesiacom",
+          "cs": "Nakreslené noční město s rozsvícenými okny a měsícem",
+          "en": "A drawn city at night with lit windows and a moon"
+        },
+        "popis": {
+          "sk": [
+            {
+              "type": "text",
+              "text": "Vlastná ilustrácia z jednoduchých tvarov."
+            }
+          ],
+          "cs": [
+            {
+              "type": "text",
+              "text": "Vlastní ilustrace z jednoduchých tvarů."
+            }
+          ],
+          "en": [
+            {
+              "type": "text",
+              "text": "Our own illustration made of simple shapes."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "typ": "fakty",
+      "id": "cisla",
+      "variant": "cisla",
+      "nadpis": {
+        "sk": "Týždeň v číslach",
+        "cs": "Týden v číslech",
+        "en": "The week in numbers"
+      },
+      "polozky": [
+        {
+          "hodnota": {
+            "sk": "5",
+            "cs": "5",
+            "en": "5"
+          },
+          "nazov": {
+            "sk": "dní programu",
+            "cs": "dní programu",
+            "en": "days of events"
+          },
+          "popis": {
+            "sk": [
+              {
+                "type": "text",
+                "text": "Od pondelka do piatka, vždy dopoludnia."
+              }
+            ],
+            "cs": [
+              {
+                "type": "text",
+                "text": "Od pondělí do pátku, vždy dopoledne."
+              }
+            ],
+            "en": [
+              {
+                "type": "text",
+                "text": "Monday to Friday, always in the morning."
+              }
+            ]
+          }
+        },
+        {
+          "hodnota": {
+            "sk": "120",
+            "cs": "120",
+            "en": "120"
+          },
+          "nazov": {
+            "sk": "papierových lampášov",
+            "cs": "papírových lampionů",
+            "en": "paper lanterns"
+          },
+          "popis": {
+            "sk": [
+              {
+                "type": "text",
+                "text": "Každá trieda pridá svoj vlastný."
+              }
+            ],
+            "cs": [
+              {
+                "type": "text",
+                "text": "Každá třída přidá svůj vlastní."
+              }
+            ],
+            "en": [
+              {
+                "type": "text",
+                "text": "Every class adds its own."
+              }
+            ]
+          }
+        },
+        {
+          "hodnota": {
+            "sk": "1 200 +",
+            "cs": "1 200 +",
+            "en": "1,200+"
+          },
+          "nazov": {
+            "sk": "strán čítania nahlas",
+            "cs": "stran čtení nahlas",
+            "en": "pages read aloud"
+          }
+        },
+        {
+          "hodnota": {
+            "sk": "300 000 km/s",
+            "cs": "300 000 km/s",
+            "en": "300,000 km/s"
+          },
+          "nazov": {
+            "sk": "rýchlosť svetla vo vákuu",
+            "cs": "rychlost světla ve vakuu",
+            "en": "the speed of light in a vacuum"
+          },
+          "popis": {
+            "sk": [
+              {
+                "type": "text",
+                "text": "Zaokrúhlená hodnota."
+              }
+            ],
+            "cs": [
+              {
+                "type": "text",
+                "text": "Zaokrouhlená hodnota."
+              }
+            ],
+            "en": [
+              {
+                "type": "text",
+                "text": "A rounded value."
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "typ": "mriezka",
+      "id": "dielne",
+      "nadpis": {
+        "sk": "Dielne a zastavenia",
+        "cs": "Dílny a zastavení",
+        "en": "Workshops and stops"
+      },
+      "perex": {
+        "sk": [
+          {
+            "type": "text",
+            "text": "Vyberte si, kde začnete."
+          }
+        ],
+        "cs": [
+          {
+            "type": "text",
+            "text": "Vyberte si, kde začnete."
+          }
+        ],
+        "en": [
+          {
+            "type": "text",
+            "text": "Choose where to start."
+          }
+        ]
+      },
+      "karta": "obraz-hore",
+      "rozvrhnutie": "mozaika",
+      "medzery": "ciary",
+      "polozky": [
+        {
+          "nazov": {
+            "sk": "Mesto z krabíc",
+            "cs": "Město z krabic",
+            "en": "A city made of boxes"
+          },
+          "stitok": {
+            "sk": "Celý týždeň",
+            "cs": "Celý týden",
+            "en": "All week"
+          },
+          "popis": {
+            "sk": [
+              {
+                "type": "text",
+                "text": "Postavíme ulicu, v ktorej sa večer rozsvieti každé okno."
+              }
+            ],
+            "cs": [
+              {
+                "type": "text",
+                "text": "Postavíme ulici, ve které se večer rozsvítí každé okno."
+              }
+            ],
+            "en": [
+              {
+                "type": "text",
+                "text": "We will build a street where every window lights up in the evening."
+              }
+            ]
+          },
+          "obrazok": {
+            "subor": "svetlo-mesto",
+            "sirka": 1600,
+            "vyska": 900,
+            "alt": {
+              "sk": "Nakreslená ulica s farebnými domami",
+              "cs": "Nakreslená ulice s barevnými domy",
+              "en": "A drawn street with colourful houses"
+            }
+          },
+          "kategoria": 0
+        },
+        {
+          "nazov": {
+            "sk": "Hranol a dúha",
+            "cs": "Hranol a duha",
+            "en": "Prism and rainbow"
+          },
+          "stitok": {
+            "sk": "Pokusy",
+            "cs": "Pokusy",
+            "en": "Experiments"
+          },
+          "popis": {
+            "sk": [
+              {
+                "type": "text",
+                "text": "Rozložíme biele svetlo na farby."
+              }
+            ],
+            "cs": [
+              {
+                "type": "text",
+                "text": "Rozložíme bílé světlo na barvy."
+              }
+            ],
+            "en": [
+              {
+                "type": "text",
+                "text": "We split white light into colours."
+              }
+            ]
+          },
+          "obrazok": {
+            "subor": "svetlo-hranol",
+            "sirka": 640,
+            "vyska": 480,
+            "alt": {
+              "sk": "Hranol rozkladá lúč na farebný pás",
+              "cs": "Hranol rozkládá paprsek na barevný pás",
+              "en": "A prism splitting a ray into a band of colours"
+            }
+          },
+          "kategoria": 1
+        },
+        {
+          "nazov": {
+            "sk": "Čítanie pri lampe",
+            "cs": "Čtení při lampě",
+            "en": "Reading by lamplight"
+          },
+          "stitok": {
+            "sk": "Čitáreň",
+            "cs": "Čítárna",
+            "en": "Reading room"
+          },
+          "popis": {
+            "sk": [
+              {
+                "type": "text",
+                "text": "Krátke príbehy v tichej čitárni."
+              }
+            ],
+            "cs": [
+              {
+                "type": "text",
+                "text": "Krátké příběhy v tiché čítárně."
+              }
+            ],
+            "en": [
+              {
+                "type": "text",
+                "text": "Short stories in a quiet room."
+              }
+            ]
+          },
+          "obrazok": {
+            "subor": "svetlo-lampa",
+            "sirka": 640,
+            "vyska": 480,
+            "alt": {
+              "sk": "Stojacia lampa so svetelným kužeľom",
+              "cs": "Stojací lampa se světelným kuželem",
+              "en": "A standing lamp with a cone of light"
+            }
+          },
+          "kategoria": 2
+        },
+        {
+          "nazov": {
+            "sk": "Slnečné hodiny na dvore",
+            "cs": "Sluneční hodiny na dvoře",
+            "en": "A sundial in the yard"
+          },
+          "stitok": {
+            "sk": "Vonku",
+            "cs": "Venku",
+            "en": "Outdoors"
+          },
+          "popis": {
+            "sk": [
+              {
+                "type": "text",
+                "text": "Zmeriame čas len pomocou tieňa."
+              }
+            ],
+            "cs": [
+              {
+                "type": "text",
+                "text": "Změříme čas jen pomocí stínu."
+              }
+            ],
+            "en": [
+              {
+                "type": "text",
+                "text": "We tell the time using only a shadow."
+              }
+            ]
+          },
+          "obrazok": {
+            "subor": "svetlo-slnko",
+            "sirka": 640,
+            "vyska": 480,
+            "alt": {
+              "sk": "Slnko nad morom",
+              "cs": "Slunce nad mořem",
+              "en": "The sun above the sea"
+            }
+          },
+          "kategoria": 3
+        },
+        {
+          "nazov": {
+            "sk": "Tieňohra",
+            "cs": "Stínohra",
+            "en": "Shadow play"
+          },
+          "stitok": {
+            "sk": "Divadlo",
+            "cs": "Divadlo",
+            "en": "Theatre"
+          },
+          "popis": {
+            "sk": [
+              {
+                "type": "text",
+                "text": "Bábky z papiera a jedna baterka."
+              }
+            ],
+            "cs": [
+              {
+                "type": "text",
+                "text": "Loutky z papíru a jedna baterka."
+              }
+            ],
+            "en": [
+              {
+                "type": "text",
+                "text": "Paper puppets and one torch."
+              }
+            ]
+          },
+          "obrazok": {
+            "subor": "nahlad-3",
+            "sirka": 480,
+            "vyska": 320,
+            "alt": {
+              "sk": "Horiaca sviečka",
+              "cs": "Hořící svíčka",
+              "en": "A burning candle"
+            }
+          },
+          "kategoria": 4
+        },
+        {
+          "nazov": {
+            "sk": "Nočná obloha",
+            "cs": "Noční obloha",
+            "en": "The night sky"
+          },
+          "stitok": {
+            "sk": "Beseda",
+            "cs": "Beseda",
+            "en": "Talk"
+          },
+          "popis": {
+            "sk": [
+              {
+                "type": "text",
+                "text": "Beseda o tom, prečo hviezdy blikajú."
+              }
+            ],
+            "cs": [
+              {
+                "type": "text",
+                "text": "Beseda o tom, proč hvězdy blikají."
+              }
+            ],
+            "en": [
+              {
+                "type": "text",
+                "text": "A talk about why stars twinkle."
+              }
+            ]
+          },
+          "obrazok": {
+            "subor": "nahlad-4",
+            "sirka": 480,
+            "vyska": 320,
+            "alt": {
+              "sk": "Planéta s prstencom",
+              "cs": "Planeta s prstencem",
+              "en": "A planet with a ring"
+            }
+          },
+          "kategoria": 5
+        }
+      ]
+    },
+    {
+      "typ": "tabulka",
+      "id": "program",
+      "variant": "rozvrh",
+      "nadpis": {
+        "sk": "Program týždňa",
+        "cs": "Program týdne",
+        "en": "Weekly programme"
+      },
+      "popis": {
+        "sk": "Čo sa kedy a kde deje počas Týždňa svetla",
+        "cs": "Co se kdy a kde děje během Týdne světla",
+        "en": "What happens when and where during the week of light"
+      },
+      "hlavicky": [
+        {
+          "sk": "Pondelok",
+          "cs": "Pondělí",
+          "en": "Monday"
+        },
+        {
+          "sk": "Utorok",
+          "cs": "Úterý",
+          "en": "Tuesday"
+        },
+        {
+          "sk": "Streda",
+          "cs": "Středa",
+          "en": "Wednesday"
+        },
+        {
+          "sk": "Štvrtok",
+          "cs": "Čtvrtek",
+          "en": "Thursday"
+        },
+        {
+          "sk": "Piatok",
+          "cs": "Pátek",
+          "en": "Friday"
+        }
+      ],
+      "riadky": [
+        {
+          "nazov": {
+            "sk": "1. hodina",
+            "cs": "1. hodina",
+            "en": "Lesson 1"
+          },
+          "cas": {
+            "sk": "8.00 – 8.45",
+            "cs": "8.00–8.45",
+            "en": "8.00–8.45"
+          },
+          "bunky": [
+            {
+              "nazov": {
+                "sk": "Čítanie nahlas",
+                "cs": "Čtení nahlas",
+                "en": "Reading aloud"
+              },
+              "poznamka": {
+                "sk": "Čitáreň",
+                "cs": "Čítárna",
+                "en": "Reading room"
+              },
+              "kategoria": 2
+            },
+            {
+              "nazov": {
+                "sk": "Čítanie nahlas",
+                "cs": "Čtení nahlas",
+                "en": "Reading aloud"
+              },
+              "poznamka": {
+                "sk": "Čitáreň",
+                "cs": "Čítárna",
+                "en": "Reading room"
+              },
+              "kategoria": 2
+            },
+            null,
+            {
+              "nazov": {
+                "sk": "Pokusy",
+                "cs": "Pokusy",
+                "en": "Experiments"
+              },
+              "poznamka": {
+                "sk": "Dielňa",
+                "cs": "Dílna",
+                "en": "Workshop"
+              },
+              "kategoria": 1
+            },
+            {
+              "nazov": {
+                "sk": "Čítanie nahlas",
+                "cs": "Čtení nahlas",
+                "en": "Reading aloud"
+              },
+              "poznamka": {
+                "sk": "Čitáreň",
+                "cs": "Čítárna",
+                "en": "Reading room"
+              },
+              "kategoria": 2
+            }
+          ]
+        },
+        {
+          "nazov": {
+            "sk": "2. hodina",
+            "cs": "2. hodina",
+            "en": "Lesson 2"
+          },
+          "cas": {
+            "sk": "8.55 – 9.40",
+            "cs": "8.55–9.40",
+            "en": "8.55–9.40"
+          },
+          "bunky": [
+            {
+              "nazov": {
+                "sk": "Lampáše",
+                "cs": "Lampiony",
+                "en": "Lanterns"
+              },
+              "poznamka": {
+                "sk": "Dielňa",
+                "cs": "Dílna",
+                "en": "Workshop"
+              },
+              "kategoria": 0
+            },
+            {
+              "nazov": {
+                "sk": "Pokusy",
+                "cs": "Pokusy",
+                "en": "Experiments"
+              },
+              "poznamka": {
+                "sk": "Dielňa",
+                "cs": "Dílna",
+                "en": "Workshop"
+              },
+              "kategoria": 1
+            },
+            {
+              "nazov": {
+                "sk": "Lampáše",
+                "cs": "Lampiony",
+                "en": "Lanterns"
+              },
+              "poznamka": {
+                "sk": "Dielňa",
+                "cs": "Dílna",
+                "en": "Workshop"
+              },
+              "kategoria": 0
+            },
+            null,
+            {
+              "nazov": {
+                "sk": "Tieňohra",
+                "cs": "Stínohra",
+                "en": "Shadow play"
+              },
+              "poznamka": {
+                "sk": "Veľká sála",
+                "cs": "Velký sál",
+                "en": "Main hall"
+              },
+              "kategoria": 4
+            }
+          ]
+        },
+        {
+          "nazov": {
+            "sk": "3. hodina",
+            "cs": "3. hodina",
+            "en": "Lesson 3"
+          },
+          "cas": {
+            "sk": "10.00 – 10.45",
+            "cs": "10.00–10.45",
+            "en": "10.00–10.45"
+          },
+          "bunky": [
+            null,
+            {
+              "nazov": {
+                "sk": "Beseda",
+                "cs": "Beseda",
+                "en": "Talk"
+              },
+              "poznamka": {
+                "sk": "Veľká sála",
+                "cs": "Velký sál",
+                "en": "Main hall"
+              },
+              "kategoria": 5
+            },
+            {
+              "nazov": {
+                "sk": "Pokusy",
+                "cs": "Pokusy",
+                "en": "Experiments"
+              },
+              "poznamka": {
+                "sk": "Dielňa",
+                "cs": "Dílna",
+                "en": "Workshop"
+              },
+              "kategoria": 1
+            },
+            {
+              "nazov": {
+                "sk": "Lampáše",
+                "cs": "Lampiony",
+                "en": "Lanterns"
+              },
+              "poznamka": {
+                "sk": "Dielňa",
+                "cs": "Dílna",
+                "en": "Workshop"
+              },
+              "kategoria": 0
+            },
+            {
+              "nazov": {
+                "sk": "Slávnostné rozsvietenie",
+                "cs": "Slavnostní rozsvícení",
+                "en": "Grand lighting"
+              },
+              "poznamka": {
+                "sk": "Dvor",
+                "cs": "Dvůr",
+                "en": "Yard"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "typ": "fakty",
+      "id": "cesta",
+      "variant": "casova-os",
+      "nadpis": {
+        "sk": "Ako týždeň vznikal",
+        "cs": "Jak týden vznikal",
+        "en": "How the week came about"
+      },
+      "polozky": [
+        {
+          "hodnota": {
+            "sk": "September",
+            "cs": "Září",
+            "en": "September"
+          },
+          "nazov": {
+            "sk": "Prvý nápad",
+            "cs": "První nápad",
+            "en": "The first idea"
+          },
+          "popis": {
+            "sk": [
+              {
+                "type": "text",
+                "text": "Na stole ostala zasvietená lampa a kopa kníh."
+              }
+            ],
+            "cs": [
+              {
+                "type": "text",
+                "text": "Na stole zůstala rozsvícená lampa a hromada knih."
+              }
+            ],
+            "en": [
+              {
+                "type": "text",
+                "text": "A lit lamp and a pile of books were left on a table."
+              }
+            ]
+          }
+        },
+        {
+          "hodnota": {
+            "sk": "Október",
+            "cs": "Říjen",
+            "en": "October"
+          },
+          "nazov": {
+            "sk": "Zbierka krabíc",
+            "cs": "Sbírka krabic",
+            "en": "Collecting boxes"
+          },
+          "popis": {
+            "sk": [
+              {
+                "type": "text",
+                "text": "Krabice na papierové mesto priniesla celá škola."
+              }
+            ],
+            "cs": [
+              {
+                "type": "text",
+                "text": "Krabice na papírové město přinesla celá škola."
+              }
+            ],
+            "en": [
+              {
+                "type": "text",
+                "text": "The whole school brought boxes for the paper city."
+              }
+            ]
+          }
+        },
+        {
+          "hodnota": {
+            "sk": "November",
+            "cs": "Listopad",
+            "en": "November"
+          },
+          "nazov": {
+            "sk": "Skúška svetiel",
+            "cs": "Zkouška světel",
+            "en": "Testing the lights"
+          }
+        },
+        {
+          "hodnota": {
+            "sk": "December",
+            "cs": "Prosinec",
+            "en": "December"
+          },
+          "nazov": {
+            "sk": "Týždeň svetla",
+            "cs": "Týden světla",
+            "en": "The week of light"
+          },
+          "popis": {
+            "sk": [
+              {
+                "type": "text",
+                "text": "Mesto sa rozsvieti naraz."
+              }
+            ],
+            "cs": [
+              {
+                "type": "text",
+                "text": "Město se rozsvítí najednou."
+              }
+            ],
+            "en": [
+              {
+                "type": "text",
+                "text": "The city lights up all at once."
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "typ": "galeria",
+      "id": "galeria",
+      "povrch": "tlmeny",
+      "nadpis": {
+        "sk": "Obrázky k týždňu",
+        "cs": "Obrázky k týdnu",
+        "en": "Pictures for the week"
+      },
+      "polozky": [
+        {
+          "obrazok": {
+            "subor": "svetlo-lampa",
+            "sirka": 640,
+            "vyska": 480,
+            "alt": {
+              "sk": "Stojacia lampa so svetelným kužeľom",
+              "cs": "Stojací lampa se světelným kuželem",
+              "en": "A standing lamp with a cone of light"
+            },
+            "popis": {
+              "sk": [
+                {
+                  "type": "text",
+                  "text": "Lampa z čitárne"
+                }
+              ],
+              "cs": [
+                {
+                  "type": "text",
+                  "text": "Lampa z čítárny"
+                }
+              ],
+              "en": [
+                {
+                  "type": "text",
+                  "text": "The reading room lamp"
+                }
+              ]
+            }
+          },
+          "autor": {
+            "sk": "Ilustrácia Prometeum",
+            "cs": "Ilustrace Prometeum",
+            "en": "Prometeum illustration"
+          },
+          "vacsi": "svetlo-lampa-velka"
+        },
+        {
+          "obrazok": {
+            "subor": "svetlo-majak",
+            "sirka": 480,
+            "vyska": 640,
+            "alt": {
+              "sk": "Pruhovaný maják svieti do noci",
+              "cs": "Pruhovaný maják svítí do noci",
+              "en": "A striped lighthouse shining into the night"
+            },
+            "popis": {
+              "sk": [
+                {
+                  "type": "text",
+                  "text": "Maják – svetlo, ktoré ukazuje cestu"
+                }
+              ],
+              "cs": [
+                {
+                  "type": "text",
+                  "text": "Maják – světlo, které ukazuje cestu"
+                }
+              ],
+              "en": [
+                {
+                  "type": "text",
+                  "text": "A lighthouse, a light that shows the way"
+                }
+              ]
+            }
+          },
+          "autor": {
+            "sk": "Ilustrácia Prometeum",
+            "cs": "Ilustrace Prometeum",
+            "en": "Prometeum illustration"
+          },
+          "vacsi": "svetlo-majak-velky"
+        },
+        {
+          "obrazok": {
+            "subor": "svetlo-hranol",
+            "sirka": 640,
+            "vyska": 480,
+            "alt": {
+              "sk": "Hranol rozkladá biely lúč na farebný pás",
+              "cs": "Hranol rozkládá bílý paprsek na barevný pás",
+              "en": "A prism splitting a white ray into a band of colours"
+            },
+            "popis": {
+              "sk": [
+                {
+                  "type": "text",
+                  "text": "Biele svetlo skrýva všetky farby"
+                }
+              ],
+              "cs": [
+                {
+                  "type": "text",
+                  "text": "Bílé světlo skrývá všechny barvy"
+                }
+              ],
+              "en": [
+                {
+                  "type": "text",
+                  "text": "White light hides every colour"
+                }
+              ]
+            }
+          },
+          "autor": {
+            "sk": "Ilustrácia Prometeum",
+            "cs": "Ilustrace Prometeum",
+            "en": "Prometeum illustration"
+          },
+          "vacsi": "svetlo-hranol-velky"
+        },
+        {
+          "obrazok": {
+            "subor": "svetlo-slnko",
+            "sirka": 640,
+            "vyska": 480,
+            "decorative": true,
+            "popis": {
+              "sk": [
+                {
+                  "type": "text",
+                  "text": "Ozdobný obrázok bez väčšej verzie"
+                }
+              ],
+              "cs": [
+                {
+                  "type": "text",
+                  "text": "Ozdobný obrázek bez větší verze"
+                }
+              ],
+              "en": [
+                {
+                  "type": "text",
+                  "text": "A decorative picture without a larger version"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "typ": "kviz",
+      "id": "kviz",
+      "nadpis": {
+        "sk": "Kvíz o svetle",
+        "cs": "Kvíz o světle",
+        "en": "A quiz about light"
+      },
+      "perex": {
+        "sk": [
+          {
+            "type": "text",
+            "text": "Najprv odpovedzte v duchu, potom si odpoveď odkryte. Body sa nepočítajú."
+          }
+        ],
+        "cs": [
+          {
+            "type": "text",
+            "text": "Nejdřív odpovězte v duchu, potom si odpověď odkryjte. Body se nepočítají."
+          }
+        ],
+        "en": [
+          {
+            "type": "text",
+            "text": "Answer in your head first, then reveal the answer. Nobody counts points."
+          }
+        ]
+      },
+      "otazky": [
+        {
+          "otazka": {
+            "sk": "Čo vznikne, keď sa v rovnakej sile zmieša červené, zelené a modré svetlo?",
+            "cs": "Co vznikne, když se ve stejné síle smíchá červené, zelené a modré světlo?",
+            "en": "What do you get when red, green and blue light mix in equal strength?"
+          },
+          "moznosti": [
+            {
+              "sk": "Čierna tma",
+              "cs": "Černá tma",
+              "en": "Black darkness"
+            },
+            {
+              "sk": "Biele svetlo",
+              "cs": "Bílé světlo",
+              "en": "White light"
+            },
+            {
+              "sk": "Hnedé svetlo",
+              "cs": "Hnědé světlo",
+              "en": "Brown light"
+            }
+          ],
+          "spravna": 1,
+          "vysvetlenie": {
+            "sk": [
+              {
+                "type": "text",
+                "text": "Svetlá sa sčítavajú. Rovnako skladá farby aj displej telefónu."
+              }
+            ],
+            "cs": [
+              {
+                "type": "text",
+                "text": "Světla se sčítají. Stejně skládá barvy i displej telefonu."
+              }
+            ],
+            "en": [
+              {
+                "type": "text",
+                "text": "Lights add up. A phone display mixes colours the same way."
+              }
+            ]
+          }
+        },
+        {
+          "otazka": {
+            "sk": "Ako dlho približne letí svetlo zo Slnka na Zem?",
+            "cs": "Jak dlouho přibližně letí světlo ze Slunce na Zemi?",
+            "en": "Roughly how long does light take to travel from the Sun to the Earth?"
+          },
+          "moznosti": [
+            {
+              "sk": "Jednu sekundu",
+              "cs": "Jednu sekundu",
+              "en": "One second"
+            },
+            {
+              "sk": "Osem minút",
+              "cs": "Osm minut",
+              "en": "Eight minutes"
+            },
+            {
+              "sk": "Jeden deň",
+              "cs": "Jeden den",
+              "en": "One day"
+            },
+            {
+              "sk": "Celý rok",
+              "cs": "Celý rok",
+              "en": "A whole year"
+            }
+          ],
+          "spravna": 1
+        },
+        {
+          "otazka": {
+            "sk": "Čo potrebujeme, aby vznikol tieň?",
+            "cs": "Co potřebujeme, aby vznikl stín?",
+            "en": "What do we need to make a shadow?"
+          },
+          "moznosti": [
+            {
+              "sk": "Svetlo a prekážku",
+              "cs": "Světlo a překážku",
+              "en": "Light and an obstacle"
+            },
+            {
+              "sk": "Len úplnú tmu",
+              "cs": "Jen úplnou tmu",
+              "en": "Only complete darkness"
+            }
+          ],
+          "spravna": 0,
+          "vysvetlenie": {
+            "sk": [
+              {
+                "type": "text",
+                "text": "Tieň je miesto, kam sa svetlo za prekážku nedostane."
+              }
+            ],
+            "cs": [
+              {
+                "type": "text",
+                "text": "Stín je místo, kam se světlo za překážku nedostane."
+              }
+            ],
+            "en": [
+              {
+                "type": "text",
+                "text": "A shadow is a place behind the obstacle that light cannot reach."
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

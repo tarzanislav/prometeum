@@ -91,6 +91,16 @@
             "sk": "Novinky a podujatia",
             "en": "News and events"
           }
+        },
+        {
+          "odkaz": {
+            "stranka": "svetlo"
+          },
+          "text": {
+            "sk": "Týždeň svetla",
+            "cs": "Týden světla",
+            "en": "A week of light"
+          }
         }
       ]
     },
