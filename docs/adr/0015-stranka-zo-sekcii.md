@@ -70,7 +70,11 @@ Schválený plán z 9. 12., bod 3 (katalóg C3, časť C4). `schema` ostáva 1, 
 - **Čitateľnosť na obrázku** zaručuje nepriehľadný panel s povrchom témy, nie prekrytie: kontrast od obrázka nezávisí. Video a prekrytie v modeli nie sú.
 - **Význam bez farby:** správnu odpoveď nesú slová, písmeno a značka; voľno v rozvrhu je aj slovom. Kontrast textov nových sekcií sa počíta z CSS pre každý povrch a tému (≥ 4,5 : 1, vysoký kontrast 7 : 1).
 - **Rozvrh** ostáva na mobile tabuľkou (`scope` v stĺpcoch aj riadkoch): posúva sa, hlavičky riadkov ostanú na mieste. Mená vyučujúcich doň nepatria (osobné údaje).
-- **Papier:** nič sa neprekrýva ani neposúva, karty sa nedelia; zatvorené odpovede kvízu sa nevytlačia (pracovný list).
+- **Autor obrázka v galérii je nepovinný – rozhodnuté (vlastník, 22. 12. 2026).** Systém nikdy nenúti zverejniť meno žiaka; chýbajúci autor nie je chyba.
+- **Možnosti kvízu** sa porovnávajú tak, ako sa v každom jazyku portálu zobrazia: aj s náhradou predvoleným jazykom a po zlúčení bielych znakov.
+- **Kategória v rozvrhu** je len ozdoba; názov hodiny je vždy textom, legenda netreba.
+- **Dlhé slová a čísla:** veľkosť písma typografického úvodu a hodnôt `fakty/cisla` má strop podľa šírky kontajnera a stupeň podľa dĺžky textu; čo sa nezmestí, zalomí sa. Pri texte 200 % na 390 px (obsah užší než 15 rem) sa zmenšia vnútorné okraje a riadky sa zalomia; platí pre všetky sekcie, pri texte 100 % sa staršie stránky nezmenili.
+- **Papier:** nič sa neprekrýva ani neposúva, karty sa nedelia; zatvorené odpovede kvízu sa nevytlačia (pracovný list). **Mení aj staršie sekcie:** hlavné tlačidlo má na papieri obrys a tmavý text (biely text bez pozadia nebolo vidno) a obal tabuľky sa neposúva.
 - **Úplnosť (audit S8):** typy aj varianty majú vykreslenie v tabuľkách `satisfies Record<…>`; položka modelu bez vykreslenia neprejde kontrolou typov.
 - **Spresnenie ADR-0016, bod 7 (R3):** `a href` smie viesť aj **presne na obrázok výstupu** (`/o/<hash>.<typ>` z manifestu; bez dotazu a kotvy, nikdy CSS ani cudzí objekt). `vacsi` prekladá `resolveFile` s právami verejnosti; nezverejnený súbor = žiadny výstup. Nová značka ani atribút v `HTML_ALLOWLIST` nepribudli.
 - **Oprava ADR-0014:** tokeny témy, ktoré berú farbu povrchu (napr. `--tema-nadtitulok-farba`), sa zapisujú na každý `[data-povrch]`, nielen na `:root`; nadtitulok na tmavom povrchu mal inak farbu odkazu zo stránky (kontrast pod 4,5 : 1).
