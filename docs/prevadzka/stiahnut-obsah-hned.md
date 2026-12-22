@@ -37,5 +37,3 @@ Keď je obsahu viac, je na úvodnej stránke alebo správa nefunguje: portál vy
 **Údaj na Prometeu:** prevádzkovateľ portálu si ty. Ak hrozí riziko pre dotknutého človeka, oznám to Úradu na ochranu osobných údajov do 72 hodín od zistenia. Ak ide o žiaka, daj **hneď, nie až po oprave**, vedieť aj škole (riaditeľ a zodpovedná osoba).
 
 **Údaj v časopise na webe školy:** zodpovedá škola. Daj jej vedieť hneď; PDF stiahne a o oznámení úradu rozhodne ona.
-
-Toto rozdelenie si raz vopred potvrď so zodpovednou osobou školy.
