@@ -9,7 +9,7 @@ import registerData from '../../../portaly/register.json' with { type: 'json' };
 import { handle, loadRegistry } from '../src/handler.ts';
 import type { Assets, Context } from '../src/handler.ts';
 import { SECURITY_HEADERS, SECURITY_TXT_CONTENT_TYPE, secure } from '../src/headers.ts';
-import { VSEOBECNE_404, notFoundPage, paragraph, portalPage, serverErrorText } from '../src/pages.ts';
+import { VSEOBECNE_404, notFoundPage, portalPage, serverErrorText } from '../src/pages.ts';
 import { vytlac } from './support/tlac.ts';
 
 const DOMAIN = 'prometeum.app';
@@ -330,16 +330,11 @@ describe('pages', () => {
     assertSafeHtml(notFoundPage('cs', DOMAIN));
   });
 
-  it('renders the content through the block renderer and the heading as plain text', () => {
+  it('renders the content as one paragraph and the heading as plain text', () => {
     const html = notFoundPage('sk', DOMAIN);
     assert.ok(html.includes('<p>Táto adresa neexistuje alebo bola presunutá.</p>'));
-    assert.equal(paragraph('sk', 'Ide o test.').blocks.length, 1);
     const forged = { ...registry.portals[0], name: { sk: 'Ide o test' } } as Portal;
     assert.ok(portalPage(forged, 'sk', DOMAIN).includes('<h1>Ide o test</h1>'), 'headings are plain escaped text');
-  });
-
-  it('refuses content the block model rejects', () => {
-    assert.throws(() => paragraph('en', 'a\u202eb'), /Invalid page content/);
   });
 
   // Všeobecná 404 sa skladá raz na izolát, jazyk a doménu (Laboratórium). / Composed once per isolate and language.

@@ -21,12 +21,12 @@ it('the Worker bundle contains serving code only, not the page model, rendering 
     assert.equal(run.status, 0, run.stderr);
     const bundle = await readFile(join(out, 'index.js'), 'utf8');
     for (const used of ['routeRequest', 'parseRegistry', 'parseManifest', 'resolvePath', 'renderPage', 'ROBOTS_TXT']) assert.match(bundle, new RegExp(`\\b${used}\\b`), used);
-    for (const unused of ['SECTIONS', 'parsePage', 'renderPortalPage', 'checkOutput', 'tokenizeHtml', 'parsePolozky', 'checkStaticHtml', 'PAGE_ISSUE_CODES']) {
+    for (const unused of ['SECTIONS', 'parsePage', 'renderPortalPage', 'checkOutput', 'tokenizeHtml', 'parsePolozky', 'checkStaticHtml', 'PAGE_ISSUE_CODES', 'BLOCKS', 'parseDocument', 'writeDocument', 'parseHref']) {
       assert.doesNotMatch(bundle, new RegExp(`\\b${unused}\\b`), unused);
     }
-    // Pred „sideEffects: false“ 118,5 KiB, po ňom 91,2 KiB – strážime, aby sa nepoužitý kód nevrátil. S čakaním na
-    // zlúčenú prácu (V-1) 101 KiB; strop ostáva pod prahom Laboratória (základ + 10 %). / Size guard.
-    assert.ok(Buffer.byteLength(bundle) < 104 * 1024, `${Math.round(Buffer.byteLength(bundle) / 1024)} KiB`);
+    // Pred „sideEffects: false“ 118,5 KiB, bez vykresľovača článkov (22. 12. 2026) 74,3 KiB – strážime, aby sa nepoužitý
+    // kód nevrátil. / Size guard: unused code must not creep back in.
+    assert.ok(Buffer.byteLength(bundle) < 80 * 1024, `${Math.round(Buffer.byteLength(bundle) / 1024)} KiB`);
     // Druhá vrstva za T34 (Strážca S2): hotový balík, nie zdrojový text. R2 len cez env.ZVEREJNENE.get(…); put a
     // delete len na známych objektoch (Cache API, mapy v izoláte) – nový príjemca = revízia R3.
     // The finished bundle: R2 only through env.ZVEREJNENE.get(…), put/delete only on the known receivers.
