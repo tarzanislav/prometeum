@@ -36,5 +36,5 @@ Nastavuje len vlastník vo vlákne INŠTALÁCIA. Tento zoznam vznikol **bez prí
 Zoznamy v `scripts/` sú presné zámerne. Nie je to porucha:
 
 - **PR od Dependabota** s novým SHA akcie je červený, kým sa nezmení `ACTIONS` v `scripts/retazec.mjs`. Strážca porovná SHA so značkou v pôvodnom repozitári akcie – GitHub podľa SHA nájde aj commit z cudzieho forku.
-- **Nová verzia nástroja** (`package.json`) mení aj `ROOT_DEPENDENCIES` či `PACKAGE_MANAGER` v `scripts/baliky.mjs`.
+- **Nová verzia nástroja** (`package.json`) mení aj `ROOT_DEPENDENCIES` či `PACKAGE_MANAGER` v `scripts/baliky.mjs`; zmena `pnpm-lock.yaml` aj `LOCKFILE_SHA256` (hodnotu vypíše chyba) a zmena skriptu aj `SCRIPTS` tamže.
 - **Bezpečnostné vydanie Node.js 24:** presnú verziu v `ci.yml` treba zvýšiť ručne, Dependabot ju nemení.
