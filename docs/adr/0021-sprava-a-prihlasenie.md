@@ -1,109 +1,94 @@
 # ADR-0021: Správa a prihlásenie
-*English: The admin is a separate Worker on `sprava.` behind Cloudflare Access with our own JWT check; hardware keys and the signing key live in a second, address-less Worker; every request passes one deny-by-default gate, and publishing needs a touch of the key bound to exactly what is being published.*
-- Stav: navrhnuté, čiastočne nahrádza [ADR-0003](0003-tri-kruhy-a-zavislosti.md) (overenie WebAuthn: vlastný kód namiesto knižnice), dopĺňa ADR-0017 (výnimky WAF pre `sprava.`) · Dátum: 2026-12-22 · Schválil: vlastník (zlúčením PR)
+*English: The admin is a separate Worker on `sprava.` behind Cloudflare Access with our own JWT check; hardware keys and the signing key live in a second, address-less Worker; there is one role (owner), every action passes one deny-by-default gate, and publishing needs a key touch bound to exactly what is published. Whoever can deploy code or controls the owner's PC is outside this protection, and we say so.*
+- Stav: navrhnuté, čiastočne nahrádza [ADR-0003](0003-tri-kruhy-a-zavislosti.md) (overenie WebAuthn: vlastný kód namiesto knižnice), dopĺňa ADR-0009 (kedy je povinné schválenie), ADR-0017 (výnimky WAF pre `sprava.`) a ADR-0018 (nové Workery, väzby a `wrangler.jsonc`) · Dátum: 2026-12-22 · Schválil: vlastník (zlúčením PR)
 
 ## Kontext
-Obsah portálov zatiaľ nemá kto bezpečne zapísať: ADR-0016 čaká na správu (M1-6). Správa je najcennejší cieľ – kto ju ovládne, píše v mene školy. Analýza v3 (P1-1 – P1-7) určila hranice: Access vie overiť druhý faktor len pri niektorých poskytovateľoch (nie Google ani GitHub), portály a správa sú „same-site“, väzba R2 vždy vie aj zapisovať. Vlastník má dva kľúče Yubico Security Key C NFC (FIDO2) a nie je programátor. Databázy, zverejnenie, podpis, zálohy a plán PR sú v [ADR-0022](0022-databazy-zverejnenie-zalohy.md). Trieda R3. Údaje o Cloudflare sú overené v dokumentácii 22. 12. 2026 (odkazy na konci); značka **(O2)** = ešte otvorené.
+Obsah portálov zatiaľ nemá kto bezpečne zapisovať: ADR-0016 čaká na správu (M1-6). Kto ju ovládne, píše v mene školy. Analýza v3 (P1-1 – P1-7) určila hranice: Access nevie overiť druhý faktor pri prihlásení cez Google či GitHub, portály a správa sú „same-site“, väzba R2 vždy vie aj zapisovať. Správcom je zatiaľ **jediný človek** – vlastník, nie programátor, s dvoma kľúčmi Yubico Security Key C NFC (FIDO2). Návrh zjednodušila revízia Strážcu (22. 12. 2026). Databázy, zverejnenie, podpis, zálohy a plán PR sú v [ADR-0022](0022-databazy-zverejnenie-zalohy.md). Prvý časopis správu nepotrebuje ([ADR-0023](0023-casopis-na-webe.md)). Trieda R3. **(O2)** = ešte neoverený údaj o Cloudflare, zoznam na konci.
 
 ## Rozhodnutie
-**1. Tri nové Workery, každý s najmenšími právami.** Vlastný balík, `wrangler.jsonc` aj prepojenie Workers Builds, nasadenie len z `main`; `workers_dev`, `preview_urls`, `send_metrics` = `false`; záznamy ako verejná časť (len kódy chýb).
+**1. Tri nové Workery, každý s najmenšími právami.** Vlastný balík, `wrangler.jsonc` aj prepojenie Workers Builds, nasadenie len z `main`; `workers_dev`, `preview_urls`, `send_metrics` = `false`; do záznamov len kódy chýb.
 
-| Worker | Adresa | Väzby | Čo nevie |
+| Worker | Adresa | Väzby | Čo nemá |
 |---|---|---|---|
-| `prometeum-sprava` | route `sprava.prometeum.app/*` | D1 platformy a každého portálu, R2 `prometeum-tlac` a `prometeum-subory`, služba `KLUCE`, `ASSETS` | podpísať manifest, pridať kľúč |
-| `prometeum-kluce` | žiadna | D1 `prometeum-kluce`; tajomstvá `PODPIS_KLUC`, `KOD_OBNOVY` | R2, obsah, e-maily, sieť |
-| `prometeum-citac` | žiadna | R2 `prometeum-tlac` | čokoľvek okrem `get` (ADR-0022, bod 5) |
+| `prometeum-sprava` | route `sprava.prometeum.app/*` | D1 platformy a každého portálu, R2 `prometeum-tlac` a `prometeum-subory`, služba `KLUCE`, `ASSETS` | podpisový kľúč, databázu kľúčov |
+| `prometeum-kluce` | žiadna | D1 `prometeum-kluce`; tajomstvá `PODPIS_KLUC`, `KOD_OBNOVY` | R2, databázy obsahu, e-maily. Text manifestu vidí, lebo ho podpisuje; von nevolá – to zaručuje kód, nie platforma |
+| `prometeum-citac` | žiadna | R2 `prometeum-tlac` | čokoľvek okrem `get` (ADR-0022, bod 4) |
 
-- **Zapisuje len správa.** Von volá jedinú adresu – kľúče Accessu. Žiadne KV, fronty ani Cache API. Worker bez adresy je dostupný len cez väzbu služby; tá nič nestojí navyše. **Cieľ väzby musí byť nasadený skôr** než ten, kto ho volá, inak nasadenie zlyhá – určuje to poradie PR. Každá výnimka z volania = zlyhanie cieľa, nikdy nie súhlas.
-- **Nastavenia Accessu** (`ACCESS_ISSUER`, `ACCESS_AUD`) zadá vlastník ako tajomstvá Workera: nie sú tajné, ale nepatria do verejného repozitára a nasadenie ich neprepíše **(O2)**. Chýbajú → 503 na všetko.
-- **DNS** `AAAA sprava 100::` až keď je Access nastavený. Bez route by meno obslúžila verejná časť všeobecnou 404.
-- **WAF (ADR-0017)** – nové znenie pravidiel; `/cdn-cgi/` patrí Cloudflaru a návrat z prihlásenia Accessu by pravidlo 2 mohlo zablokovať. Dokumentácia to nerieši, výnimka je preto opatrná: za touto cestou nie je náš kód. Na poradí WAF a Accessu nestaviame **(O3)**:
+- **Zapisuje len správa.** Von volá jedinú adresu – kľúče Accessu. Žiadne KV, fronty ani Cache API. Worker bez adresy je dostupný len cez väzbu služby. Cieľ väzby musí byť nasadený skôr než volajúci, inak nasadenie zlyhá. Výnimka z volania = odmietnuť.
+- **`prometeum-kluce` sa po nasadení odpojí od automatických buildov.** Mení sa zriedka; ďalšie nasadenie spustí vlastník ručne po revízii.
+- **Nastavenia Accessu** (`ACCESS_ISSUER`, `ACCESS_AUD`) zadá vlastník ako tajomstvá Workera, do verejného repozitára nepatria **(O2)**. Chýbajú → 503 na všetko.
+- **DNS** `AAAA sprava 100::` až po nastavení Accessu.
+- **WAF (ADR-0017)** – nové znenie. `/cdn-cgi/` patrí Cloudflaru; výnimka je opatrná, za touto cestou nie je náš kód. Na poradí WAF a Accessu nestaviame **(O3)**:
   1. `(not http.request.method in {"GET" "HEAD"} and not starts_with(http.request.uri.path, "/cdn-cgi/") and not (http.host eq "sprava.prometeum.app" and http.request.method eq "POST"))`
   2. `((len(http.request.uri.path) > 256 or len(http.request.uri.query) > 512) and not starts_with(http.request.uri.path, "/cdn-cgi/"))`
 
-**Keď správa nejde,** verejná časť to nespozná: číta len vytlačené objekty. **Keď je napadnutá,** nevie bez dotyku kľúča podpísať nový manifest, nepodpísaný verejná časť odmietne a skript zastaví CSP. Vie však obsah zmazať (kópia ≤ 24 h, potom 503; obnova v ADR-0022, bod 8) a človeku pri dotyku ukázať niečo iné, než podpisuje. Prvá pomoc: pravidlo WAF, ktoré zablokuje `sprava.`.
-
 **2. Prihlásenie = Access + kľúč.**
-- **Access** chráni celý hostiteľ, bez výnimiek a pravidiel Bypass. Politika Allow vymenúva presné e-maily. Jediný poskytovateľ Google, **kód e-mailom vypnutý**, žiadne servisné tokeny. Relácia 8 h (v aplikácii aj v politike – politika má prednosť), cookie HttpOnly (pri novej aplikácii vypnutá, treba zapnúť), SameSite Lax, väzbová cookie; tá sa neznáša so Zaraz a Google tag gateway, na `sprava.` sa nezapnú. Bezplatný Zero Trust stačí (do 50 ľudí), **záznamy prihlásení však drží len 24 hodín**.
-- **Vlastné overenie JWT** pri každej požiadavke, len z hlavičky `Cf-Access-Jwt-Assertion` (≤ 8 KiB, tri časti, prísne base64url): `alg` presne `RS256` (nikdy podľa tokenu, `crit` = odmietnuť, `jku` a `jwk` sa nečítajú), `kid` zo zoznamu kľúčov, podpis cez Web Crypto a až potom obsah: `iss` presne, `aud` obsahuje našu hodnotu, `exp` a `nbf` s odchýlkou 60 s, `sub` a `email` neprázdne texty. Token bez e-mailu (servisný) = odmietnuť.
-- **Kľúče Accessu** len z adresy zloženej z nastavenia, bez presmerovaní, limit 2 s a 64 KiB; pamäť izolátu 1 h. Neznámy `kid` → najviac jedna obnova za minútu, potom 403. Adresa nedostupná → známy kľúč platí do 24 h od načítania, inak **503**. Cloudflare kľúč mení po 6 týždňoch a starý platí ešte 7 dní.
-- **`ctx.access` ako druhá kontrola – najprv vyskúšať, potom vyžadovať.** `aud` je priamo v objekte, e-mail vráti až `getIdentity()`. Či je naplnený aj pri vlastnej route, dokumentácia nehovorí **(O6)** a predčasná požiadavka by zamkla každého. Preto PR 3 výsledok len zapíše do záznamov (kód, nie e-mail) a **PR 4b ho urobí povinným**: `aud` pri každej požiadavke, e-mail pri vzniku relácie; chýba, nesedí alebo volanie zlyhá → 403. Ak sa ukáže, že naplnený nie je, kontrola sa vypustí zmenou tohto ADR, nie potichu. Cez väzbu služby sa neprenáša, `prometeum-kluce` naň nespolieha.
-- **Vlastný zoznam:** e-mail z tokenu musí mať aktívny riadok v `spravca`. Odobratie platí od najbližšej požiadavky.
-- **Relácia správy:** až po dotyku kľúča vznikne `__Host-sprava` (32 náhodných bajtov, v D1 len hash; `Secure; HttpOnly; Path=/; SameSite=Strict`), najviac 8 h, 1 h nečinnosti. Bez nej správa ukáže len prihlásenie – ukradnutá cookie Accessu nestačí ani na čítanie konceptov.
-- **Independent MFA** (Access si sám vypýta kľúč) zapneme navyše, ak ho účet ponúkne – dokumentácia plán ani vynútenie PIN-u neuvádza **(O7)**. Vlastný dotyk kľúča nenahrádza; ak ho nemáme, **nič sa nemení**.
+- **Access** chráni celý hostiteľ, bez pravidiel Bypass. Politika Allow vymenúva presný e-mail, poskytovateľ Google, **kód e-mailom vypnutý**, žiadne servisné tokeny. Relácia 8 h (aj v politike, tá má prednosť), cookie HttpOnly (pri novej aplikácii vypnutá), SameSite Lax, väzbová. Bezplatný Zero Trust stačí, záznamy prihlásení však drží len 24 hodín.
+- **Vlastné overenie JWT** pri každej požiadavke, len z hlavičky `Cf-Access-Jwt-Assertion` (≤ 8 KiB, tri časti, prísne base64url): `alg` presne `RS256` (nikdy podľa tokenu, `crit` = odmietnuť, `jku` a `jwk` sa nečítajú), `kid` zo zoznamu kľúčov, podpis cez Web Crypto a až potom obsah: `iss` presne, `aud` obsahuje našu hodnotu, `exp` a `nbf` s odchýlkou 60 s, `sub` a `email` neprázdne texty. Chyba → 403 bez detailov.
+- **Kľúče Accessu** len z adresy zloženej z nastavenia, bez presmerovaní, limit 2 s a 64 KiB; pamäť 1 h. Neznámy `kid` → najviac jedna obnova za minútu, potom 403. Adresa nedostupná → známy kľúč platí do 24 h od načítania, inak **503**. Cloudflare kľúč mení po 6 týždňoch, starý platí ešte 7 dní.
+- **`ctx.access` len do záznamov** (rozhodnutie koordinátora, zmena oproti P1-2). Je to ten istý zdroj, ktorý už overujeme podpisom; ako povinná kontrola by pridal neoverené správanie **(O6)** a možnosť zamknúť sa.
+- **Vlastný zoznam:** e-mail z tokenu musí mať aktívny riadok v `spravca`; odobratie platí od najbližšej požiadavky. **Prvý riadok** vznikne len s platným `KOD_OBNOVY` a len keď žiadny aktívny vlastník nie je.
+- **Relácia správy:** až po dotyku kľúča vznikne `__Host-sprava` (32 náhodných bajtov, v D1 len hash; `Secure; HttpOnly; Path=/; SameSite=Strict`), najviac 8 h, 1 h nečinnosti. Ukradnutá cookie Accessu tak nestačí ani na čítanie konceptov. Odobratie kľúča ukončí relácie, ktoré ním vznikli.
+- **Independent MFA sa nezapína** – vlastný dotyk ho nahrádza a pribudol by ďalší spôsob, ako sa zamknúť.
+- **Keď Google nejde alebo zablokuje účet:** vlastník v Cloudflare dočasne zapne iný spôsob prihlásenia do Accessu (napríklad kód e-mailom) a potom ho vypne. Správu ďalej chráni kľúč. Druhý, núdzový účet Google netreba – mohol by padnúť spolu s hlavným. Predpoklad: do Cloudflare a GitHubu sa vlastník prihlasuje vlastným heslom a kľúčom, **nie tlačidlom „cez Google“**.
 
-**3. Kľúče a rizikové akcie.** WebAuthn overuje len `prometeum-kluce`. Dve úrovne potvrdenia, vždy s PIN-om (UV):
-- **čerstvé** – dotyk platí 10 minút pre bežné rizikové akcie;
-- **jednorazové** – výzva obsahuje SHA-256 konkrétnej akcie a jej parametrov. Pri zverejnení je to hash manifestu: dotyk nepotvrdzuje „som tu“, ale „zverejni presne toto“.
+**3. Kľúče.** WebAuthn overuje len `prometeum-kluce`. **Jediná úroveň potvrdenia:** dotyk s PIN-om, viazaný na konkrétnu akciu – výzva obsahuje SHA-256 akcie a jej parametrov. Vyžaduje ho prihlásenie, zverejnenie, návrat, stiahnutie obsahu, trvalé zmazanie, záloha, obnova a odobratie kľúča. Kôš, téma či rubriky menia len koncept a na web sa dostanú až zverejnením, preto dotyk nežiadajú.
 
-**Vlastná implementácia (kruh 1), nie knižnica.** ADR-0003 ju odmietol ako vlastnú kryptografiu. Tou však nie je: podpis overuje Web Crypto, my len čítame pevný binárny formát. Zúžením odpadne celý CBOR aj certifikáty, kvôli ktorým knižnice ťahajú ďalšie balíky. Odhad ≤ 300 riadkov. **Podmienka:** prejdú testovacie vektory normy W3C a revízia Strážcu; inak sa vraciame ku knižnici podľa ADR-0003.
-
-- **Registrácia:** len ES256 (−7), `attestation: "none"`, `userVerification: "required"`, `authenticatorAttachment: "cross-platform"`, bez uloženia mena v kľúči. Verejný kľúč dá prehliadač hotový (`getPublicKey()`, SPKI, presne 91 bajtov) a **hneď sa vyžiada skúšobné prihlásenie** novým kľúčom – to dokáže, že kľúč existuje, patrí k SPKI a žiada PIN.
-- **Pri každom overení presne:** (a) výzva 32 bajtov, platí 2 min a raz – zmaže sa skôr, než sa overuje podpis; (b) kľúč je aktívny a patrí prihlásenému človeku; (c) `clientDataJSON` ≤ 1 KiB, `type` `webauthn.get`, výzva a `origin` `https://sprava.prometeum.app` znak po znaku, `crossOrigin` nie je `true`, `topOrigin` chýba; (d) `authenticatorData` má presne 37 bajtov, hash `rpId` sedí, UP = 1, UV = 1, BE = 0 a BS = 0 (len kľúč, ktorý sa nedá kopírovať do cloudu), bez rozšírení; (e) podpis – prísny DER → r‖s – nad `authenticatorData ‖ SHA-256(clientDataJSON)`; (f) počítadlo väčšie než uložené alebo obe nula, zapisuje sa podmieneným `UPDATE`. Menšie = možná kópia: kľúč sa zablokuje a zapíše do auditu.
+**Vlastná implementácia (kruh 1), nie knižnica.** ADR-0003 ju odmietol ako vlastnú kryptografiu. Tou však nie je: podpis overuje Web Crypto, my čítame pevný binárny formát. Zúžením odpadne CBOR aj certifikáty. Odhad ≤ 300 riadkov. **Podmienka:** prejdú testovacie vektory normy W3C **(O8)** a revízia Strážcu; inak knižnica podľa ADR-0003.
+- **Registrácia:** ES256 (−7), `attestation: "none"`, `userVerification: "required"`, `authenticatorAttachment: "cross-platform"`, `excludeCredentials` so všetkými aktívnymi kľúčmi. Verejný kľúč dá prehliadač hotový (`getPublicKey()`, SPKI, 91 bajtov, v databáze jedinečný) a hneď sa vyžiada skúšobné prihlásenie; jeho výzva obsahuje id aj verejný kľúč nového kľúča.
+- **Pri každom overení presne:** (a) výzva 32 bajtov, platí 2 min a raz – zmaže sa skôr, než sa overuje podpis; (b) kľúč je aktívny a patrí prihlásenému; (c) `clientDataJSON` ≤ 1 KiB, `type` `webauthn.get`, výzva a `origin` `https://sprava.prometeum.app` znak po znaku, `crossOrigin` nie je `true`, `topOrigin` chýba; (d) `authenticatorData` má presne 37 bajtov, hash `rpId` sedí, UP = 1, UV = 1, BE = 0, BS = 0; (e) podpis – prísny DER → r‖s – nad `authenticatorData ‖ SHA-256(clientDataJSON)`; (f) počítadlo väčšie než uložené alebo obe nula, podmieneným `UPDATE`. Menšie = odmietnuť, zapísať a upozorniť, **nie blokovať**: dve karty s odpoveďami v opačnom poradí by vlastníkovi zamkli bežný kľúč.
 - **`rpId` je `sprava.prometeum.app`,** nie `prometeum.app` – inak by si podpis mohol vypýtať ktorýkoľvek portál.
-- **Vlastník má aspoň dva kľúče;** bez druhého mu správa nedovolí prvé zverejnenie. Kolegovi stačí jeden – stratu vyrieši pozvánka od vlastníka. Pridať či odobrať kľúč smie len vlastník potvrdením vlastným kľúčom; `prometeum-kluce` to overí sám, správe neverí.
-- **Prvý kľúč a strata oboch** idú tou istou cestou: vlastník nastaví v Cloudflare tajomstvo `KOD_OBNOVY` (≥ 32 náhodných znakov) a zadá ho v správe po prihlásení cez Access. Kód platí raz (hash použitého sa uloží) a zablokuje všetky doterajšie kľúče toho človeka. Ostatní dostanú od vlastníka pozvánku na 24 h.
+- **Každý nový kľúč len s kódom `KOD_OBNOVY`.** Nikdy nie dotykom: oklamaný dotyk by inak pridal kľúč útočníka natrvalo. Vlastník nastaví v Cloudflare tajomstvo (≥ 32 náhodných znakov) a zadá ho v správe po prihlásení cez Access. Kód platí raz, **odoberie všetky doterajšie kľúče v databáze** a na 15 minút dovolí zaregistrovať nové (najviac 4). Je to jediná cesta pre prvé spustenie, náhradný kľúč aj stratu oboch. Počas týchto minút správe veríme; preto sa kód po použití hneď zmaže.
+- **Aspoň dva kľúče** pred prvým zverejnením.
 
-**4. Same-site, CSRF a hlavičky.** Prehliadač berie `kniznica.prometeum.app` a `sprava.prometeum.app` ako jedno miesto (spoločná doména `prometeum.app`, tá nie je v Public Suffix List). Z toho plynie: cookie `SameSite` správu pred chybou na portáli **nechráni** a portál vie nastaviť cookie pre celú doménu. Preto:
-- **zápis je len `POST`** s `Content-Type: application/json` (obrázok: jeho typ), `Origin` presne `https://sprava.prometeum.app`, `Sec-Fetch-Site: same-origin` a token relácie v hlavičke `X-Prometeum-Token`. Chýbajúca hlavička = 403. `GET` nikdy nič nemení; údaje (`/api/`) vydá len pre `same-origin`, z iného miesta sa smie otvoriť len celá stránka;
-- **žiadne CORS**, cookies len `__Host-` (portál ich nevie podstrčiť), telo ≤ 2 MiB počítané z prijatých bajtov;
-- **CSP:** `default-src 'none'; script-src <presné adresy>; style-src <presná adresa>; font-src 'self'; img-src 'self'; connect-src https://sprava.prometeum.app/api/; form-action 'none'; base-uri 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types 'none'; upgrade-insecure-requests`. Skript je povolený celou adresou súboru s hashom v mene (`/app/<meno>.<hash>.js`), nie `'self'` – funguje ako hash, no vo všetkých prehliadačoch;
-- **Trusted Types bez jedinej politiky:** rozhranie skladá prvky cez `createElement` a `textContent`, HTML text nevznikne nikde. Prísnejšie než pomenovaná politika z analýzy (P1-4);
+**4. Same-site, CSRF a hlavičky.** Prehliadač berie portály a `sprava.` ako jedno miesto (spoločná doména `prometeum.app`). Cookie `SameSite` teda správu pred chybou na portáli **nechráni** a portál vie nastaviť cookie pre celú doménu. Preto:
+- **zápis je len `POST`** s `Content-Type: application/json` (obrázok: jeho typ), `Origin` presne `https://sprava.prometeum.app`, `Sec-Fetch-Site: same-origin` a token relácie v hlavičke `X-Prometeum-Token`. Chýbajúca hlavička = 403. `GET` nikdy nič nemení; údaje (`/api/`) vydá len pre `same-origin`;
+- **žiadne CORS**, cookies len `__Host-`, telo ≤ 2 MiB počítané z prijatých bajtov;
+- **CSP:** `default-src 'none'; script-src <presné adresy>; style-src <presná adresa>; font-src 'self'; img-src 'self'; connect-src https://sprava.prometeum.app/api/; form-action 'none'; base-uri 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; trusted-types 'none'; upgrade-insecure-requests`. Skript je povolený celou adresou (`/app/<meno>.<hash>.js`), nie `'self'`; že obsah naozaj sedí s hashom, overí prehliadač podľa povinného atribútu `integrity`;
+- **Trusted Types bez jedinej politiky:** rozhranie skladá prvky cez `createElement` a `textContent`;
 - ostatné hlavičky ako verejná časť, navyše `Cache-Control: no-store`, `X-Robots-Tag: noindex`, `publickey-credentials-get=(self)` a `-create=(self)`; `Referrer-Policy: same-origin` (pri `no-referrer` môže prehliadač poslať `Origin: null`). Odhlásenie pošle `Clear-Site-Data` a ukončí aj Access;
 - `run_worker_first: true` – kontrolou prejde každý súbor správy.
 
-Skripty na portáloch či `hra.` smú pribudnúť až po rozhodnutí o Public Suffix List alebo samostatnej doméne (P1-7).
+**Náhľad** vykresľuje obsah portálu na adrese správy. Spoločný pôvod inak odmietame, tu ho priznávame: stránka prešla bránou a má CSP verejnej časti bez skriptov; test to overí. Skripty na portáloch či `hra.` smú pribudnúť až po rozhodnutí o Public Suffix List alebo samostatnej doméne (P1-7).
 
-**5. Práva: rola + skupina + portál.** Rola platí v jednom portáli, pre skupinu (časť obsahu, napr. „Časopis“) alebo pre celý portál. Bez riadka v `clenstvo` niet práva. `vlastnik` je rola platformy a aspoň jeden musí ostať.
+**5. Práva: jedna rola, všetko zakázané.** Existuje len rola **vlastník**. Skupiny, ďalšie roly a pozvánky prídu s druhým človekom vlastným ADR; databázu treba len rozšíriť. Zásada z `CLAUDE.md` ostáva: čo nie je výslovne povolené, je zakázané.
 
-| Akcia | autor | redaktor | správca portálu | vlastník | Kľúč |
-|---|---|---|---|---|---|
-| čítať obsah skupiny, náhľad | áno | áno | áno | áno | – |
-| vytvoriť, upraviť koncept, nahrať obrázok | svoje | skupina | áno | áno | – |
-| kôš a obnova z koša | svoje nezverejnené | skupina | áno | áno | čerstvý |
-| zverejniť, vrátiť staršiu verziu, stiahnuť obsah | nie | skupina | áno | áno | jednorazový |
-| údaje webu, téma, rubriky | nie | nie | áno | áno | čerstvý |
-| zmazať natrvalo | nie | nie | áno | áno | jednorazový |
-| skupiny a roly v portáli (nie svoje) | nie | nie | áno | áno | jednorazový |
-| export portálu | nie | nie | áno | áno | jednorazový |
-| ľudia, pozvánky, kľúče, audit platformy, obnova zo zálohy | nie | nie | nie | áno | jednorazový |
+**Jediná brána `vykonaj()`.** Akcia je položka zmrazeného registra `AKCIE` (cesta, kto smie, či treba dotyk, overenie vstupu, vykonanie). Poradie je pevné: (1) hostiteľ, metóda, veľkosť → (2) Access → (3) človek a relácia → (4) CSRF → (5) vstup cez `parse…()` → (6) objekt sa načíta z databázy a **portál sa berie z neho, nie z požiadavky** → (7) `smie(človek, akcia, objekt)` – čistá funkcia, predvolene nie → (8) dotyk → (9) audit „zámer“ → (10) vykonanie → (11) audit „výsledok“. Ak sa nedá zapísať zámer, akcia sa nevykoná. Vykonanie dostane len databázu svojho portálu, nikdy `env`. Cudzí a neexistujúci objekt majú rovnakú odpoveď 404.
 
-**Jediná brána `vykonaj()`.** Akcia je položka zmrazeného registra `AKCIE` (cesta, práva, úroveň kľúča, overenie vstupu, vykonanie). Poradie je pevné: (1) hostiteľ, metóda, veľkosť → (2) Access → (3) človek a relácia → (4) CSRF → (5) vstup cez `parse…()` → (6) objekt sa načíta z databázy a **portál a skupina sa berú z neho, nie z požiadavky** → (7) `smie(človek, akcia, objekt)` – čistá funkcia, predvolene nie → (8) kľúč → (9) audit „zámer“ → (10) vykonanie → (11) audit „výsledok“. Ak sa nedá zapísať zámer, akcia sa nevykoná. Vykonanie dostane len databázu svojho portálu, nikdy `env`. Cudzí a neexistujúci objekt majú rovnakú odpoveď 404.
+**Úplnosť strážia testy:** (a) typ vynúti, že každá akcia má práva aj rozhodnutie o dotyku; (b) zoznam akcií s dotykom je v teste zapísaný ručne – nová akcia bez riadka zlyhá; (c) test prejde register a každú akciu zavolá bez Accessu, relácie, tokenu, správneho `Origin`, dotyku a s cudzím portálom; (d) `env.` smie byť len v `index.ts`, `prepare(` len vo vrstve databázy, `OR REPLACE` nikde.
 
-**Úplnosť strážia testy, nie pozornosť:** (a) typ vynúti, že každá akcia má práva aj úroveň kľúča; (b) tabuľka vyššie je v teste zapísaná ručne a porovná sa s `smie()` pre každú rolu × akciu × vlastný a cudzí portál × vlastnú a cudziu skupinu – nová akcia bez riadka zlyhá; (c) test prejde register a každú akciu zavolá bez Accessu, relácie, tokenu, správneho `Origin` a kľúča; (d) `env.` smie byť len v `index.ts` a `prepare(` len vo vrstve databázy.
-
-**6. AI agent správu neovláda (V7).** Žiadny servisný token, API kľúč ani konektor. Dotyk a PIN za človeka nespraví. Správa beží vo vyhradenom profile prehliadača bez doplnkov a AI panelov. Návrhy od AI a zo Štúdia vstúpia len ako súbor, ktorý nahrá prihlásený človek a ktorý prejde `parse…()` ako koncept. Automatické prepojenie Štúdia či odovzdávanie prác žiakmi bude samostatný Worker a databáza s vlastným ADR – nikdy nie účet v správe.
+**6. AI agent správu neovláda (V7).** Žiadny servisný token, API kľúč ani konektor. Správa beží vo vyhradenom profile prehliadača bez doplnkov a AI panelov. Návrhy od AI a zo Štúdia vstúpia len ako súbor, ktorý nahrá prihlásený človek a ktorý prejde `parse…()` ako koncept. Automatické prepojenie Štúdia či odovzdávanie prác žiakmi bude samostatný Worker a databáza s vlastným ADR.
 
 ## Alternatívy
 Odmietnuté:
-- **Len Access** – jedna chyba nastavenia otvorí všetko; nepozná roly, skupiny ani čerstvosť.
-- **Knižnica na WebAuthn** – viac cudzieho kódu než našich 300 riadkov, väčšina pre certifikáty, ktoré nepoužijeme. Ostáva ako záloha (bod 3).
+- **Len Access** – jedna chyba nastavenia otvorí všetko.
 - **WebAuthn a podpisový kľúč priamo v správe** – jej chyba by stačila na pridanie kľúča aj na podpis.
-- **Synchronizované passkeys** (telefón, správca hesiel) – dajú sa ukradnúť s účtom alebo malvérom (Z17). Uvoľnenie BE = 0 = zmena ADR.
-- **Správa na ceste portálu** alebo **samostatná doména** – spoločný pôvod s obsahom; druhá doména rieši same-site, no pridá náklady a zónu, ochrana z bodu 4 stačí.
-- **`rpId` `prometeum.app`**, **cookie bez `__Host-`**, **`script-src 'self'`** – dôvody v bodoch 3 a 4.
-- **Kontrola práv v každej akcii zvlášť** – jedna zabudnutá stačí (OWASP A01).
+- **Čerstvé overenie na 10 minút** (P1-3) – druhá úroveň navyše; dotyk viazaný na akciu je prísnejší aj jednoduchší.
+- **Skupiny, roly a pozvánky už teraz** – kód a testy pre ľudí, ktorí nie sú.
+- **Synchronizované passkeys** – dajú sa ukradnúť s účtom alebo malvérom (Z17).
+- **Správa na ceste portálu** – spoločný pôvod s obsahom. **Samostatná doména** – ďalšia zóna a náklady, ochrana z bodu 4 stačí.
 
 ## Dôsledky
-+ Falošná prihlasovacia stránka, ukradnuté heslo ani cookie nestačia; bez dotyku kľúča sa nič nezverejní.
-+ Práva sú jedna tabuľka a jedna funkcia; nové akcie sú zakázané, kým ich niekto nepovolí.
-− Tri Workery a tri prepojenia Workers Builds navyše (bez nového predplatného).
-− Každý kolega potrebuje vlastný hardvérový kľúč. Zmena adresy správy = nová registrácia kľúčov.
-− Výpadok Accessu či Google = správa stojí; obchádzka zámerne neexistuje, portály bežia.
-− Pri strate oboch kľúčov treba prístup do účtu Cloudflare – jeho kódy obnovy musia byť v trezore.
++ Falošná prihlasovacia stránka, ukradnuté heslo ani cookie nestačia. Nový obsah správa bez dotyku kľúča nezverejní.
++ Jedna rola, jedna úroveň dotyku, jedna cesta k novému kľúču. Nová akcia je zakázaná, kým ju niekto nepovolí.
+− **Kto vie zlúčiť PR do `main`, obíde kľúč, podpis aj správu** – nasadí iný kód. Claude dnes koná pod účtom vlastníka (ADR-0009). Preto sú **vlastná identita Clauda a 1 povinné schválenie podmienkou PR 4a**.
+− **Token Workers Builds má práva vlastníka platformy:** vymení kód ktoréhokoľvek Workera. Nechráni pred ním dotyk ani podpis, len to, že token nikde inde neleží.
+− **Napadnuté PC vlastníka** má jeho práva vrátane Cloudflare. Nezabráni tomu nič z tohto návrhu; pomáha len čistý profil, aktualizácie a rýchla reakcia.
+− **Napadnutá správa** vie zmazať obsah, prečítať koncepty, vrátiť starší podpísaný manifest a pri dotyku ukázať niečo iné, než človek podpisuje. Pridať si kľúč nevie.
+− `BE = 0` hlási samo zariadenie; bez attestation to nie je dôkaz, že kľúč je hardvérový.
+− Výpadok Accessu = správa stojí, portály bežia. Zmena adresy správy = nová registrácia kľúčov.
 
 ## Overené v dokumentácii (22. 12. 2026)
-[Väzby služieb](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/) (dostupnosť, cena, chýbajúci cieľ) · [Access pred Workerom a `ctx.access`](https://developers.cloudflare.com/workers/configuration/cloudflare-access/) · [cookies Accessu](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/) · [overenie JWT a výmena kľúčov](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/) · [plány a dĺžka záznamov](https://www.cloudflare.com/plans/zero-trust-services/) · [Independent MFA](https://developers.cloudflare.com/cloudflare-one/access-controls/access-settings/independent-mfa/)
+[Väzby služieb](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/) · [Access pred Workerom a `ctx.access`](https://developers.cloudflare.com/workers/configuration/cloudflare-access/) · [cookies Accessu](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/) · [overenie JWT a výmena kľúčov](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/) · [plány a dĺžka záznamov](https://www.cloudflare.com/plans/zero-trust-services/)
 
 ## OVERIŤ – ostáva otvorené
-- **O2** (pred PR 3) Tajomstvá Workera prežijú `wrangler deploy`; strop `limits.cpu_ms` v Paid (správa potrebuje 30 000).
-- **O3** (PR 3, v zóne) Či vlastné pravidlá WAF platia aj pre `/cdn-cgi/access/…` – prihlásiť sa a pozrieť Security Analytics.
-- **O4** (PR 3, v účte) Vypnutie kódu e-mailom.
-- **O5** (PR 3, na skutočnom tokene) Prítomnosť `sub` a `email`; dovtedy platí chýbajúce = odmietnuť.
-- **O6** (medzi PR 3 a PR 4b, v záznamoch) `ctx.access` pri vlastnej route a aplikácii self-hosted; potrebný `compatibility_date`.
-- **O7** (PR 3, v účte) Či účet ponúka Independent MFA.
-- **O8** (pred PR 4a) Testovacie vektory v norme W3C WebAuthn úrovne 3 (ES256, attestation none) – rozhodujú o vlastnom kóde.
+- **O2** (pred PR 4) Tajomstvá Workera prežijú `wrangler deploy`; strop `limits.cpu_ms` v Paid (správa potrebuje 30 000).
+- **O3** (PR 4, v zóne) Či vlastné pravidlá WAF platia aj pre `/cdn-cgi/access/…` – prihlásiť sa a pozrieť Security Analytics.
+- **O4** (PR 4, v účte) Vypnutie kódu e-mailom a jeho dočasné zapnutie v núdzi.
+- **O5** (PR 4, na skutočnom tokene) Prítomnosť `sub` a `email`; dovtedy chýbajúce = odmietnuť.
+- **O6** (po PR 4, v záznamoch, nič neblokuje) `ctx.access` pri vlastnej route.
+- **O8** (pred PR 4a) Testovacie vektory v norme W3C WebAuthn úrovne 3 (ES256, attestation none).
+- **O19** (pred PR 4a) Či sa token buildu dá obmedziť na jeden Worker.
 
-## Otázky pre vlastníka
-1. **Bude druhým vlastníkom iný človek alebo váš núdzový účet?** Odporúčam zatiaľ váš druhý účet Google s tými istými kľúčmi, používaný len v núdzi. Ďalší človek pribudne, keď bude mať vlastný portál.
-2. **Dostane každý kolega so správou hardvérový kľúč (asi 30 € za kus)?** Odporúčam áno, bez výnimky pre telefón: jeden kolega s heslom zhodí ochranu celého portálu. Prvý kus stačí, náhradný prístup vie obnoviť vlastník pozvánkou.
+## Otázka pre vlastníka
+1. **Kedy dať Claudovi vlastnú identitu na GitHube?** Bez nej by zmanipulovaný agent vedel zmeny zlúčiť sám. Odporúčam hneď po zverejnení časopisu, najneskôr pred PR 4a; koordinátor pripraví kroky. Potom každý PR schválite vy a zlúčiť ho bez vás nepôjde.
