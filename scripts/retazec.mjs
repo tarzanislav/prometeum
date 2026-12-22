@@ -1,11 +1,13 @@
 // Dodávateľský reťazec v2 (ADR-0018) – čisté funkcie pre scripts/check-policy.mjs: zakázané cesty a režimy súborov,
-// wrangler.jsonc, workflowy a .gitattributes.
+// wrangler.jsonc, workflowy, dependabot.yml, .gitattributes, pnpm-workspace.yaml a zoznam súborov v site/.
+// Koreňový package.json, lockfile a tsconfig sú v scripts/baliky.mjs, tajomstvá v scripts/tajomstva.mjs.
 // Supply chain v2: pure checks (no I/O, no dependencies) for tool configs, Wrangler configs and GitHub workflows.
 // Každá funkcia vracia zoznam chýb (prázdny = v poriadku); čo kontrola nepozná, odmietne. Zmena tohto súboru je trieda R3.
+import { jeSuborTajomstiev } from './tajomstva.mjs';
 
-const own = (obj, key, missing = undefined) => (Object.hasOwn(obj, key) ? obj[key] : missing);
+export const own = (obj, key, missing = undefined) => (Object.hasOwn(obj, key) ? obj[key] : missing);
 const isObject = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
-const same = (a, b) => {
+export const same = (a, b) => {
   if (Array.isArray(a) || Array.isArray(b)) {
     return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => same(x, b[i]));
   }
@@ -30,7 +32,7 @@ export function badCharacter(text) {
 // Bajty (blob z indexu gitu, ako ho číta GitHub) sa dekódujú prísne ako UTF-8. BOM sa neodstráni – badCharacter ho
 // potom odmietne kdekoľvek. Reťazec sa vráti bez zmeny; neplatné UTF-8 = null.
 const UTF8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
-function asText(input) {
+export function asText(input) {
   if (typeof input === 'string') return input;
   try {
     return UTF8.decode(input);
@@ -91,6 +93,29 @@ const fold = (name) => {
   return name.slice(0, end).toLowerCase();
 };
 
+// Súbory správcu balíkov, ktoré pnpm či npm prečíta alebo spustí skôr, než by ich kontrola uvidela (V1, K3-N3, N4).
+// pnpm vo vnorenom priečinku berie najbližší pnpm-workspace.yaml ako koreň – s vlastným pnpmfile, teda s kódom;
+// package.yaml a package.json5 číta ako manifest, hoci kontrola pozná len package.json.
+// Package-manager files that would run code or hide a manifest from these checks.
+const EXACT_NAMES = new Set(['package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml']);
+function packageManagerFile(path, name, exact) {
+  if (/^\.?pnpmfile(?:\.|$)/.test(name)) return 'súbory pnpmfile sú zakázané (pnpm ich spúšťa pri každom príkaze)';
+  if (/^pnpm-workspace\.ya?ml$/.test(name) && path !== 'pnpm-workspace.yaml') return 'pnpm-workspace.yaml smie byť len v koreni (vnorený by priniesol vlastné háky)';
+  if (/^package\.(?:json5|ya?ml)$/.test(name)) return 'manifest balíka je len package.json (package.yaml a package.json5 kontrola nečíta)';
+  if (name === 'pnpm-lock.yaml' && path.includes('/')) return 'pnpm-lock.yaml smie byť len v koreni (kontrola číta len ten)';
+  if (EXACT_NAMES.has(name) && exact !== name) return `názov musí byť presne „${name}“`;
+  if (/^\.(?:npmrc|yarnrc(?:\.ya?ml)?)$/.test(name)) return 'nastavenia správcu balíkov patria len do pnpm-workspace.yaml';
+  if (/\.gypi?$/.test(name)) return 'súbory .gyp sú zakázané (node-gyp by ich zostavil pri inštalácii)';
+  return null;
+}
+
+// Len viditeľné ASCII a bez znakov, ktoré Windows nepozná alebo číta inak („\“ je tam oddeľovač, „:“ prúd súboru) –
+// inak by sa zakázané meno dalo zapísať tak, že ho zoznam nespozná (K3-N15). / Printable ASCII paths only.
+const PLAIN_PATH = /^[ -~]+$/;
+const WINDOWS_SPECIAL = /[\\:*?"<>|]/;
+/** Cesta či správa do výpisu: riadiace a formátovacie znaky ako \u{…}, aby nepodvrhli riadok záznamu CI. / Safe output. */
+export const printable = (text) => text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, (c) => `\\u{${c.codePointAt(0).toString(16)}}`);
+
 function forbiddenPath(path) {
   const parts = path.split('/');
   const names = parts.map(fold);
@@ -106,12 +131,17 @@ function forbiddenPath(path) {
   if (last === 'claude.md' && path !== 'CLAUDE.md') return 'CLAUDE.md smie byť len v koreni repozitára';
   // Wrangler by súbor wrangler.json(c) či wrangler.toml našiel skôr alebo inde a kontrola nižšie by čítala iný súbor.
   if (/^wrangler\.(?:jsonc?|toml)$/.test(last) && !WRANGLER_FILES.includes(path)) return 'konfigurácia Wranglera mimo dvoch kontrolovaných súborov';
+  const packageFile = packageManagerFile(path, last, parts.at(-1));
+  if (packageFile) return packageFile;
+  if (jeSuborTajomstiev(last)) return 'súbor s kľúčom alebo premennými prostredia – tajomstvá patria len do nastavení Cloudflare';
   if (parts[0] === '.github' && !GITHUB_ALLOWED.test(path)) return 'v .github/ smú byť len CODEOWNERS, dependabot.yml a workflows/*.yml';
   let prefix = '';
   for (const [i, part] of parts.entries()) {
     prefix += part + (i < parts.length - 1 ? '/' : '');
     if (part.startsWith('.') && !DOT_ALLOWED.has(prefix)) return 'cesta s bodkou mimo bieleho zoznamu (nastavenia nástrojov patria mimo repozitára)';
   }
+  if (!PLAIN_PATH.test(path)) return 'v ceste smú byť len viditeľné znaky ASCII';
+  if (WINDOWS_SPECIAL.test(path)) return 'znak, ktorý Windows v mene nepozná alebo číta inak (\\ : * ? " < > |)';
   return null;
 }
 
@@ -120,6 +150,32 @@ export function checkPaths(files) {
   for (const f of files) {
     const reason = forbiddenPath(f);
     if (reason) errors.push(`${f}: zakázaná cesta – ${reason} (ADR-0018)`);
+  }
+  return errors;
+}
+
+// Súbory v site/ – všetko, čo tam je, Wrangler zverejní (K3-N6). `_redirects` by na bráne presmeroval ľubovoľnú
+// adresu, `.htm`, `.xhtml` či `.js` by obišli kontrolu HTML. Preto presný zoznam mien; v assets/ len ploché mená
+// s hashom a tri typy. Nová stránka brány = zmena tohto zoznamu. / Everything in site/ is published: an allowlist.
+export const SITE_FILES = Object.freeze([
+  '.well-known/security.txt', '404.html', '_headers', 'cs/index.html', 'en/index.html', 'favicon.svg', 'index.html',
+  'nedostupne.html', 'robots.txt',
+]);
+const SITE_ASSET = /^assets\/[a-z0-9-]+\.[0-9a-f]{16}\.(?:css|svg|woff2)$/;
+const SITE_CONTROL = new Map([
+  ['_redirects', 'presmeroval by ľubovoľnú adresu brány'],
+  ['_worker.js', 'brána je bez kódu (ADR-0013)'],
+  ['.assetsignore', 'menil by zoznam zverejnených súborov'],
+]);
+/** Cesty od koreňa repozitára; iné než site/ sa preskočia. / Repository paths; anything outside site/ is skipped. */
+export function checkSiteFiles(files) {
+  const errors = [];
+  for (const f of files) {
+    if (!f.toLowerCase().startsWith('site/')) continue;
+    const name = f.slice('site/'.length);
+    if (f.startsWith('site/') && (SITE_FILES.includes(name) || SITE_ASSET.test(name))) continue;
+    const control = SITE_CONTROL.get(fold(name.split('/').at(-1)));
+    errors.push(`${f}: ${control ? `zakázaný súbor – ${control}` : 'súbor nie je v zozname povolených pre site/ (SITE_FILES v scripts/retazec.mjs)'} (ADR-0018)`);
   }
   return errors;
 }
@@ -256,13 +312,20 @@ export const WRANGLER_PROFILES = Object.freeze({
     // Pripnutý vstup: kontrola „R2 len na čítanie“ (T34) číta len src/ – vstup inde by ju obišiel (Strážca S2).
     main: 'src/index.ts',
     directory: '../../site',
-    keys: [...COMMON_KEYS, 'main', 'vars', 'r2_buckets', 'limits'],
+    keys: [...COMMON_KEYS, 'main', 'vars', 'r2_buckets', 'limits', 'observability'],
     assets: [...ASSETS_KEYS, 'run_worker_first'],
     routes: [[{ pattern: '*.prometeum.app/*', zone_name: 'prometeum.app' }]],
     runWorkerFirst: [true, ['/*', '!/assets/*', '!/favicon.svg']],
     vars: ['PLATFORM_DOMAIN'],
     r2: [{ binding: 'ZVEREJNENE', bucket_name: 'prometeum-tlac', jurisdiction: 'eu' }],
     limits: [undefined, { cpu_ms: 50 }],
+    // Workers Logs (K1-N6): záznamy chýb áno, záznam o každej požiadavke (s jej adresou) a trasovanie nie.
+    observability: {
+      enabled: true,
+      redact_query_string: true,
+      logs: { enabled: true, invocation_logs: false },
+      traces: { enabled: false },
+    },
   },
 });
 
@@ -322,6 +385,9 @@ export function checkWrangler(input, file, label = file) {
   if (profile.keys.includes('limits') && !profile.limits.some((v) => same(v, own(cfg, 'limits')))) {
     fail('limits smie byť len { "cpu_ms": 50 } (P0-11)');
   }
+  if (profile.observability && !same(profile.observability, own(cfg, 'observability'))) {
+    fail(`observability musí byť presne ${JSON.stringify(profile.observability)} – chyby sa zapisujú, adresy požiadaviek nie`);
+  }
   const vars = profile.keys.includes('vars') ? own(cfg, 'vars', {}) : {};
   if (!isObject(vars)) fail('vars musí byť objekt');
   else {
@@ -346,6 +412,43 @@ export function checkWrangler(input, file, label = file) {
 //    podmnožinu (mapy odsadené medzerami, položky „- “, jednoduché hodnoty, [a, b], run: |); všetko ostatné je chyba.
 const TRIGGERS = ['pull_request', 'push', 'schedule', 'workflow_dispatch'];
 const EXPRESSIONS = new Set(['github.ref', 'github.sha', 'github.workflow', 'github.event_name']);
+// Schválené akcie: presné meno aj SHA a povolené voľby `with:`. Samotné SHA nestačí – GitHub podľa neho nájde aj commit
+// z cudzieho forku tej istej akcie. Aktualizácia (aj PR od Dependabota) preto mení aj tento zoznam a overí ju Strážca:
+// patrí SHA k značke v pôvodnom repozitári? / Approved actions: the exact name, commit and inputs.
+const EXACT_NODE = /^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$/;
+export const ACTIONS = new Map([
+  ['actions/checkout', {
+    sha: '3d3c42e5aac5ba805825da76410c181273ba90b1', // v7.0.1
+    with: { 'persist-credentials': /^false$/, 'fetch-depth': /^[1-9][0-9]{0,2}$/ },
+    required: ['persist-credentials'],
+  }],
+  ['actions/setup-node', {
+    sha: '949feb2413d6458794dcd2491c4babbbce0c15c1', // v7.1.0
+    with: { 'node-version': EXACT_NODE, 'package-manager-cache': /^false$/ },
+    required: ['node-version'],
+  }],
+  ['pnpm/action-setup', { sha: '73e46992e05b19abd31f2f3c20e0e7370d762115', with: {}, required: [] }], // v6.1.1
+]);
+// Schválené príkazy v `run:`, každý na vlastnom riadku a znak po znaku. Zoznam zakázaných slov (curl, npx…) by sa dal
+// obísť zápisom (`c""url`); takto z internetu sťahuje len inštalácia podľa lockfile. / Approved commands, verbatim.
+export const COMMANDS = new Set([
+  'node scripts/citlive-cesty.mjs',
+  'node scripts/check-policy.mjs --staticke',
+  'node scripts/check-policy.mjs',
+  'pnpm install --frozen-lockfile --config.ignore-scripts=false --config.ignore-pnpmfile=true',
+  'rm packages/verejna/worker-configuration.d.ts',
+  'pnpm exec wrangler types -c packages/verejna/wrangler.jsonc packages/verejna/worker-configuration.d.ts',
+  'git diff --exit-code -- packages/verejna/worker-configuration.d.ts',
+  'pnpm run typecheck',
+  'pnpm run test',
+  'pnpm run check',
+  'pnpm exec wrangler deploy --dry-run',
+  'pnpm exec wrangler deploy --dry-run -c packages/verejna/wrangler.jsonc',
+]);
+// Premenné prostredia: NODE_OPTIONS, BASH_ENV, PATH či npm_config_registry by schválený príkaz zmenili na iný.
+// Environment variables could turn an approved command into another one.
+const ENVIRONMENT = new Map([['WRANGLER_SEND_METRICS', 'false']]);
+const shorten = (text) => (text.length > 80 ? `${text.slice(0, 80)}…` : text);
 // Bez vnorených kvantifikátorov – čas je lineárny aj pri nepriateľskom vstupe.
 const PINNED = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.\/-]+)?@[0-9a-f]{40}$/;
 const RUNNER = /^(?:ubuntu|windows|macos)-[0-9a-z.-]+$/;
@@ -402,6 +505,23 @@ function parseValue(raw) {
   return value === null ? null : { type: 'scalar', value };
 }
 
+// Akcia kroku: meno, SHA a voľby `with:` podľa ACTIONS. / The step's action against the approved list.
+function checkAction({ no, uses, with: inputs }, fail) {
+  if (uses === null) {
+    if (inputs.size > 0) fail(no, 'with: patrí len ku kroku so schválenou akciou');
+    return;
+  }
+  const action = ACTIONS.get(uses.name);
+  if (!action) return fail(uses.no, `akcia „${uses.name}“ nie je v zozname schválených (ACTIONS v scripts/retazec.mjs)`);
+  if (action.sha !== uses.sha) fail(uses.no, `akcia „${uses.name}“: SHA ${uses.sha} nie je schválené – porovnaj ho so značkou v pôvodnom repozitári a zmeň ACTIONS v scripts/retazec.mjs`);
+  for (const [key, { no: line, value }] of inputs) {
+    const rule = own(action.with, key);
+    if (!rule) fail(line, `with: voľba „${key}“ akcie „${uses.name}“ nie je povolená`);
+    else if (!rule.test(value)) fail(line, `with: voľba „${key}“ má nepovolenú hodnotu „${shorten(value)}“${key === 'node-version' ? ' – uveď presnú verziu (24.1.0), nie 24 ani latest' : ''}`);
+  }
+  for (const key of action.required) if (!inputs.has(key)) fail(uses.no, `akcia „${uses.name}“ musí mať with: ${key}${key === 'persist-credentials' ? ': false (token by ostal v .git/config)' : ''}`);
+}
+
 // input je text alebo bajty (blob z indexu gitu); file je meno v chybách.
 export function checkWorkflow(input, file) {
   const text = asText(input);
@@ -428,6 +548,12 @@ export function checkWorkflow(input, file) {
   const root = { indent: -1, norm: '', kind: 'map', seen: new Set() };
   const stack = [root];
   const permissions = [];
+  const steps = [];
+  const command = (line, no) => {
+    const text = line.trim();
+    if (text === '' || text.startsWith('#') || COMMANDS.has(text)) return;
+    fail(no, `príkaz „${shorten(text)}“ nie je v zozname schválených – z internetu sťahuje len inštalácia podľa lockfile (COMMANDS v scripts/retazec.mjs)`);
+  };
   let push = false;
   let branches = null;
   let block = null;
@@ -438,6 +564,7 @@ export function checkWorkflow(input, file) {
     if (block !== null) {
       if (line.trim() === '' || indent > block) {
         expressions(line, no, true);
+        command(line, no);
         continue;
       }
       block = null;
@@ -468,6 +595,7 @@ export function checkWorkflow(input, file) {
         branches.push(value.value);
         continue;
       }
+      if (item.norm === 'jobs.*.steps.-') steps.push((item.step = { no, uses: null, with: new Map() }));
       parent = item;
       col = indent + 2;
     }
@@ -486,7 +614,7 @@ export function checkWorkflow(input, file) {
       if (parent.norm === 'on.push') return stop(`push: povolené je len branches: [main], nie „${key}“`);
       return stop(`kľúč „${key}“ tu nie je povolený (zoznam v scripts/retazec.mjs)`);
     }
-    const frame = { indent: col, norm: parent.norm ? `${parent.norm}.${own(shape, key) ? key : '*'}` : key, kind: spec, seen: new Set() };
+    const frame = { indent: col, norm: parent.norm ? `${parent.norm}.${own(shape, key) ? key : '*'}` : key, kind: spec, seen: new Set(), step: parent.step };
     stack.push(frame);
     const value = parseValue(m[2] ?? '');
     if (value === null) return stop('nerozpoznaná hodnota – podporovaná je len jednoduchá podmnožina YAML (ADR-0018)');
@@ -518,6 +646,11 @@ export function checkWorkflow(input, file) {
       else fail(no, `permissions: contents smie byť len read, nie „${v}“`);
     }
     if (frame.norm === 'jobs.*.runs-on' && !RUNNER.test(v)) fail(no, `runs-on: len hostované runnery GitHubu, nie „${v}“`);
+    if (spec === 'run') command(v, no);
+    if (frame.norm.endsWith('env.*') && ENVIRONMENT.get(key) !== v) {
+      fail(no, `env: premenná „${key}“ s touto hodnotou nie je povolená (len ${[...ENVIRONMENT].map(([k, x]) => `${k}: ${x}`).join(', ')})`);
+    }
+    if (frame.norm === 'jobs.*.steps.-.with.*') parent.step.with.set(key, { no, value: v });
     if (frame.norm === 'jobs.*.steps.-.with.*' && /cache/i.test(key) && v !== 'false') {
       fail(no, `with: voľba „${key}“ je zakázaná – vyrovnávacia pamäť CI sa dá otráviť (ADR-0018)`);
     }
@@ -525,8 +658,10 @@ export function checkWorkflow(input, file) {
       if (/^actions\/cache(?:[/@]|$)/i.test(v)) fail(no, 'actions/cache je zakázané – vyrovnávacia pamäť CI sa dá otráviť (ADR-0018)');
       else if (v.startsWith('./')) fail(no, 'lokálne akcie (uses: ./…) sú zakázané – ich kroky kontrola nečíta (ADR-0018)');
       else if (!PINNED.test(v)) fail(no, `uses: „${v}“ musí byť pripnuté na 40-znakové SHA`);
+      else parent.step.uses = { no, name: v.slice(0, v.indexOf('@')), sha: v.slice(v.indexOf('@') + 1) };
     }
   }
+  for (const step of steps) checkAction(step, fail);
   if (!root.seen.has('on')) errors.push(`${file}: chýba on:`);
   if (!root.seen.has('jobs')) errors.push(`${file}: chýba jobs:`);
   if (!root.seen.has('permissions')) errors.push(`${file}: chýba permissions: contents: read na úrovni workflowu`);
@@ -536,15 +671,28 @@ export function checkWorkflow(input, file) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// 5) .gitattributes: len konce riadkov a binárne súbory. working-tree-encoding, filter, ident, diff, merge či makrá
-//    by pracovnú kópiu (čo číta Wrangler) alebo jej zobrazenie v revízii odlíšili od blobu, ktorý číta kontrola a GitHub.
+// 5) .gitattributes: celý súbor znak po znaku. working-tree-encoding, filter, ident, diff, merge či makrá by pracovnú
+//    kópiu (čo číta Wrangler) alebo jej zobrazenie v revízii odlíšili od blobu, ktorý číta kontrola a GitHub. Rovnako
+//    `binary` a `-text`: riadok „scripts/*.mjs binary“ by zmenu kontrol v revízii ukázal len ako „Binary files differ“
+//    (K3-N2), preto patria iba k pevnému zoznamu prípon. / The whole file, verbatim; binary only for binary types.
+export const GITATTRIBUTES = `* text=auto eol=lf
+*.ps1 text eol=crlf
+*.cmd text eol=crlf
+*.png binary
+*.jpg binary
+*.woff2 binary
+`;
 const ATTRIBUTES = new Set(['text', '-text', 'text=auto', 'binary', 'eol=lf', 'eol=crlf']);
+const HIDING = new Set(['binary', '-text']);
+const BINARY_PATTERNS = new Set(['*.png', '*.jpg', '*.woff2']);
 export function checkGitattributes(input, file = '.gitattributes') {
   const text = asText(input);
   if (text === null) return [`${file}: súbor nie je platné UTF-8`];
   const bad = badCharacter(text);
   if (bad) return [`${file}: ${bad}`];
-  const errors = [];
+  if (text === GITATTRIBUTES) return [];
+  // Riadky len spresnia, čo je zle; o výsledku rozhoduje zhoda celého súboru. / Lines only explain the mismatch.
+  const errors = [`${file}: obsah sa líši od schváleného (GITATTRIBUTES v scripts/retazec.mjs)`];
   for (const [n, line] of text.split('\n').entries()) {
     const [pattern, ...attrs] = line.split(/[ \t]+/).filter(Boolean);
     if (pattern === undefined || pattern.startsWith('#')) continue;
@@ -555,9 +703,37 @@ export function checkGitattributes(input, file = '.gitattributes') {
     }
     for (const a of attrs) {
       if (!ATTRIBUTES.has(a)) errors.push(`${file}:${n + 1}: atribút „${a}“ nie je povolený (len ${[...ATTRIBUTES].join(', ')})`);
+      else if (HIDING.has(a) && !BINARY_PATTERNS.has(pattern)) {
+        errors.push(`${file}:${n + 1}: „${a}“ skryje zmenu pred revíziou – smie byť len pri ${[...BINARY_PATTERNS].join(', ')}`);
+      }
     }
   }
   return errors;
+}
+
+// dependabot.yml: presne schválený tvar, voľné sú len celoriadkové komentáre. Iný ekosystém, `registries` či kratší
+// odklad by otvárali PR s neoverenými balíkmi. / The approved shape verbatim; only full-line comments are free.
+export const DEPENDABOT = Object.freeze([
+  'version: 2',
+  'updates:',
+  '  - package-ecosystem: github-actions',
+  '    directory: /',
+  '    schedule:',
+  '      interval: weekly',
+  '    cooldown:',
+  '      default-days: 7',
+  '    open-pull-requests-limit: 3',
+]);
+export function checkDependabot(input, file = '.github/dependabot.yml') {
+  const text = asText(input);
+  if (text === null) return [`${file}: súbor nie je platné UTF-8`];
+  const bad = badCharacter(text);
+  if (bad) return [`${file}: ${bad}`];
+  const lines = text.split('\n').map((line, i) => ({ line, no: i + 1 })).filter(({ line }) => !/^ *(?:#.*)?$/.test(line));
+  for (const [i, { line, no }] of lines.entries()) {
+    if (line !== DEPENDABOT[i]) return [`${file}:${no}: „${shorten(line)}“ sa líši od schváleného tvaru (DEPENDABOT v scripts/retazec.mjs)`];
+  }
+  return lines.length === DEPENDABOT.length ? [] : [`${file}: chýba „${DEPENDABOT[lines.length].trim()}“ (DEPENDABOT v scripts/retazec.mjs)`];
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -602,6 +778,9 @@ export function checkPnpmWorkspace(input, file = 'pnpm-workspace.yaml') {
   if (bad) return [`${file}: ${bad}`];
   const errors = [];
   const fail = (no, msg) => errors.push(`${file}:${no}: ${msg}`);
+  // pnpm dosadzuje do textu súboru premenné prostredia (${VAR}), aj do komentárov – v CI a vo Workers Builds by mohol
+  // platiť iný obsah, preto v ňom nesmú byť vôbec (Strážca S4). / No environment expansion, not even in comments.
+  if (text.includes('${')) errors.push(`${file}: premenné prostredia (\${…}) sú zakázané – nastavenie musí byť rovnaké všade`);
   const seen = new Set();
   let block = null;
   for (const [i, line] of text.split('\n').entries()) {
