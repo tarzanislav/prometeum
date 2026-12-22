@@ -12,11 +12,12 @@ import { readFile, readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
-import { LIMITY_TLACE, parseRegistry } from '@prometeum/jadro';
+import { LIMITY_TLACE, oknoTlace, parseRegistry } from '@prometeum/jadro';
 import type { PortalRegistry } from '@prometeum/jadro';
 import { tlacPortal } from '@prometeum/tlac';
 import type { MoznostiTlace, VstupTlace } from '@prometeum/tlac';
 import { nacitajVstup } from '../../tlac/scripts/tlac.ts';
+import { dnesUkazky } from '../../tlac/test/support/dnes.ts';
 import { OBRAZKY, vstup as testovaciVstup, vstupneSubory } from '../../tlac/test/support/portal.ts';
 import { RIADENIE, posli, spustiWorkerd, zostavWorkera } from './poistka.ts';
 import type { Ciel, KonfiguraciaWorkerd, Odpoved, Poziadavka } from './poistka.ts';
@@ -43,6 +44,10 @@ export interface PortalLabu {
   readonly hash: ReadonlyMap<string, string>;
   /** jazyk → SHA-256 tela 404 portálu / language → 404 body SHA-256 */
   readonly nenajdene: ReadonlyMap<string, string>;
+  /** deň → stránky s variantom dňa (manifest v2) / day → pages with a day variant */
+  readonly dni: ReadonlyMap<string, readonly string[]>;
+  /** kľúče R2 variantov dňa / R2 keys of day variants */
+  readonly klucDni: ReadonlySet<string>;
   /** cesta → kľúč R2 / path → R2 key */
   readonly kluce: ReadonlyMap<string, string>;
   /** text manifestu v R2 / the manifest text in R2 */
@@ -114,19 +119,24 @@ export async function registerLaboratoria(): Promise<PortalRegistry> {
 }
 
 /** Vytlačí portál v pamäti skutočnou tlačou (predvolený renderer, CSS tém, ASSETS). / Prints a portal in memory. */
-export async function vytlac(vstup: VstupTlace, register: PortalRegistry): Promise<ReadonlyMap<string, Uint8Array>> {
+export async function vytlac(vstup: VstupTlace, register: PortalRegistry, vytlacene = VYTLACENE): Promise<ReadonlyMap<string, Uint8Array>> {
   const znameAssets = (await readdir(join(KOREN, 'site/assets'))).map((meno) => `/assets/${meno}`);
-  const moznosti: MoznostiTlace = { register, domena: DOMENA, vytlacene: VYTLACENE, znameAssets };
+  const moznosti: MoznostiTlace = { register, domena: DOMENA, vytlacene, znameAssets };
   const vysledok = await tlacPortal(vstup, moznosti);
   if (!vysledok.ok) throw new Error(`tlač zlyhala: ${vysledok.chyby.map((chyba) => `${chyba.subor} ${chyba.path} ${chyba.code}`).join('; ')}`);
   return vysledok.objekty;
 }
 
+type Polozky = Record<string, { hash: string; typ: string; velkost: number }>;
+
 export interface Manifest {
+  schema?: number;
   portal: string;
+  vytlacene?: string;
   jazyky: string[];
-  subory: Record<string, { hash: string; typ: string; velkost: number }>;
-  nenajdene: Record<string, { hash: string; typ: string; velkost: number }>;
+  subory: Polozky;
+  nenajdene: Polozky;
+  dni?: Record<string, Polozky>;
 }
 
 /** Popis portálu z textu manifestu. / Describes a portal from its manifest text. */
@@ -139,6 +149,7 @@ export function popisPortalu(slug: string, text: string): PortalLabu {
     kluce.set(cesta, `${slug}/o/${polozka.hash}.${polozka.typ}`);
   }
   const cesty = [...hash.keys()];
+  const dni = Object.entries(manifest.dni ?? {});
   return {
     slug,
     hostitel: `${slug}.${DOMENA}`,
@@ -147,6 +158,8 @@ export function popisPortalu(slug: string, text: string): PortalLabu {
     objekty: cesty.filter((cesta) => cesta.startsWith('/o/')),
     hash,
     nenajdene: new Map(Object.entries(manifest.nenajdene).map(([jazyk, polozka]) => [jazyk, polozka.hash])),
+    dni: new Map(dni.map(([den, varianty]) => [den, Object.keys(varianty)])),
+    klucDni: new Set(dni.flatMap(([, varianty]) => Object.values(varianty).map((polozka) => `${slug}/o/${polozka.hash}.${polozka.typ}`))),
     kluce,
     manifest: text,
   };
@@ -189,6 +202,30 @@ export function doplnNaLimity(manifest: Manifest, cesty: number = LIMITY_TLACE.c
   for (let i = 0; i < chyba; i += 1) manifest.subory[cestaNaHranici(i, 14 + Math.floor(navyse / chyba) + (i < navyse % chyba ? 1 : 0))] = vzor;
 }
 
+/**
+ * T01b pre manifest v2 (ADR-0019, bod 9): `cesty` stránok s krátkymi cestami a zvyšok do `bajty` vo variantoch dní okna –
+ * najviac položiek, aké sa do manifestu zmestia. / A v2 manifest with as many entries as the limits allow.
+ */
+export function doplnDniNaLimity(manifest: Manifest, cesty: number = LIMITY_TLACE.cesty, bajty: number = LIMITY_TLACE.manifest): void {
+  const vzor = manifest.subory['/'];
+  if (!vzor) throw new Error('manifest sa nedá doplniť na limity');
+  for (let i = Object.keys(manifest.subory).length; i < cesty; i += 1) manifest.subory[cestaNaHranici(i, 14)] = vzor;
+  manifest.schema = 2;
+  const dni: Record<string, Polozky> = Object.fromEntries(oknoTlace(manifest.vytlacene ?? '').map((den) => [den, {}]));
+  manifest.dni = dni;
+  let volne = bajty - JSON.stringify(manifest).length;
+  let poloziek = 0;
+  for (const cesta of Object.keys(manifest.subory).filter((x) => x.startsWith('/hranica-'))) {
+    const dlzka = JSON.stringify({ [cesta]: vzor }).length - 1; // položka s čiarkou, bez zátvoriek / entry and comma
+    for (const varianty of Object.values(dni)) {
+      if (volne < dlzka || poloziek === LIMITY_TLACE.polozkyDni) return;
+      varianty[cesta] = vzor;
+      volne -= dlzka;
+      poloziek += 1;
+    }
+  }
+}
+
 /** Objekty portálu pod iným slugom (kópia pre izolovaný scenár). / Copies a printed portal under another slug. */
 export function kopiaPortalu(objekty: ReadonlyMap<string, Uint8Array>, z: string, na: string, uprav: (manifest: Manifest) => void = () => {}): Map<string, Uint8Array> {
   const vysledok = new Map<string, Uint8Array>();
@@ -224,6 +261,14 @@ export async function obsahR2(register: PortalRegistry): Promise<{ objekty: Map<
   objekty.set(MANIFEST('velky'), utf8(`${new TextDecoder().decode(velky)}${' '.repeat(1024 * 1024)}`));
   // T01b: manifest na hranici limitov tlače – 1 000 ciest, takmer 256 KiB (Strážca L-I4, S1). / At the print limits.
   for (const [kluc, bajty] of kopiaPortalu(kniznica, 'kniznica', 'limity', (manifest) => doplnNaLimity(manifest))) objekty.set(kluc, bajty);
+  for (const [kluc, bajty] of kopiaPortalu(kniznica, 'kniznica', 'limity-dni', (manifest) => doplnDniNaLimity(manifest))) objekty.set(kluc, bajty);
+  // T01c: skutočné varianty dňa ukážky vytlačené teraz, aby manifest mal variant aj pre dnešok hodín Workera (I11).
+  // Real day variants printed now, so that the manifest covers the Worker clock's today.
+  const teraz = `${new Date().toISOString().slice(0, 19)}Z`;
+  const sDnami = await vytlac({ ...(await nacitajVstup(join(KOREN, 'ukazky/kniznica'))), dnes: await dnesUkazky() }, register, teraz);
+  for (const [kluc, bajty] of kopiaPortalu(sDnami, 'kniznica', 'varianty')) objekty.set(kluc, bajty);
+  // T22: deň mimo okna tlače – neplatí celý manifest. / A day outside the print window invalidates the manifest.
+  for (const [kluc, bajty] of kopiaPortalu(sDnami, 'kniznica', 'zlyden', (manifest) => (manifest.dni = { ...manifest.dni, '2020-01-01': {} }))) objekty.set(kluc, bajty);
   for (const [kluc, bajty] of kopiaPortalu(kniznica, 'kniznica', 'zlacesta', (manifest) => {
     const [prva] = Object.values(manifest.subory);
     if (prva) manifest.subory['/%2e%2e/kniznica/'] = prva;
@@ -231,7 +276,7 @@ export async function obsahR2(register: PortalRegistry): Promise<{ objekty: Map<
     objekty.set(kluc, bajty);
   }
   const manifesty = new Map<string, string>();
-  for (const slug of ['kniznica', 'galeria', 'subeh', 'vypadok', 'zaloha', 'limity']) manifesty.set(slug, new TextDecoder().decode(objekty.get(MANIFEST(slug))));
+  for (const slug of ['kniznica', 'galeria', 'subeh', 'vypadok', 'zaloha', 'limity', 'limity-dni', 'varianty']) manifesty.set(slug, new TextDecoder().decode(objekty.get(MANIFEST(slug))));
   return { objekty, manifesty };
 }
 
