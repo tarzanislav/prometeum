@@ -56,6 +56,29 @@ describe('_headers', () => {
     assert.ok(checkHeadersFile(headersFile(), WORKER, 'text/plain').some((e) => e.includes('Content-Type pre security.txt')));
   });
 
+  // K3-N7: presné dvojice vzor + hlavička + hodnota; všetko ostatné je chyba. / Exact pattern, header and value only.
+  it('allows nothing but the immutable cache of /assets/* and the type of security.txt next to the /* rule', () => {
+    const chyby = (pravidlo: string): string[] => checkHeadersFile(headersFile(pravidlo), WORKER, TXT);
+    assert.deepEqual(chyby('/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n'), []);
+    for (const hlavicka of ['Refresh: 0; url=https://evil.example/', 'Set-Cookie: a=b', 'Access-Control-Allow-Origin: *', 'Link: </x.css>; rel=preload', 'Location: https://evil.example/', 'Content-Security-Policy-Report-Only: x', 'Cache-Control: no-store']) {
+      const meno = hlavicka.slice(0, hlavicka.indexOf(':')).toLowerCase();
+      assert.ok(chyby(`/index.html\n  ${hlavicka}\n`).some((e) => e.includes(`/index.html nesmie nastaviť ${meno}`)), hlavicka);
+    }
+    for (const hlavicka of ['Refresh: 0', 'Set-Cookie: a=b', 'Access-Control-Allow-Origin: *']) {
+      assert.ok(chyby(`/assets/*\n  ${hlavicka}\n`).some((e) => e.includes('/assets/* nesmie nastaviť')), hlavicka);
+    }
+    assert.ok(chyby('/assets/*\n  Cache-Control: no-store\n').some((e) => e.includes('má nastaviť cache-control')));
+    // Vzor musí sedieť na znak, aj bez hlavičiek; dve pravidlá s jedným vzorom by Cloudflare spojil.
+    for (const vzor of ['/', '/*/', '/assets/', '/Assets/*', '/assets/*.css', 'https://prometeum.app/*', '/.well-known/*', 'Refresh: 0']) {
+      assert.ok(chyby(`${vzor}\n`).some((e) => e.includes(`nepovolené alebo opakované pravidlo ${vzor}`)), vzor);
+    }
+    const dvakrat = '/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n';
+    assert.ok(chyby(`${dvakrat}${dvakrat}`).some((e) => e.includes('opakované pravidlo /assets/*')));
+    // Odsadenú adresu číta Cloudflare ako nové pravidlo, my ako hlavičku – neprejde ani tak. / An indented URL rule.
+    assert.ok(chyby('/assets/*\n  https://prometeum.app/x\n').some((e) => e.includes('nesmie nastaviť https')));
+    assert.ok(chyby('/assets/*\n  /x\n').some((e) => e.includes('nezrozumiteľný riadok')));
+  });
+
   it('requires the very same set as the Worker (headers.ts is the source of truth)', () => {
     const changed = WORKER.map(([name, value]): [string, string] => [name, name === 'X-Frame-Options' ? 'SAMEORIGIN' : value]);
     assert.ok(checkHeadersFile(headersFile(), changed, TXT).some((e) => e.includes('líšia v hlavičke x-frame-options')));

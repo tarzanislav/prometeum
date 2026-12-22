@@ -99,21 +99,30 @@ function vystup(zmena: Vystup = {}): Parameters<typeof checkOutput>[0] {
   return { manifest: parsed.manifest, objekty };
 }
 
-function kody(v: Parameters<typeof checkOutput>[0], assets?: ReadonlySet<string>): string[] {
-  const result = checkOutput(v, assets === undefined ? {} : { assets });
+const ASSETS: ReadonlySet<string> = new Set(['/assets/zaklad.0123abcd.css']);
+
+function kody(v: Parameters<typeof checkOutput>[0], assets = ASSETS): string[] {
+  const result = checkOutput(v, { assets });
   return result.ok ? [] : [...new Set(result.issues.map((issue) => issue.code))];
 }
 
 /** Kódy pre jednu stránku `/novinky/` s daným HTML. / Issue codes for one page. */
 function html(text: string, jazyk: Language = 'sk'): string[] {
   const base = vystup();
-  return checkHtml(text, { manifest: base.manifest, jazyk, nenajdene: false, assets: undefined });
+  return checkHtml(text, { manifest: base.manifest, jazyk, nenajdene: false, assets: ASSETS });
 }
 
 describe('checkOutput()', () => {
   it('accepts a whole output written through HtmlWriter', () => {
     assert.deepEqual(kody(vystup()), []);
-    assert.deepEqual(kody(vystup(), new Set(['/assets/zaklad.0123abcd.css'])), []);
+  });
+
+  // K1-N9: bez zoznamu by sa odkazy na /assets/ overili len tvarom. / Without the list only the shape is checked.
+  it('fails without the list of existing shared assets', () => {
+    for (const kontext of [undefined, {}, { assets: undefined }, { assets: ['/assets/zaklad.0123abcd.css'] }]) {
+      const vysledok = checkOutput(vystup(), kontext as never);
+      assert.deepEqual(vysledok.ok ? [] : vysledok.issues.map((i) => i.code), ['output.assetsMissing'], JSON.stringify(kontext));
+    }
   });
 
   it('requires every object exactly once, of the right kind and size', () => {
@@ -146,7 +155,7 @@ describe('checkOutput()', () => {
   it('reports a thrown error as a failure, never as success', () => {
     const v = vystup();
     const objekty = { get: () => { throw new Error('boom'); }, keys: () => [] } as unknown as Map<string, string>;
-    const vysledok = checkOutput({ manifest: v.manifest, objekty });
+    const vysledok = checkOutput({ manifest: v.manifest, objekty }, { assets: ASSETS });
     assert.equal(vysledok.ok, false);
     // Vlastný kód, nie html.syntax (audit N6). / Its own code, never html.syntax.
     assert.deepEqual(vysledok.ok ? [] : vysledok.issues.map((i) => i.code), ['output.internal']);
@@ -268,6 +277,32 @@ describe('checkHtml() – one page', () => {
     assert.deepEqual(head(`<link rel="preload" href="/o/${PNG_HASH}.png">`), []);
     assert.deepEqual(head('<link rel="icon" href="/favicon.ico">'), ['html.urlNotAllowed']);
     assert.deepEqual(head('<meta name="robots" content="noindex, nofollow">'), []);
+  });
+
+  // K1-N9: hodnota meta podľa mena a nič okrem odsadenia mimo <body>. / Exact meta values; only spacing outside <body>.
+  it('accepts only known meta values and a visible description without hidden characters', () => {
+    const head = (meta: string): string[] => html(stranka('sk').replace('</head>', `${meta}</head>`));
+    for (const ok of ['name="viewport" content="width=device-width, initial-scale=1"', 'name="color-scheme" content="light dark"', 'name="robots" content="noindex"', 'name="description" content="Knihy &amp; „podujatia“ – všetko"']) {
+      assert.deepEqual(head(`<meta ${ok}>`), [], ok);
+    }
+    const zle = [
+      'name="viewport" content="width=1"', 'name="viewport"', 'name="viewport" content="width=device-width, initial-scale=1, user-scalable=no"',
+      'name="color-scheme" content="x"', 'name="robots" content="all"', 'name="robots" content="index, noindex"', 'name="robots" content=""',
+      'name="description" content=""', 'name="description" content=" "', 'name="description" content="a\nb"', 'name="description" content="a\u202Eb"', 'name="description" content="a\u{E0041}b"',
+      'content="x"', 'charset="utf-8" content="x"', 'charset="utf-8" name="description"', 'name="description" content="x" class="a"', '',
+    ];
+    for (const meta of zle) assert.deepEqual(head(meta === '' ? '<meta>' : `<meta ${meta}>`), ['html.attributeValue'], meta);
+  });
+
+  it('rejects text before <html>, after </html> and directly in <html> or <head>', () => {
+    const dobra = stranka('sk');
+    for (const zla of [
+      dobra.replace('<!doctype html>', '<!doctype html>text'), dobra.replace('<!doctype html>', '<!doctype html>\u00A0'), `${dobra}text`,
+      dobra.replace('<head>', 'text<head>'), dobra.replace('</head>', 'text</head>'), dobra.replace('</head>', '</head>text'),
+    ]) {
+      assert.deepEqual(html(zla), ['html.structure'], zla.slice(0, 60));
+    }
+    assert.deepEqual(html(`${dobra.replace('<head>', '\n  <head>')}\n`), []);
   });
 
   it('requires image dimensions', () => {

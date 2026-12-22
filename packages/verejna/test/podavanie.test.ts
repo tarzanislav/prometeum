@@ -2,13 +2,15 @@
 // s hodinami. Rýchla sada: T02, T03, T13 – T15, T17, T18, T20 – T22 a T35 (výpočet z merania a cien).
 // Serving printed portals with a fake R2 and a fake Cache API with a clock; the fast suite of step 3.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { beforeEach, describe, it, mock } from 'node:test';
 import { klucManifestu } from '@prometeum/jadro';
 import { handle } from '../src/handler.ts';
 import type { Assets, Context } from '../src/handler.ts';
 import { SECURITY_HEADERS } from '../src/headers.ts';
-import { CERSTVOST_MS, MAX_MANIFESTOV, PamatIzolatu, ZALOHA_MS, textNedostupne, zhodaEtag } from '../src/podavanie.ts';
-import { DOMAIN, FalosnaKes, FalosneR2, Hodiny, registerPublikovanych, vytlac } from './support/tlac.ts';
+import { CERSTVOST_MS, LIMIT_KESE_MS, LIMIT_R2_MS, MAX_MANIFESTOV, PamatIzolatu, ZALOHA_MS, textNedostupne, zapamatajOtvorenie, zhodaEtag } from '../src/podavanie.ts';
+import type { ZdrojeTlace } from '../src/podavanie.ts';
+import { DOMAIN, FalosnaKes, FalosneR2, Hodiny, NIKDY, registerPublikovanych, vytlac } from './support/tlac.ts';
 import type { Vytlacene } from './support/tlac.ts';
 
 const NEDOSTUPNE_HTML = '<!doctype html><title>Dočasne nedostupné</title>';
@@ -54,7 +56,7 @@ function prostredie(): Prostredie {
       assets,
       domain: DOMAIN,
       registry,
-      tlac: { zverejnene: r2, kes: () => Promise.resolve(kes), pamat, hodiny: hodiny.teraz, limitR2: 40 },
+      tlac: { zverejnene: r2, kes: kes.otvor, pamat, hodiny: hodiny.teraz, limitR2: 40 },
       ...zmena,
     }),
     get: (url, init = {}, zmena = {}) => handle(new Request(url, init), p.context(zmena)),
@@ -491,33 +493,241 @@ describe('a portal without any manifest during the back-off (Laboratórium)', ()
   });
 });
 
-describe('bodies from the Cache API are streamed with a length check (Laboratórium, I6)', () => {
+/** Kódy, ktoré Worker zapísal do logu. / Logged error codes. */
+const zalogovane = (): string[] => (console.error as unknown as { mock: { calls: { arguments: unknown[] }[] } }).mock.calls.map((c) => String(c.arguments[0]).replace(/^tlac: /, ''));
+
+// K1-N2: zaseknutá Cache API (visí, nezlyhá) platí po limite za „nie je v cache“. / A hanging Cache API is a miss.
+describe('a hanging Cache API never holds a response (K1-N2)', { timeout: 20_000 }, () => {
   const NOVINKY = `${KNIZNICA}/novinky/`;
-  const zaznam = (): { bajty: Uint8Array; hlavicky: [string, string][]; ulozene: number; maxAge: number } => {
-    const z = p.kes.zaznamy.get(NOVINKY);
-    assert.ok(z);
-    return { ...z, hlavicky: [...z.hlavicky] };
+  const s = (zmena: Partial<ZdrojeTlace> = {}): Partial<Context> => ({ tlac: { ...p.context().tlac!, limitKese: 10, limitR2: 200, ...zmena } });
+
+  it('open, match, body or put that never answer: 200 from R2, also for the 404 and with a manifest in memory', async () => {
+    for (const operacia of ['otvorenie', 'match', 'put'] as const) {
+      p = prostredie();
+      p.kes.visi.add(operacia);
+      for (const [cesta, status] of [['/novinky/', 200], ['/en/', 200], ['/nic/', 404], [p.kniznica.css, 200]] as const) {
+        const response = await p.get(`${KNIZNICA}${cesta}`, {}, s());
+        assert.equal(response.status, status, `${operacia} ${cesta}`);
+        assert.equal(response.headers.get('Cache-Control')?.startsWith('public'), true, 'je to čerstvý obsah z R2');
+        await response.text();
+      }
+      assert.ok(zalogovane().includes('cache.timeout'), operacia);
+    }
+  });
+
+  it('a cached body that never arrives is read from R2 instead, and the entry is not treated as damaged', async () => {
+    await (await p.get(NOVINKY)).text();
+    const reads = p.r2.celkom;
+    p.kes.visi.add('telo');
+    const response = await p.get(NOVINKY, {}, s());
+    assert.equal(await response.text(), p.kniznica.tela.get('/novinky/'));
+    assert.equal(p.r2.celkom, reads + 1);
+    // Aj manifest v novom izoláte. / The same for the manifest in a new isolate.
+    assert.equal((await p.get(NOVINKY, {}, s({ pamat: new PamatIzolatu() }))).status, 200);
+    p.r2.vypadok = true;
+    assert.equal((await p.get(NOVINKY, {}, s({ pamat: new PamatIzolatu() }))).status, 503);
+    assert.equal(p.kes.deletov, 0);
+    assert.equal(p.kes.zaznamy.has(NOVINKY), true);
+  });
+
+  it('with R2 down as well the answer is 503, not silence', async () => {
+    p.kes.visi.add('otvorenie');
+    p.r2.visi = true;
+    const response = await p.get(NOVINKY, {}, s({ limitR2: 20 }));
+    assert.equal(response.status, 503);
+    assertSecurityHeaders(response);
+  });
+
+  it('a stuck delete of a damaged entry does not hold the response either', async () => {
+    await (await p.get(NOVINKY)).text();
+    p.kes.zaznamy.set(NOVINKY, { ...p.kes.zaznamy.get(NOVINKY)!, bajty: new Uint8Array(3) });
+    p.kes.visi.add('delete');
+    p.r2.vypadok = true;
+    assert.equal((await p.get(NOVINKY, {}, s())).status, 503);
+    assert.equal(p.kes.deletov, 1);
+  });
+
+  it('a stuck caches.open is replaced after the limit, a failed one at once, a successful one is remembered', async () => {
+    const hodiny = new Hodiny();
+    const odpovede = [NIKDY, Promise.reject(new Error('x')), Promise.resolve(p.kes)];
+    let otvoreni = 0;
+    const kes = zapamatajOtvorenie(() => odpovede[otvoreni++] ?? assert.fail('zbytočné otvorenie'), hodiny.teraz);
+    void kes();
+    void kes();
+    assert.equal(otvoreni, 1, 'súbežné otvorenia sa zlúčia');
+    hodiny.posun(LIMIT_KESE_MS + 1);
+    await assert.rejects(kes());
+    assert.equal(await kes(), p.kes);
+    assert.equal(await kes(), p.kes);
+    assert.equal(otvoreni, 3);
+  });
+
+  it('keeps the default limits of ADR-0016 (points 4 and 6)', () => {
+    assert.deepEqual([LIMIT_KESE_MS, LIMIT_R2_MS], [300, 1500]);
+  });
+});
+
+// K1-N2: prvý návštevník zrušil spojenie a s ním zaniklo aj čítanie, na ktoré čakajú ostatní – jeho práca sa nikdy
+// nedokončí. / The first visitor is gone and the shared refresh with them; it never settles.
+describe('waiters of a manifest refresh whose first visitor has left (K1-N2)', { timeout: 20_000 }, () => {
+  const NOVINKY = `${KNIZNICA}/novinky/`;
+  const zrusenaObnova = (pamat: PamatIzolatu): void => void pamat.obnovy.set('kniznica', { zaciatok: p.hodiny.cas, praca: NIKDY });
+  const s = (pamat: PamatIzolatu): Partial<Context> => ({ tlac: { ...p.context().tlac!, limitKese: 10, limitR2: 100, pamat } });
+
+  it('use the last good manifest from memory, or from the Cache API in a new isolate', async () => {
+    await (await p.get(NOVINKY)).text();
+    p.hodiny.posun(CERSTVOST_MS + 1);
+    const novy = new PamatIzolatu();
+    for (const pamat of [p.pamat, novy]) {
+      zrusenaObnova(pamat);
+      const reads = p.r2.celkom;
+      const odpovede = await Promise.all([1, 2, 3].map(() => p.get(NOVINKY, {}, s(pamat))));
+      for (const odpoved of odpovede) assert.equal(odpoved.status, 200);
+      assert.equal(p.r2.celkom, reads, 'čakatelia nečítajú R2');
+    }
+    assert.ok(zalogovane().includes('manifest.timeout'));
+  });
+
+  it('answer 503 without a good manifest ≤ 24 h, and the next visitor starts a new refresh', async () => {
+    zrusenaObnova(p.pamat);
+    assert.equal((await p.get(NOVINKY, {}, s(p.pamat))).status, 503);
+    p.hodiny.posun(151);
+    assert.equal((await p.get(NOVINKY, {}, s(p.pamat))).status, 200);
+    // Manifest starší než 24 h sa nepoužije ani z pamäte, ani z cache. / Nothing older than 24 h is used.
+    p.hodiny.posun(ZALOHA_MS + 1);
+    zrusenaObnova(p.pamat);
+    assert.equal((await p.get(NOVINKY, {}, s(p.pamat))).status, 503);
+  });
+});
+
+// K1-N8: HTML a CSS z Cache API sa pred odoslaním znova overia podľa hashu z manifestu. / Re-hashed on every read.
+describe('HTML and CSS from the Cache API are verified against the manifest hash (K1-N8)', () => {
+  const NOVINKY = `${KNIZNICA}/novinky/`;
+  const telo = (): string => p.kniznica.tela.get('/novinky/')!;
+  const cudzie = (dlzka: number): Uint8Array => new TextEncoder().encode('<h1>cudzie</h1>'.padEnd(dlzka));
+  const podvrhni = (url: string, zmena: { bajty?: Uint8Array; hlavicky?: Record<string, string> }): void => {
+    const z = p.kes.zaznamy.get(url);
+    assert.ok(z, url);
+    const hlavicky = new Headers(z.hlavicky);
+    for (const [meno, hodnota] of Object.entries(zmena.hlavicky ?? {})) hlavicky.set(meno, hodnota);
+    p.kes.zaznamy.set(url, { ...z, bajty: zmena.bajty ?? z.bajty, hlavicky: [...hlavicky] });
   };
 
-  it('serves the cached body as a stream without reading R2 again', async () => {
+  it('serves a healthy copy without reading R2 again; internal headers stay inside', async () => {
     await p.get(NOVINKY);
     const reads = p.r2.celkom;
     const response = await p.get(NOVINKY);
-    assert.ok(response.body instanceof ReadableStream);
-    assert.equal(await response.text(), p.kniznica.tela.get('/novinky/'));
+    assert.equal(await response.text(), telo());
     assert.equal(p.r2.celkom, reads);
-    assert.equal(zaznam().hlavicky.find(([meno]) => meno === 'x-prometeum-velkost')?.[1], String(p.kniznica.tela.get('/novinky/')!.length));
+    assert.equal(response.headers.get('X-Prometeum-Velkost'), null);
+  });
+
+  it('foreign content of the same length and with the right ETag never gets out – R2 is read and the copy repaired', async () => {
+    const css = `${KNIZNICA}${p.kniznica.css}`;
+    for (const url of [NOVINKY, css]) {
+      const spravne = await (await p.get(url)).text();
+      const dlzka = new TextEncoder().encode(spravne).length;
+      for (const bajty of [cudzie(dlzka), cudzie(dlzka + 1), cudzie(2 * 1024 * 1024), new Uint8Array(), new Uint8Array(3)]) {
+        podvrhni(url, { bajty });
+        const reads = p.r2.celkom;
+        const response = await p.get(url);
+        assert.equal(response.status, 200);
+        assert.equal(await response.text(), spravne);
+        assert.equal(p.r2.celkom, reads + 1);
+        assert.equal(await (await p.get(url)).text(), spravne);
+        assert.equal(p.r2.celkom, reads + 1, 'záznam je opravený');
+      }
+    }
+    assert.ok(zalogovane().includes('cache.hashMismatch') && zalogovane().includes('cache.sizeMismatch'));
+  });
+
+  it('with R2 down a damaged copy is deleted, not served', async () => {
+    await p.get(NOVINKY);
+    podvrhni(NOVINKY, { bajty: cudzie(telo().length) });
+    p.r2.vypadok = true;
+    const prace: Promise<unknown>[] = [];
+    const response = await p.get(NOVINKY, {}, { tlac: { ...p.context().tlac!, waitUntil: (praca) => void prace.push(praca) } });
+    assert.equal(response.status, 503);
+    await Promise.all(prace);
+    assert.equal(p.kes.zaznamy.has(NOVINKY), false);
+  });
+
+  it('a backup copy must match its own ETag; an entry without a hash is never a backup', async () => {
+    await p.get(NOVINKY);
+    const novy = vytlac('kniznica', ['sk', 'cs', 'en'], 2);
+    p.r2.objekty.set('kniznica/manifest.json', novy.objekty.get('kniznica/manifest.json')!);
+    p.hodiny.posun(CERSTVOST_MS);
+    const zdrava = p.kes.zaznamy.get(NOVINKY)!;
+    for (const zmena of [{ bajty: cudzie(telo().length) }, { hlavicky: { ETag: '"stara"' } }, { hlavicky: { ETag: '' } }]) {
+      p.kes.zaznamy.set(NOVINKY, zdrava);
+      podvrhni(NOVINKY, zmena);
+      p.pamat.neuspechy.clear();
+      assert.equal((await p.get(NOVINKY)).status, 503, JSON.stringify(Object.keys(zmena)));
+    }
+    p.kes.zaznamy.set(NOVINKY, zdrava);
+    const zaloha = await p.get(NOVINKY);
+    assert.equal(zaloha.headers.get('Cache-Control'), 'no-store');
+    assert.equal(await zaloha.text(), telo());
+  });
+
+  it('a content address (/o/…) never falls back to an entry with another hash', async () => {
+    const css = `${KNIZNICA}${p.kniznica.css}`;
+    await p.get(css);
+    const obsah = cudzie(20);
+    podvrhni(css, { bajty: obsah, hlavicky: { ETag: `"${createHash('sha256').update(obsah).digest('hex')}"` } });
+    p.r2.vypadok = true;
+    assert.equal((await p.get(css)).status, 503);
+  });
+
+  it('a cached manifest dated in the future, oversized or not canonical is ignored', async () => {
+    const L2 = `${KNIZNICA}/.prometeum/manifest`;
+    const novyIzolat = (): Partial<Context> => ({ tlac: { ...p.context().tlac!, pamat: new PamatIzolatu() } });
+    await p.get(NOVINKY);
+    for (const zmena of [
+      { hlavicky: { 'X-Prometeum-Ziskane': String(p.hodiny.cas + 3_600_000) } },
+      { bajty: new TextEncoder().encode(' '.repeat(300 * 1024)) },
+      { bajty: new TextEncoder().encode(`${p.kniznica.manifest}\n`) },
+    ]) {
+      podvrhni(L2, zmena);
+      const reads = p.r2.pocty.get('kniznica/manifest.json') ?? 0;
+      assert.equal((await p.get(NOVINKY, {}, novyIzolat())).status, 200);
+      assert.equal(p.r2.pocty.get('kniznica/manifest.json'), reads + 1);
+    }
+  });
+});
+
+// Obrázky (až 1 MiB) idú ďalej prúdom s kontrolou dĺžky – celé telo sa do pamäte nekopíruje. / Images stay streamed.
+describe('images from the Cache API are streamed with a length check (Laboratórium, I6)', () => {
+  let OBRAZOK = '';
+  let telo = new Uint8Array();
+  beforeEach(async () => {
+    const cesta = Object.keys((JSON.parse(p.kniznica.manifest) as { subory: object }).subory).find((c) => c.endsWith('.png')) ?? '';
+    OBRAZOK = `${KNIZNICA}${cesta}`;
+    telo = new Uint8Array(await (await p.get(OBRAZOK)).arrayBuffer());
+  });
+  const zaznam = (): { bajty: Uint8Array; hlavicky: [string, string][]; ulozene: number; maxAge: number } => {
+    const z = p.kes.zaznamy.get(OBRAZOK);
+    assert.ok(z);
+    return { ...z, hlavicky: [...z.hlavicky] };
+  };
+  const bajty = async (response: Response): Promise<Uint8Array> => new Uint8Array(await response.arrayBuffer());
+
+  it('serves the cached image as a stream without reading R2 again', async () => {
+    const reads = p.r2.celkom;
+    const response = await p.get(OBRAZOK);
+    assert.ok(response.body instanceof ReadableStream);
+    assert.deepEqual(await bajty(response), telo);
+    assert.equal(p.r2.celkom, reads);
+    assert.equal(zaznam().hlavicky.find(([meno]) => meno === 'x-prometeum-velkost')?.[1], String(telo.length));
     assert.equal(response.headers.get('X-Prometeum-Velkost'), null, 'interná hlavička von nejde');
   });
 
   it('a stored size that differs, or none at all, means a damaged entry – R2 is read and the copy replaced', async () => {
-    await p.get(NOVINKY);
     for (const hlavicky of [(h: [string, string][]) => h.map(([m, v]): [string, string] => [m, m === 'x-prometeum-velkost' ? '1' : v]), (h: [string, string][]) => h.filter(([m]) => m !== 'x-prometeum-velkost')]) {
       const z = zaznam();
-      p.kes.zaznamy.set(NOVINKY, { ...z, hlavicky: hlavicky(z.hlavicky) });
+      p.kes.zaznamy.set(OBRAZOK, { ...z, hlavicky: hlavicky(z.hlavicky) });
       const reads = p.r2.celkom;
-      const response = await p.get(NOVINKY);
-      assert.equal(await response.text(), p.kniznica.tela.get('/novinky/'));
+      assert.deepEqual(await bajty(await p.get(OBRAZOK)), telo);
       assert.equal(p.r2.celkom, reads + 1);
     }
   });
@@ -532,84 +742,54 @@ describe('bodies from the Cache API are streamed with a length check (Laboratór
       }
     };
     try {
-      await p.get(NOVINKY);
-      const response = await p.get(NOVINKY);
-      assert.equal(await response.text(), p.kniznica.tela.get('/novinky/'));
-      assert.deepEqual(dlzky, [p.kniznica.tela.get('/novinky/')!.length]);
+      assert.deepEqual(await bajty(await p.get(OBRAZOK)), telo);
+      assert.deepEqual(dlzky, [telo.length]);
     } finally {
       delete g.FixedLengthStream;
     }
   });
 
-  it('a body shorter or longer than its stored size fails the stream instead of serving it', async () => {
-    await p.get(NOVINKY);
-    const z = zaznam();
-    for (const bajty of [z.bajty.slice(0, 10), new Uint8Array([...z.bajty, 0x20])]) {
-      p.kes.zaznamy.set(NOVINKY, { ...z, bajty });
-      const response = await p.get(NOVINKY);
-      assert.equal(response.status, 200);
-      await assert.rejects(response.text());
-    }
-  });
-
   // Strážca R2-N2: poškodený záznam sa zmaže, ďalšia požiadavka je 200 z R2 a záznam je opravený.
-  it('a damaged entry is deleted after the failed stream – the next request reads R2 and repairs it (R2-N2)', async () => {
-    const telo = p.kniznica.tela.get('/novinky/');
-    await p.get(NOVINKY);
+  it('a body of another length fails the stream and is deleted – the next request reads R2 and repairs it (R2-N2)', async () => {
     const z = zaznam();
-    for (const bajty of [z.bajty.slice(0, 10), new Uint8Array([...z.bajty, 0x20])]) {
-      p.kes.zaznamy.set(NOVINKY, { ...z, bajty });
+    for (const zle of [z.bajty.slice(0, 5), new Uint8Array([...z.bajty, 0x20])]) {
+      p.kes.zaznamy.set(OBRAZOK, { ...z, bajty: zle });
       const prace: Promise<unknown>[] = [];
       const zmena = { tlac: { ...p.context().tlac!, waitUntil: (praca: Promise<unknown>) => void prace.push(praca) } };
-      const prva = await p.get(NOVINKY, {}, zmena);
-      await assert.rejects(prva.text());
+      const prva = await p.get(OBRAZOK, {}, zmena);
+      assert.equal(prva.status, 200);
+      await assert.rejects(prva.arrayBuffer());
       assert.equal(prace.length, 1, 'zmazanie ide cez waitUntil');
       await Promise.all(prace);
-      assert.equal(p.kes.zaznamy.has(NOVINKY), false);
+      assert.equal(p.kes.zaznamy.has(OBRAZOK), false);
       const reads = p.r2.celkom;
-      const druha = await p.get(NOVINKY);
-      assert.equal(druha.status, 200);
-      assert.equal(await druha.text(), telo);
+      assert.deepEqual(await bajty(await p.get(OBRAZOK)), telo);
       assert.equal(p.r2.celkom, reads + 1);
       assert.deepEqual(zaznam().bajty, z.bajty, 'záznam je opravený');
-      const tretia = await p.get(NOVINKY);
-      assert.equal(await tretia.text(), telo);
+      assert.deepEqual(await bajty(await p.get(OBRAZOK)), telo);
       assert.equal(p.r2.celkom, reads + 1, 'ďalšie už z cache');
     }
-    assert.ok((console.error as unknown as { mock: { calls: { arguments: unknown[] }[] } }).mock.calls.some((c) => c.arguments[0] === 'tlac: cache.sizeMismatch'));
+    assert.ok(zalogovane().includes('cache.sizeMismatch'));
   });
 
-  it('a damaged backup copy is deleted too, and a failing delete or a client abort is harmless', async () => {
-    await p.get(NOVINKY);
+  it('a failing delete or a client abort is harmless', async () => {
     const z = zaznam();
-    // Záloha pri výpadku R2: iná dĺžka tela → prúd sa preruší a záznam zmizne. / A damaged backup.
-    p.kes.zaznamy.set(NOVINKY, { ...z, hlavicky: z.hlavicky.map(([m, v]): [string, string] => [m, m === 'etag' ? '"stara"' : v]), bajty: z.bajty.slice(0, 5) });
-    p.r2.vypadok = true;
-    const zaloha = await p.get(NOVINKY);
-    assert.equal(zaloha.headers.get('Cache-Control'), 'no-store');
-    await assert.rejects(zaloha.text());
-    await new Promise((resolve) => setImmediate(resolve));
-    assert.equal(p.kes.zaznamy.has(NOVINKY), false);
-    p.r2.vypadok = false;
-    p.hodiny.posun(60_001);
-    await p.get(NOVINKY);
     // Zlyhané zmazanie sa len zaloguje. / A failed delete is only logged.
-    p.kes.zaznamy.set(NOVINKY, { ...zaznam(), bajty: z.bajty.slice(0, 5) });
+    p.kes.zaznamy.set(OBRAZOK, { ...z, bajty: z.bajty.slice(0, 5) });
     const povodnyDelete = p.kes.delete.bind(p.kes);
     p.kes.delete = () => Promise.reject(new Error('cache down'));
-    const zla = await p.get(NOVINKY);
-    await assert.rejects(zla.text());
+    await assert.rejects((await p.get(OBRAZOK)).arrayBuffer());
     await new Promise((resolve) => setImmediate(resolve));
-    assert.ok((console.error as unknown as { mock: { calls: { arguments: unknown[] }[] } }).mock.calls.some((c) => c.arguments[0] === 'tlac: cache.deleteFailed'));
+    assert.ok(zalogovane().includes('cache.deleteFailed'));
     p.kes.delete = povodnyDelete;
     // Klient, ktorý spojenie zruší, zdravý záznam nezmaže. / A client abort never deletes a healthy entry.
-    p.kes.zaznamy.set(NOVINKY, z);
+    p.kes.zaznamy.set(OBRAZOK, z);
     const deletov = p.kes.deletov;
-    const zrusena = await p.get(NOVINKY);
+    const zrusena = await p.get(OBRAZOK);
     await zrusena.body?.cancel();
     await new Promise((resolve) => setImmediate(resolve));
     assert.equal(p.kes.deletov, deletov);
-    assert.equal(p.kes.zaznamy.has(NOVINKY), true);
+    assert.equal(p.kes.zaznamy.has(OBRAZOK), true);
   });
 });
 

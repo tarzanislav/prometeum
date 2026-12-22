@@ -129,6 +129,21 @@ describe('handle() – redirects and rejections', () => {
     assert.equal(response.headers.get('Location'), 'https://prometeum.app/.well-known/security.txt');
   });
 
+  it('redirects a portal host with a trailing dot or a port to the only canonical address (ADR-0013)', async () => {
+    for (const host of ['kniznica.prometeum.app.', 'kniznica.prometeum.app:8443', 'kniznica.prometeum.app.:8443']) {
+      for (const method of ['GET', 'HEAD']) {
+        const response = await get(`https://${host}/cs/?a=1`, { method });
+        assert.equal(response.status, 301, host);
+        assert.equal(response.headers.get('Location'), 'https://kniznica.prometeum.app/cs/?a=1');
+        assertSecurityHeaders(response);
+      }
+      assert.equal((await get(`https://${host}/`, { method: 'POST', body: 'x' })).status, 405, host);
+    }
+    assert.equal((await get('https://kniznica.prometeum.app:443/')).status, 200, 'predvolený port je kanonický');
+    assert.equal((await get('https://neznamy.prometeum.app:8443/')).status, 404);
+    assert.equal((await get('https://example.org:8443/')).status, 421);
+  });
+
   it('rejects foreign hosts with 421 and other methods with 405, without touching ASSETS', async () => {
     const assets = fakeAssets();
     const foreign = await get('https://example.org/', {}, context(assets));

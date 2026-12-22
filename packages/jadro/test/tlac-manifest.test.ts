@@ -49,6 +49,31 @@ describe('parseManifest()', () => {
     assert.deepEqual(chyby(s(() => undefined), { portal: null as never, domena: DOMENA }), [' manifest.contextInvalid']);
   });
 
+  // K1-N4: dvojitý kľúč by iný nástroj mohol prečítať opačne; tlač zapisuje presne JSON.stringify. / Canonical only.
+  it('accepts canonical JSON only: no duplicate keys, spacing or other spellings of the same value', () => {
+    const text = s(() => undefined);
+    assert.ok(parseManifest(text, { portal: portal(), domena: DOMENA }).ok);
+    const uvod = `"/":{"hash":"${H('1')}"`;
+    assert.ok(text.includes(uvod));
+    const nekanonicke = [
+      text.replace('{"schema":1', '{"schema":2,"schema":1'),
+      text.replace('{"schema":1', '{"schema":1,"schema":1'),
+      text.replace(uvod, `"/":{"hash":"${H('9')}","typ":"html","velkost":1},${uvod}`),
+      text.replace('{"schema":1', '{ "schema":1'),
+      text.replace('{"schema":1', '{"schema":1.0'),
+      text.replace('{"schema":1', '{"schema":1e0'),
+      text.replace('"portal"', '"\\u0070ortal"'),
+      text.replace('"/"', '"\\/"'),
+      `${text}\n`,
+      ` ${text}`,
+      JSON.stringify(JSON.parse(text), null, 2),
+    ];
+    for (const zly of nekanonicke) {
+      assert.notEqual(zly, text);
+      assert.deepEqual(chyby(zly), [' manifest.notCanonical'], zly.slice(0, 80));
+    }
+  });
+
   it('checks the schema and unknown fields, also __proto__', () => {
     assert.deepEqual(chyby(s((v) => { v['schema'] = 2; })), ['/schema manifest.schemaUnsupported']);
     assert.deepEqual(chyby(s((v) => { delete v['schema']; })), ['/schema field.missing']);

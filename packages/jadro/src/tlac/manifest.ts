@@ -91,6 +91,7 @@ export const MANIFEST_ISSUE_CODES = Object.freeze([
   'manifest.unreadable',
   'manifest.tooLarge',
   'manifest.notAscii',
+  'manifest.notCanonical',
   'manifest.schemaUnsupported',
   'manifest.contextInvalid',
   'manifest.tooManyIssues',
@@ -210,7 +211,7 @@ function fields(issues: Issues, input: Input, path: string, allowed: readonly st
 }
 
 /**
- * Overí text manifestu (JSON, len ASCII, ≤ 1 MiB) voči portálu z registra a doméne platformy. Vráti nový,
+ * Overí text manifestu (kanonický JSON, len ASCII, ≤ 256 KiB) voči portálu z registra a doméne platformy. Vráti nový,
  * hlboko zmrazený manifest bez prototypov, alebo chyby so stabilnými kódmi. Nikdy nevyhodí výnimku.
  * Validates manifest text against the registry portal and platform domain. Never throws.
  */
@@ -233,7 +234,12 @@ function read(issues: Issues, text: unknown, kontext: KontextManifestu): Manifes
   // Len ASCII: dĺžka v znakoch je potom dĺžka v bajtoch a nič sa nedá skryť. / ASCII only: length = bytes.
   if (text.length > LIMITY_TLACE.manifest) return issues.report('', 'manifest.tooLarge');
   if (/[^\x20-\x7e\n\r\t]/.test(text)) return issues.report('', 'manifest.notAscii');
-  const root = asObject(issues, JSON.parse(text) as unknown, '');
+  // Len kanonický JSON – presne to, čo zapíše JSON.stringify v tlači. Dvojitý kľúč, medzera navyše či iný zápis čísla
+  // by iný nástroj (záloha, správa) mohol prečítať inak než Worker (K1-N4). / Exactly what JSON.stringify writes:
+  // no duplicate keys, extra spaces or other number forms that another tool could read differently.
+  const data = JSON.parse(text) as unknown;
+  if (JSON.stringify(data) !== text) return issues.report('', 'manifest.notCanonical');
+  const root = asObject(issues, data, '');
   if (!root) return undefined;
   const f = fields(issues, root, '', MANIFEST_FIELDS);
   const schema = f.get('schema');

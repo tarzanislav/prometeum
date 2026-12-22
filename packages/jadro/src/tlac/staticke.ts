@@ -2,6 +2,8 @@
 // v _headers a ich zhoda s kódom Workera, CSP (biely zoznam a výslovné zákazy), security.txt a HTML (tokenizér vo
 // voľnom režime namiesto regulárnych výrazov). Čisté funkcie vracajú zoznam chýb (prázdny = v poriadku).
 // Static-site rules moved from check-site.mjs into the core: headers, CSP, security.txt and HTML via the tokenizer.
+import { citajCss } from './css.ts';
+import type { ChybaCss } from './css.ts';
 import { tokenizeHtml } from './tokenizer.ts';
 import type { HtmlToken } from './tokenizer.ts';
 
@@ -19,6 +21,15 @@ export interface HeaderRule {
 }
 
 const SECURITY_TXT = '/.well-known/security.txt';
+/**
+ * Jediné pravidlá, ktoré smú byť v _headers popri `/*` (to sa musí rovnať sade Workera): presný vzor, presná hlavička
+ * a presná hodnota. Čokoľvek iné – `Refresh`, `Set-Cookie`, `Location`, CORS, iný vzor – je chyba (K3-N7).
+ * The only rules allowed next to `/*`: an exact pattern with an exact header and value; anything else is an error.
+ */
+const HEADER_PAIRS: ReadonlyMap<string, readonly [name: string, value: string]> = new Map([
+  ['/assets/*', ['cache-control', 'public, max-age=31536000, immutable'] as const],
+  [SECURITY_TXT, ['content-type', 'text/plain; charset=utf-8'] as const],
+]);
 
 /** Prečíta súbor _headers (Cloudflare): pravidlá a chyby zápisu. / Parses a Cloudflare _headers file. */
 export function parseHeadersFile(text: string): { readonly rules: readonly HeaderRule[]; readonly errors: readonly string[] } {
@@ -63,7 +74,18 @@ export function checkHeadersFile(text: string, worker: readonly (readonly [strin
   };
   const globals = rules.filter((rule) => rule.pattern === '/*');
   if (globals.length !== 1) fail('_headers: musí existovať práve jedno pravidlo /*');
+  const seen = new Set<string>();
   for (const rule of rules) {
+    const pair = HEADER_PAIRS.get(rule.pattern);
+    if (rule.pattern !== '/*') {
+      // Dve pravidlá s tým istým vzorom Cloudflare spojí do jednej hodnoty. / Cloudflare joins repeated rules.
+      if (pair === undefined || seen.has(rule.pattern)) fail(`_headers: nepovolené alebo opakované pravidlo ${rule.pattern}`);
+      seen.add(rule.pattern);
+      for (const [name, value] of rule.set) {
+        if (pair === undefined || name !== pair[0]) fail(`_headers: pravidlo ${rule.pattern} nesmie nastaviť ${name}`);
+        else if (value !== pair[1]) fail(`_headers: pravidlo ${rule.pattern} má nastaviť ${name}: ${pair[1]}`);
+      }
+    }
     // „! Názov“ je povolené jedine na prepísanie Content-Type súboru security.txt (RFC 9116).
     for (const name of rule.removed) {
       if (!(rule.pattern === SECURITY_TXT && name === 'content-type' && rule.set.has(name))) fail(`_headers: pravidlo ${rule.pattern} odstraňuje hlavičku ${name}`);
@@ -269,57 +291,32 @@ export function checkAssetName(name: string, sha256: string): string | null {
 const STATIC_CSS_FORBIDDEN = ['@import', 'expression(', 'javascript:', 'image-set(', 'image(', 'src(', 'element(', 'cross-fade(', '-moz-binding'];
 // Vlastnosť IE „behavior“ (nie scroll-behavior). / The IE behavior property, not scroll-behavior.
 const BEHAVIOR = /(?:^|[^a-z0-9-])behavior\s*:/;
+const URL_LEN_ASSETS = 'url() smie viesť len na existujúci súbor /assets/ s hashom';
+const CHYBY_CSS: Readonly<Record<ChybaCss, string>> = Object.freeze({
+  znak: 'obsahuje riadiaci znak (aj CR či FF)',
+  komentar: 'neukončený komentár',
+  retazec: 'neukončený reťazec alebo nový riadok v reťazci',
+  escape: 'escape „\\“ mimo reťazca',
+  url: URL_LEN_ASSETS,
+  html: 'obsahuje „<!--“ alebo „-->“',
+});
 
 /**
  * Spoločné statické CSS (site/assets/): `url(…)` len na existujúce súbory `/assets/meno.<hash>.<typ>`, žiadne
- * `@import`, výrazy ani iné načítanie, escape „\“ len v reťazcoch a nikdy „</“. Komentáre sa nečítajú.
- * Shared static CSS: url() only to existing hashed assets, no other loading, escapes only inside strings.
+ * `@import`, výrazy ani iné načítanie, escape „\“ len v reťazcoch a nikdy „</“. Komentáre sa nečítajú; čo spoločné
+ * čítanie (css.ts) neprečíta, je chyba.
+ * Shared static CSS: url() only to existing hashed assets, no other loading, escapes only inside strings; anything
+ * the shared reader cannot read is an error.
  */
 export function checkStaticCss(rel: string, css: string, assets: ReadonlySet<string>): string[] {
   const errors = new Set<string>();
   if (css.includes('</')) errors.add(`${rel}: obsahuje „</“`);
-  // Komentáre preč, reťazce si zapamätáme (escape je v nich neškodný). / Drop comments, keep strings aside.
-  let code = '';
-  const strings: string[] = [];
-  for (let i = 0; i < css.length; ) {
-    const char = css.charAt(i);
-    if (char === '/' && css.charAt(i + 1) === '*') {
-      const end = css.indexOf('*/', i + 2);
-      if (end === -1) {
-        errors.add(`${rel}: neukončený komentár`);
-        break;
-      }
-      code += ' ';
-      i = end + 2;
-    } else if (char === '"' || char === "'") {
-      let j = i + 1;
-      while (j < css.length && css.charAt(j) !== char && css.charAt(j) !== '\n') j += css.charAt(j) === '\\' ? 2 : 1;
-      if (css.charAt(j) !== char) {
-        errors.add(`${rel}: neukončený reťazec`);
-        break;
-      }
-      strings.push(css.slice(i + 1, j));
-      code += `"${strings.length - 1}"`;
-      i = j + 1;
-    } else {
-      code += char;
-      i += 1;
-    }
-  }
-  if (code.includes('\\')) errors.add(`${rel}: escape „\\“ mimo reťazca`);
-  const lower = code.toLowerCase();
-  for (const word of STATIC_CSS_FORBIDDEN) if (lower.includes(word)) errors.add(`${rel}: obsahuje zakázané ${word}`);
-  if (BEHAVIOR.test(lower)) errors.add(`${rel}: obsahuje zakázané behavior:`);
-  for (const match of lower.matchAll(/url\(\s*([^)]*?)\s*\)/g)) {
-    const arg = match[1] ?? '';
-    const quoted = /^"(\d+)"$/.exec(arg);
-    const target = quoted ? (strings[Number(quoted[1])] ?? '') : arg;
-    if (!ASSET_NAME.test(target.replace(/^\/assets\//, '')) || !target.startsWith('/assets/') || !assets.has(target)) {
-      errors.add(`${rel}: url() smie viesť len na existujúci súbor /assets/ s hashom`);
-    }
-  }
-  if (/url\(/.test(lower) && lower.split('url(').length - 1 !== [...lower.matchAll(/url\(\s*([^)]*?)\s*\)/g)].length) {
-    errors.add(`${rel}: url() smie viesť len na existujúci súbor /assets/ s hashom`);
+  const { chyby, kod, adresy } = citajCss(css);
+  for (const chyba of chyby) errors.add(`${rel}: ${CHYBY_CSS[chyba]}`);
+  for (const word of STATIC_CSS_FORBIDDEN) if (kod.includes(word)) errors.add(`${rel}: obsahuje zakázané ${word}`);
+  if (BEHAVIOR.test(kod)) errors.add(`${rel}: obsahuje zakázané behavior:`);
+  for (const adresa of adresy) {
+    if (!adresa.startsWith('/assets/') || !ASSET_NAME.test(adresa.slice('/assets/'.length)) || !assets.has(adresa)) errors.add(`${rel}: ${URL_LEN_ASSETS}`);
   }
   return [...errors];
 }
