@@ -155,6 +155,7 @@ describe('tlacPortal() – public rights only (IDOR, ADR-0015 a)', () => {
       assert.equal(kontext.cestaStranky('neexistuje', 'sk'), null);
       assert.equal(kontext.cestaStranky('domov', 'hu' as never), null);
       assert.equal(kontext.denne, null);
+      assert.equal(kontext.odkazDnes, null, 'no page with a `dnes` section');
       return vykresliStranku(stranka, kontext);
     };
     await vytlac(vstup(), moznosti({ vykresliStranku: spy }));

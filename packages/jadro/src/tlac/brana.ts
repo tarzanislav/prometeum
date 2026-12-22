@@ -7,7 +7,8 @@ import { record } from '../blocks/model.ts';
 import { FORBIDDEN_TEXT, isInvisible } from '../blocks/unicode.ts';
 import { parseHref } from '../blocks/url.ts';
 import { HTML_ALLOWLIST } from '../html.ts';
-import { LANGUAGES } from '../languages.ts';
+import { JAZYKY_TEXTOV } from '../dnes/model.ts';
+import { isLanguage } from '../languages.ts';
 import type { Language } from '../languages.ts';
 import { SURFACES } from '../stranky/model.ts';
 import { resolvePath } from './cesta.ts';
@@ -83,7 +84,9 @@ const ENUMS: ReadonlyMap<string, ReadonlySet<string>> = new Map<string, Readonly
   ['aria-hidden', new Set(['true', 'false'])],
   ['aria-current', new Set(['page', 'step', 'location', 'date', 'time', 'true', 'false'])],
   ['scope', new Set(['row', 'col', 'rowgroup', 'colgroup'])],
-  ['lang', new Set(LANGUAGES)],
+  // Vnútorný text smie byť v ktoromkoľvek jazyku textov „Dnes“ (ADR-0019, bod 8), koreň len v jazyku portálu.
+  // Inner texts may be in any daily text language; the root element only in a portal language.
+  ['lang', new Set(JAZYKY_TEXTOV)],
   ['loading', new Set(['lazy', 'eager'])],
   ['decoding', new Set(['async', 'auto', 'sync'])],
   ['fetchpriority', new Set(['high', 'low', 'auto'])],
@@ -302,6 +305,7 @@ export function checkHtml(html: string, context: HtmlContext): OutputIssueCode[]
 function validValue(meno: string, name: string, value: string, manifest: Manifest): boolean {
   const only = ONLY_ON.get(name);
   if (only && !only.has(meno)) return false;
+  if (name === 'lang' && meno === 'html') return isLanguage(value);
   const allowed = ENUMS.get(name);
   if (allowed) return allowed.has(value);
   const tokens = TOKENS.get(name);

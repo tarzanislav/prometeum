@@ -528,15 +528,16 @@ function meninyDna(ix: Index, d: Den, jazyk: Language, nahlasenia: Nahlasenie[])
 function pamatneDni(ix: Index, d: Den, jazyk: Language): PamatnyDenDna[] {
   const dnes = iso(d);
   const krajina = KRAJINA_JAZYKA[jazyk];
-  const vysledok: PamatnyDenDna[] = [];
+  const vybrane: { readonly den: PamatnyDenDna; readonly vaha: number }[] = [];
   for (const p of zoznam<Extract<Zaznam, { typ: 'pamatny-den' }>>(ix, 'pamatny-den')) {
     if (p.krajina !== krajina && p.krajina !== 'medzinarodny') continue;
     if (!plati(ix, [p.vazba], d, NAROD_JAZYKA[jazyk])) continue;
     const nazov = vJazyku(ix, p.nazov, jazyk, d.rok);
-    if (nazov !== undefined) vysledok.push(record({ id: p.id, krajina: p.krajina, nazov }));
+    if (nazov !== undefined) vybrane.push({ den: record({ id: p.id, krajina: p.krajina, nazov }), vaha: p.vaha ?? 1 });
   }
-  // Najprv krajina jazyka, potom medzinárodné. / The page's country first.
-  return vysledok.sort((a, b) => Number(a.krajina === 'medzinarodny') - Number(b.krajina === 'medzinarodny') || porovnajId(a.id, b.id, dnes));
+  // Štátny sviatok pred ostatnými dňami, potom krajina jazyka, potom medzinárodné. / By weight, then the page's country.
+  const medzinarodny = (den: PamatnyDenDna): number => Number(den.krajina === 'medzinarodny');
+  return vybrane.sort((a, b) => b.vaha - a.vaha || medzinarodny(a.den) - medzinarodny(b.den) || porovnajId(a.den.id, b.den.id, dnes)).map(({ den }) => den);
 }
 
 // --- Pranostiky / Weather lore ---

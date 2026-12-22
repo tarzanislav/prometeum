@@ -13,6 +13,7 @@ export const PAGE_SCHEMA_VERSION = 1;
 export const SECTION_TYPES = Object.freeze([
   'uvod',
   'pas-dnes',
+  'dnes',
   'mriezka',
   'zoznam',
   'zvyraznene',
@@ -125,8 +126,18 @@ export type Icon = (typeof ICONS)[number];
 export const MOTIFS = Object.freeze(['knihy-bublina', 'obalka-list', 'ciapka-kniha', 'pero-papier'] as const);
 export type Motif = (typeof MOTIFS)[number];
 
-/** Denné údaje platformy pre `pas-dnes`; spôsob tlače určí krok 3. / Daily platform data sources. */
-export const DAILY_SOURCES = Object.freeze(['otazka-dna', 'meniny', 'vyrocie-dna', 'citat-dna'] as const);
+/** Denné údaje platformy pre `pas-dnes` a `dnes` (ADR-0019, bod 5). / Daily platform data sources. */
+export const DAILY_SOURCES = Object.freeze([
+  'otazka-dna',
+  'meniny',
+  'vyrocie-dna',
+  'citat-dna',
+  'pamatny-den',
+  'pranostika-dna',
+  'prislovie-dna',
+  'rada-dna',
+  'anekdota-tyzdna',
+] as const);
 export type DailySource = (typeof DAILY_SOURCES)[number];
 
 /** Zdroje dotazov na obsah; vyhodnotí ich tlač cez kontext. / Content query sources, resolved when printing. */
@@ -146,6 +157,8 @@ export const PAGE_LIMITS = Object.freeze({
   items: 12,
   /** vnorenie sekcií (len dvojstĺpec) / section nesting depth */
   nesting: 1,
+  /** zdroje v páse `pas-dnes` – pevné číslo, nie dĺžka DAILY_SOURCES (ADR-0019) / sources in the daily strip */
+  stripSources: 4,
   /** výsledky jedného dotazu / results of one query */
   queryCount: 20,
   /** krátky text: tlačidlo, položka ponuky, štítok / short label */
@@ -251,8 +264,15 @@ export interface IntroSection extends SectionBase {
   readonly podponuka?: readonly LinkItem[];
 }
 
+/** Pás s prvou položkou 1 – 4 denných zdrojov. / A strip with the first item of 1 – 4 daily sources. */
 export interface TodaySection extends SectionBase {
   readonly typ: 'pas-dnes';
+  readonly zdroje: readonly DailySource[];
+}
+
+/** „Dnes v Prometeu“: plné zoznamy 1 – 9 denných zdrojov v poradí. / Full lists of 1 – 9 daily sources in order. */
+export interface DailySection extends SectionBase {
+  readonly typ: 'dnes';
   readonly zdroje: readonly DailySource[];
 }
 
@@ -415,6 +435,7 @@ export interface ColumnsSection extends SectionBase {
 export type Section =
   | IntroSection
   | TodaySection
+  | DailySection
   | GridSection
   | ListSection
   | FeatureSection

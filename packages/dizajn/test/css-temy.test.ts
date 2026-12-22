@@ -177,14 +177,14 @@ describe('CSS témy / theme stylesheet', () => {
   });
 
   it('derives the HTML-relevant choices for the core rendering context', () => {
-    assert.deepEqual({ ...vzhladTemy(lyceum) }, { hlavicka: 'stranka', lista: 'tlmeny', pata: 'tmavy', kategorie: 6 });
+    assert.deepEqual({ ...vzhladTemy(lyceum) }, { hlavicka: 'stranka', lista: 'tlmeny', den: true, pata: 'tmavy', kategorie: 6 });
     assert.ok(Object.isFrozen(vzhladTemy(lyceum)));
     const bez = tema((t) => {
       t['hlavicka'] = { ...t['hlavicka'], povrch: 'tmavy', lista: null };
       t['pata'] = { ...t['pata'], povrch: 'tlmeny' };
       t['kategorie'] = { odtiene: [], sytost: 0.1 };
     });
-    assert.deepEqual({ ...vzhladTemy(bez) }, { hlavicka: 'tmavy', lista: null, pata: 'tlmeny', kategorie: 0 });
+    assert.deepEqual({ ...vzhladTemy(bez) }, { hlavicka: 'tmavy', lista: null, den: false, pata: 'tlmeny', kategorie: 0 });
     overBranu(vytvorCssTemy(bez));
     assert.doesNotMatch(vytvorCssTemy(bez), /kat-0/);
   });
