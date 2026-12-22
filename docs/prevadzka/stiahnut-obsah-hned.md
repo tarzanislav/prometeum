@@ -19,10 +19,9 @@ Kým je portál v stave „pripravujeme“, žiadny obsah z úložiska nepodáva
 2. **Stiahni obsah v správe portálu** a zverejni portál znova. Nová podoba platí do 2 minút.
 3. **Zahoď všetky uložené kópie (asi 10 minút).** Napíš koordinátorovi: „Stiahni obsah hneď, krok 3.“ Pripraví zmenu jediného čísla v súbore `packages/verejna/src/nazov-kese.ts` (`v1` → `v2`) a pošle ti odkaz. Ty ju zlúčiš. Po nasadení sa staré kópie prestanú používať všetky naraz.
 4. **Zmaž súbor z úložiska.** V Cloudflare **R2** → `prometeum-tlac` → priečinok portálu → `o` → súbor s menom z kroku 1 → **Delete**. Až po kroku 2 – inak by stránka odkazovala na chýbajúci obrázok. Staré verzie textov maže správa sama po 7 dňoch; verejne sa k nim nikto nedostane.
-5. **Skontroluj** v anonymnom okne stránku aj adresu obrázka z kroku 1.
+5. **Skontroluj.** Pravidlo z kroku 1 vypni (prepínač, ešte ho nemaž) a v anonymnom okne otvor stránku aj adresu obrázka. Stránka má byť bez obsahu, obrázok má hlásiť 404. Ak je obsah stále vidno, pravidlo hneď zapni a napíš koordinátorovi. Ak je všetko v poriadku, pravidlo zmaž – na incidenty sú len tri.
 6. **Vyhľadávače.** V Google Search Console → **Removals** (Odstránenia) → **New request** vlož adresu stránky aj obrázka.
 7. **Zapíš to** do denníka v [zona.md](zona.md) (kap. 10): dátum, čo sa stalo, čo si urobil. Bez mien a bez samotného obsahu.
-8. **Zruš pravidlo z kroku 1**, keď je krok 5 v poriadku. Pravidlá na incidenty sú len tri.
 
 ## Vypnúť celý portál
 
