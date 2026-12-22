@@ -43,6 +43,16 @@ describe('nové sekcie nepretečú / the added sections do not overflow', () => 
     }
     assert.match(telo('.fakty-cisla .fakt-hodnota'), /--cislo:\s*min\([^;]*cqi\)/);
     assert.match(telo('.moznost > :last-child'), /min-inline-size:\s*0/);
+    // Dlhé tlačidlo nestlačí perex typografického úvodu pod 28 znakov, radšej pôjde pod text. / Buttons wrap below.
+    assert.match(telo('.uvod-typograficky .uvod-text'), /flex-wrap:\s*wrap/);
+    assert.match(telo('.uvod-typograficky .perex'), /flex:\s*1 1 28ch/);
+  });
+});
+
+describe('papier / paper', () => {
+  it('prints the address of the image licence, which a printed link would hide', () => {
+    const tlac = css.slice(css.indexOf('@media print'));
+    assert.match(tlac, /\.dnes-figura figcaption a\[href\^="https:\/\/creativecommons\.org\/"\]::after\s*\{\s*content:\s*" \(" attr\(href\) "\)"/);
   });
 });
 

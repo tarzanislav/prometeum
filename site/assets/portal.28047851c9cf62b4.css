@@ -1673,15 +1673,29 @@
     margin: 0;
   }
 
+  /* Perex a tlačidlá vedľa seba, kým perexu ostane aspoň 28 znakov; dlhé tlačidlo ide pod text.
+     The lead keeps at least 28 characters beside the buttons, otherwise they move below it. */
   @container (min-width: 48rem) {
     .uvod-typograficky .uvod-text {
-      grid-template-columns: minmax(0, 1fr) auto;
+      display: flex;
+      flex-wrap: wrap;
       align-items: end;
+      justify-content: space-between;
     }
 
-    .uvod-typograficky :is(.nadtitulok, h1),
-    .uvod-typograficky .uvod-text::before {
-      grid-column: 1 / -1;
+    /* Vlastný riadok; čiara nad nimi preto ostane tiež sama. / A row of their own, so the rule keeps its row too. */
+    .uvod-typograficky :is(.nadtitulok, h1, .odkaz-hlavicky) {
+      flex: 0 0 100%;
+      min-inline-size: 0;
+    }
+
+    .uvod-typograficky .perex {
+      flex: 1 1 28ch;
+    }
+
+    .uvod-typograficky .tlacidla {
+      flex: 0 1 auto;
+      max-inline-size: 100%;
     }
 
     .uvod-typograficky h1 {
@@ -3878,6 +3892,11 @@
 
     .dnes-nadpis {
       break-after: avoid;
+    }
+
+    /* Na papieri sa odkaz nedá otvoriť – licencia potrebuje adresu slovom. / Paper needs the licence address. */
+    .dnes-figura figcaption a[href^="https://creativecommons.org/"]::after {
+      content: " (" attr(href) ")";
     }
 
     .galeria-znak,
