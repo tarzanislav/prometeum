@@ -401,6 +401,11 @@ const svetlo = (): Json => ({
         { otazka: sk('Čo treba na tieň?'), moznosti: [sk('Svetlo a prekážku'), sk('Len tmu'), sk('Nič')], spravna: 0 },
       ],
     },
+    {
+      typ: 'dnes',
+      nadpis: sk('Dnes v Prometeu'),
+      zdroje: ['meniny', 'pamatny-den', 'vyrocie-dna', 'pranostika-dna', 'prislovie-dna', 'rada-dna', 'citat-dna', 'otazka-dna', 'anekdota-tyzdna'],
+    },
   ],
 });
 
