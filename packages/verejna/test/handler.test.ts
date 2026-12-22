@@ -9,7 +9,7 @@ import registerData from '../../../portaly/register.json' with { type: 'json' };
 import { handle, loadRegistry } from '../src/handler.ts';
 import type { Assets, Context } from '../src/handler.ts';
 import { SECURITY_HEADERS, SECURITY_TXT_CONTENT_TYPE, secure } from '../src/headers.ts';
-import { VSEOBECNE_404, notFoundPage, paragraph, portalPage, serverErrorText } from '../src/pages.ts';
+import { VSEOBECNE_404, notFoundPage, portalPage, serverErrorText } from '../src/pages.ts';
 import { vytlac } from './support/tlac.ts';
 
 const DOMAIN = 'prometeum.app';
@@ -238,7 +238,7 @@ describe('handle() – portals and the generic 404', () => {
     const unknown = await get('https://neznamy.prometeum.app/nic', {}, context(assets));
     assert.equal(await missing.text(), await unknown.text());
     const cached = fakeAssets(() => new Response(null, { status: 304, headers: { ETag: '"1"' } }));
-    const notModified = await get('https://kniznica.prometeum.app/assets/pripravujeme.17618b48be397c0c.css', {}, context(cached));
+    const notModified = await get('https://kniznica.prometeum.app/assets/pripravujeme.8cd65e44aa038371.css', {}, context(cached));
     assert.equal(notModified.status, 304);
     assertSecurityHeaders(notModified);
   });
@@ -283,7 +283,8 @@ describe('site/_headers = headers.ts (ADR-0013, ADR-0016 bod 10)', () => {
 });
 
 describe('handle() – fail-safe', () => {
-  it('answers any exception with a generic 500 and no technical details', async () => {
+  it('answers any exception with a generic 500 and no technical details', async (t) => {
+    t.mock.method(console, 'error', () => undefined);
     const assets = fakeAssets(() => Promise.reject(new Error('secret internal detail')));
     const response = await get('https://prometeum.app/', {}, context(assets));
     assert.equal(response.status, 500);
@@ -299,7 +300,21 @@ describe('handle() – fail-safe', () => {
     assert.equal(head.body, null);
   });
 
-  it('answers with 500 when the asset response cannot be copied', async () => {
+  // V-2: neočakávanú chybu vidno v záznamoch, ale len ako kód. / An unexpected error is logged, as a code only.
+  it('logs an unexpected exception as a bare code – no message, stack, address or header', async (t) => {
+    const log = t.mock.method(console, 'error', () => undefined);
+    const ostatne = (['log', 'warn', 'info', 'debug', 'trace'] as const).map((uroven) => t.mock.method(console, uroven, () => undefined));
+    const assets = fakeAssets((request) => Promise.reject(new Error(`tajne ${request.url} ${request.headers.get('Cookie')}`)));
+    for (const method of ['GET', 'HEAD']) {
+      const response = await get('https://prometeum.app/cesta?heslo=x', { method, headers: { Cookie: 'relacia=1', 'User-Agent': 'meno' } }, context(assets));
+      assert.equal(response.status, 500);
+    }
+    assert.deepEqual(log.mock.calls.map((call) => call.arguments), [['verejna: 500'], ['verejna: 500']]);
+    for (const { mock: m } of ostatne) assert.equal(m.callCount(), 0);
+  });
+
+  it('answers with 500 when the asset response cannot be copied', async (t) => {
+    t.mock.method(console, 'error', () => undefined);
     const broken = fakeAssets(() => ({ status: 200, headers: null }) as unknown as Response);
     const response = await get('https://prometeum.app/', {}, context(broken));
     assert.equal(response.status, 500);
@@ -315,16 +330,11 @@ describe('pages', () => {
     assertSafeHtml(notFoundPage('cs', DOMAIN));
   });
 
-  it('renders the content through the block renderer and the heading as plain text', () => {
+  it('renders the content as one paragraph and the heading as plain text', () => {
     const html = notFoundPage('sk', DOMAIN);
     assert.ok(html.includes('<p>Táto adresa neexistuje alebo bola presunutá.</p>'));
-    assert.equal(paragraph('sk', 'Ide o test.').blocks.length, 1);
     const forged = { ...registry.portals[0], name: { sk: 'Ide o test' } } as Portal;
     assert.ok(portalPage(forged, 'sk', DOMAIN).includes('<h1>Ide o test</h1>'), 'headings are plain escaped text');
-  });
-
-  it('refuses content the block model rejects', () => {
-    assert.throws(() => paragraph('en', 'a\u202eb'), /Invalid page content/);
   });
 
   // Všeobecná 404 sa skladá raz na izolát, jazyk a doménu (Laboratórium). / Composed once per isolate and language.

@@ -132,6 +132,12 @@ describe('zakázané cesty / forbidden paths (P0-8)', () => {
     ['packages/jadro/.npmrc', /patria len do pnpm-workspace\.yaml/],
     ['.yarnrc.yml', /patria len do pnpm-workspace\.yaml/],
     ['packages/jadro/binding.gyp', /node-gyp/],
+    // Iní správcovia balíkov kdekoľvek (O-4); súbory s bodkou zachytí biely zoznam. / Other package managers, anywhere.
+    ...['yarn.lock', 'package-lock.json', 'npm-shrinkwrap.json', 'bun.lock', 'bun.lockb', 'bunfig.toml', 'deno.json', 'deno.jsonc', 'deno.lock'].flatMap((meno) => [
+      [meno, /iného správcu balíkov/], [`packages/jadro/${meno}`, /iného správcu balíkov/], [`docs/x/${meno[0].toUpperCase()}${meno.slice(1)}`, /iného správcu balíkov/],
+    ]),
+    ['.yarnrc', /patria len do pnpm-workspace\.yaml/],
+    ...['.yarnrc.json', 'packages/jadro/.yarnrc.cjs', '.pnp.cjs', '.pnp.loader.mjs', 'packages/jadro/.pnp.data.json', '.yarn/releases/yarn.cjs', 'site/.well-known/.pnp.cjs'].map((cesta) => [cesta, /mimo bieleho zoznamu/]),
     // Kľúče a premenné prostredia (K3-N11).
     ['docs/kluc.pem', /súbor s kľúčom/],
     ['docs/Kluc.PEM', /súbor s kľúčom/],
@@ -198,8 +204,20 @@ describe('site/ – presný zoznam súborov / file allowlist (K3-N6)', () => {
         await copyFile(join(root, f), join(tmp, f));
       }
       const run = () => spawnSync(process.execPath, [join(tmp, 'scripts', 'check-site.mjs')], { cwd: tmp, encoding: 'utf8' });
+      // Údaje, ktoré ešte len doplní vlastník, sa v kópii vyplnia. / Fill the owner's placeholders in the copy.
+      for (const f of files.filter((x) => x.endsWith('.html'))) {
+        await writeFile(join(tmp, f), (await readFile(join(tmp, f), 'utf8')).replace(/\[[^[\]]*\]/g, 'Vyplnené'));
+      }
       const ok = run();
       assert.equal(ok.status, 0, ok.stderr);
+      // Zástupný text a chýbajúca stránka z päty portálov (audit V2). / A placeholder and a missing footer page.
+      const ochrana = join(tmp, 'site', 'ochrana-udajov', 'index.html');
+      await writeFile(ochrana, (await readFile(ochrana, 'utf8')).replace('Vyplnené', '[PREVÁDZKOVATEĽ]').replace('</main>', '<p>[PREVÁDZKOVATEĽ]</p></main>'));
+      await rm(join(tmp, 'site', 'en', 'nahlasit-chybu', 'index.html'));
+      const nevyplnene = run();
+      assert.equal(nevyplnene.status, 1);
+      assert.match(nevyplnene.stderr, /ochrana-udajov\/index\.html: zástupný text \[PREVÁDZKOVATEĽ\]/);
+      assert.match(nevyplnene.stderr, /Chýba jazyková verzia en: site\/en\/nahlasit-chybu\/index\.html/);
       await writeFile(join(tmp, 'site', 'zaznam.log'), 'x\n');
       await writeFile(join(tmp, 'site', '_redirects'), '/* https://evil.example/:splat 302\n');
       const bad = run();
@@ -501,7 +519,7 @@ describe('GitHub workflowy (P2-2)', () => {
     '      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1',
     '        with:',
     '          persist-credentials: false',
-    '      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0',
+    '      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0',
     '        with:',
     '          node-version: 24.22.3',
     '          package-manager-cache: false',
@@ -918,11 +936,13 @@ describe('scripts/check-policy.mjs volá nové kontroly / wiring', () => {
       // Skripty po balíkoch (L-I2): „lab“ len v laboratóriu, „generuj“ len v dizajne. / Scripts are per package.
       await edit('packages/jadro/package.json', '"scripts": {', '"scripts": {\n    "lab": "node x.mjs",\n    "nasadenie": "node x.mjs",');
       await edit('package.json', '"scripts": {', '"scripts": {\n    "generuj": "node x.mjs",');
+      await edit('packages/tlac/package.json', '"typecheck": "tsc', '"typecheck": "true # tsc'); // O-1: meno sedí, text nie
       // Revízia Fable, krok 3 (N3 – N6, N10, N11, N14, N15) a krok 1 (N8): každé nové pravidlo je naozaj zapojené.
       await edit('package.json', '"wrangler": "4.167.0"', '"wrangler": "git+https://evil.example/wrangler.git"');
       await edit('pnpm-lock.yaml', "  '@cloudflare/kv-asset-handler@0.5.1':\n    resolution: {integrity:", "  '@cloudflare/kv-asset-handler@0.5.1':\n    resolution: {tarball: x, integrity:");
       await edit('packages/jadro/tsconfig.json', '"include"', '"compilerOptions": { "l\\u0069b": ["dom"] },\n  "include"');
       await edit('.github/dependabot.yml', 'interval: weekly', 'interval: daily');
+      await writeFile(join(tmp, 'packages', 'jadro', 'package-lock.json'), '{}\n'); // O-4
       await writeFile(join(tmp, 'packages', 'jadro', 'pnpm-workspace.yaml'), 'pnpmfile: hak.cjs\n');
       await mkdir(join(tmp, 'packages', 'zly'));
       await writeFile(join(tmp, 'packages', 'zly', 'package.yaml'), 'name: zly\n');
@@ -931,6 +951,7 @@ describe('scripts/check-policy.mjs volá nové kontroly / wiring', () => {
       await writeFile(join(tmp, 'docs', 'poznamka.md'), `riadok\n${['ghp', 'a1B2'.repeat(9)].join('_')}\n`);
       await writeFile(join(tmp, 'packages', 'tlac', 'src', 'kes.ts'), "export const k = 'prometeum-' + 'tlac-v1';\n");
       await writeFile(join(tmp, 'packages', 'jadro', 'src', 'prezyvka.ts'), "export const x = (d: any): void => { d['inner' + 'HTML'] = 'x'; };\n");
+      await writeFile(join(tmp, 'packages', 'dizajn', 'src', 'nacitaj.ts'), "export const x = (u: string): Promise<unknown> => import(u);\n"); // O-3
       // Obchádzky lexera z 2. kola (R2-N1): eval za regexom s „/*“ po ++, -- a default a eval cez escape v mene.
       const obchadzky = {
         pp: "export const n = ++/[/*]/.lastIndex; export const x = eval('1'); /* */\n",
@@ -976,6 +997,7 @@ describe('scripts/check-policy.mjs volá nové kontroly / wiring', () => {
         /packages\/jadro\/package\.json: skript „nasadenie“ nie je v zozname povolených/,
         /packages\/jadro\/package\.json: skript „lab“ nie je v zozname povolených pre tento balík/,
         /- package\.json: skript „generuj“ nie je v zozname povolených pre tento balík/,
+        /packages\/tlac\/package\.json: skript „typecheck“ sa líši od schváleného textu/,
         /obchadzka-pp\.ts:\d+: zakázané API/,
         /obchadzka-mm\.ts:\d+: zakázané API/,
         /obchadzka-default\.ts:\d+: zakázané API/,
@@ -986,9 +1008,11 @@ describe('scripts/check-policy.mjs volá nové kontroly / wiring', () => {
         /obchadzka-r3-15\.ts:\d+: zakázané API/,
         /- package\.json(?: \(pracovná kópia\))?: závislosť „wrangler“ musí mať presnú verziu z registra/,
         /pnpm-lock\.yaml \(pracovná kópia\):\d+: tarball: .* je zakázaný/,
+        /pnpm-lock\.yaml \(pracovná kópia\): súbor sa líši od schváleného/,
         /packages\/jadro\/tsconfig\.json \(pracovná kópia\): compilerOptions\.lib: balík jadro pozná len ECMAScript/,
         /\.github\/dependabot\.yml \(pracovná kópia\):\d+: „ +interval: daily“ sa líši/,
         /packages\/jadro\/pnpm-workspace\.yaml: zakázaná cesta – pnpm-workspace\.yaml smie byť len v koreni/,
+        /packages\/jadro\/package-lock\.json: zakázaná cesta – súbor iného správcu balíkov/,
         /packages\/zly\/package\.yaml: zakázaná cesta – manifest balíka/,
         /packages\/zly: chýba package\.json/,
         /site\/_redirects: zakázaný súbor/,
@@ -996,6 +1020,7 @@ describe('scripts/check-policy.mjs volá nové kontroly / wiring', () => {
         /docs\/poznamka\.md:2: vyzerá ako tajomstvo \(token GitHubu\)/,
         /packages\/tlac\/src\/kes\.ts: cache „prometeum-tlac-…“ smie použiť len verejný Worker/,
         /packages\/jadro\/src\/prezyvka\.ts:1: zakázané API – innerHTML/,
+        /packages\/dizajn\/src\/nacitaj\.ts:1: zakázané API – dynamický import\(\)/,
       ]) {
         assert.match(bad.stderr, pattern);
       }

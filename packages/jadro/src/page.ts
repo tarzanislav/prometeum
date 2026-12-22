@@ -1,21 +1,26 @@
 // Šablóna stránky v1 (ADR-0013): kostra dočasných stránok verejnej časti – zástupná stránka portálu a všeobecná 404.
-// Celá sa skladá cez HtmlWriter.page() (zoznam povolených značiek a atribútov, každá hodnota escapovaná); obsah
-// stránky je overený blokový dokument, ktorý vykreslí renderer (ADR-0001, ADR-0002). Bez skriptov, vložených štýlov
-// a cudzích zdrojov – štýl a ikona sú zo stránky „pripravujeme“ na tom istom pôvode.
-// Page template v1: the shell is written through HtmlWriter.page(), the content is a validated block document.
-import { writeDocument } from './blocks/document.ts';
-import type { ContentDocument } from './blocks/model.ts';
+// Celá sa skladá cez HtmlWriter.page() (zoznam povolených značiek a atribútov, každá hodnota escapovaná); obsah je
+// jeden odsek textu z katalógu textov. Blokový dokument tu zámerne nie je: s ním by sa do verejného Workera pribalil
+// celý vykresľovač článkov (štvrtina balíka, audit S1). Bez skriptov, vložených štýlov a cudzích zdrojov – štýl a ikona
+// sú zo stránky „pripravujeme“ na tom istom pôvode.
+// Page template v1: everything is written through HtmlWriter.page(); the content is one paragraph of catalog text, so
+// the block renderer stays out of the public Worker bundle.
 import { HtmlWriter } from './html.ts';
+import { isLanguage } from './languages.ts';
+import type { Language } from './languages.ts';
 import { message } from './messages.ts';
 import { normalizeHost } from './portals/host.ts';
+import { typesetText } from './typography.ts';
 
 /** Štýl a ikona stránky „pripravujeme“ (site/). / Stylesheet and icon of the coming-soon page. */
-const STYLESHEET = '/assets/pripravujeme.17618b48be397c0c.css';
+const STYLESHEET = '/assets/pripravujeme.8cd65e44aa038371.css';
 const ICON = '/favicon.svg';
 
 export interface PageOptions {
-  /** Obsah stránky z parseDocument(); jeho jazyk je jazyk stránky. / Content from parseDocument(); sets the language. */
-  readonly content: ContentDocument;
+  /** Jazyk stránky. / The page language. */
+  readonly language: Language;
+  /** Jediný odsek obsahu – obyčajný text. / The only content paragraph, plain text. */
+  readonly text: string;
   /** Text v <title>. / The <title> text. */
   readonly title: string;
   /** Text v <h1>. / The <h1> text. */
@@ -31,15 +36,13 @@ export interface PageOptions {
 }
 
 /**
- * Vykreslí celý dokument HTML. Neoverený obsah (RenderError) alebo neplatná doména (Error) znamená výnimku,
- * nikdy čiastočnú stránku. / Renders a whole HTML document; throws instead of emitting anything doubtful.
+ * Vykreslí celý dokument HTML. Neznámy jazyk alebo neplatná doména znamená výnimku, nikdy čiastočnú
+ * stránku. / Renders a whole HTML document; throws instead of emitting anything doubtful.
  */
 export function renderPage(options: PageOptions): string {
-  const { content, domain } = options;
+  const { language, domain } = options;
+  if (!isLanguage(language)) throw new Error('renderPage: invalid language');
   if (normalizeHost(domain) !== domain) throw new Error('renderPage: invalid domain');
-  // Najprv obsah – ak nie je overený, stránka sa ani nezačne skladať. / Content first: unparsed content stops here.
-  const body = writeDocument(content);
-  const language = content.language;
   const year = String(options.year ?? new Date().getUTCFullYear());
   const out = HtmlWriter.page();
   const line = (): void => out.text('\n');
@@ -91,7 +94,9 @@ export function renderPage(options: PageOptions): string {
     out.close('p');
     line();
   }
-  out.append(body);
+  out.open('p');
+  out.text(typesetText(language, options.text));
+  out.close('p');
   line();
   out.close('main');
   line();

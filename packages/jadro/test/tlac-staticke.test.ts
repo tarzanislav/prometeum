@@ -9,8 +9,8 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { LINEARNE, pomerRastu } from './support/cas.ts';
 import {
-  ROBOTS_TXT, checkAssetName, checkCsp, checkHeadersFile, checkSecurityTxt, checkStaticCss, checkStaticHtml, forbiddenCspSource,
-  hasHreflang, parseDocument, parseHeadersFile, renderPage, structureSignature,
+  ROBOTS_TXT, checkAssetName, checkCsp, checkHeadersFile, checkPlaceholders, checkSecurityTxt, checkStaticCss, checkStaticHtml, forbiddenCspSource,
+  hasHreflang, parseHeadersFile, renderPage, structureSignature,
 } from '../src/index.ts';
 
 const site = fileURLToPath(new URL('../../../site/', import.meta.url));
@@ -182,6 +182,23 @@ describe('static HTML', () => {
     for (const [body, message] of cases) assert.ok(errors(page(body)).some((e) => e.includes(message)), `${body} → ${message}: ${JSON.stringify(errors(page(body)))}`);
   });
 
+  it('reports every bracketed placeholder once, even unpaired or in an attribute', () => {
+    assert.deepEqual(checkPlaceholders('x.html', page('<p>Text (v zátvorke)</p>')), []);
+    const chyby = checkPlaceholders('x.html', page('<a href="mailto:[E-MAIL]">[E-MAIL]</a> [PREVÁDZKOVATEĽ]'));
+    assert.deepEqual(chyby.map((e) => /\[[^\]]+\]/.exec(e)?.[0]), ['[E-MAIL]', '[PREVÁDZKOVATEĽ]']);
+    assert.ok(checkPlaceholders('x.html', 'a [bez konca\nb').some((e) => e.includes('[bez konca')));
+    assert.equal(checkPlaceholders('x.html', 'a ] b').length, 1);
+    // Entity, iné zátvorky a meno údaja bez zátvoriek (Strážca P-8). / References, other brackets, bare item names.
+    for (const text of [
+      '&#91;LEHOTA&#93;', '&#x5b;LEHOTA&#X5D;', '&#0091LEHOTA&#93', '&lsqb;LEHOTA&rsqb;', '&lbrack;x&rbrack;', '&lcub;x&rcub;', '［LEHOTA］', '{LEHOTA}', '｛x｝', '⟦x⟧', '【x】',
+      'do LEHOTA od', '<dd>PREVÁDZKOVATEĽ</dd>', '<dd>PREVÁDZKOVATEĽ</dd>'.normalize('NFD'), '&#76;EHOTA',
+    ]) assert.equal(checkPlaceholders('x.html', page(`<p>${text}</p>`)).length, 1, text);
+    assert.deepEqual(checkPlaceholders('x.html', page('<p>„Citát“ ‚x‘ (čl.&nbsp;6), Lehota a prevádzkovateľ &#40;x&#41; &#99999999;</p>')), []);
+    for (const znak of ['[', '&#', '&#9', '&lsqb', '[a']) {
+      assert.ok(pomerRastu((n) => znak.repeat(n), (t) => checkPlaceholders('x.html', t), 20_000) < LINEARNE, znak);
+    }
+  });
+
   it('requires a known lang and a non-empty title', () => {
     assert.ok(errors(page('').replace(' lang="sk"', '')).some((e) => e.includes('atribút lang')));
     assert.ok(errors(page('').replace(' lang="sk"', ' lang="de"')).some((e) => e.includes('atribút lang')));
@@ -252,9 +269,7 @@ describe('site/assets/ – hashed names and static CSS (ADR-0016, bod 9)', () =>
     const dir = join(site, 'assets');
     const names = await readdir(dir);
     const assets = new Set(names.map((name) => `/assets/${name}`));
-    const parsed = parseDocument({ schema: 1, language: 'sk', blocks: [{ id: 'a', type: 'paragraph', content: [{ type: 'text', text: 'x' }] }] });
-    assert.ok(parsed.ok);
-    const html = renderPage({ content: parsed.document, title: 'x', heading: 'x', domain: 'prometeum.app', noindex: true });
+    const html = renderPage({ language: 'sk', text: 'x', title: 'x', heading: 'x', domain: 'prometeum.app', noindex: true });
     assert.deepEqual(checkStaticHtml('renderPage', html, assets), []);
     const links = [...html.matchAll(/href="(\/assets\/[^"]+)"/g)].map((match) => match[1] ?? '');
     assert.ok(links.length > 0);
