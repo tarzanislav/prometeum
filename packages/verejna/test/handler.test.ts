@@ -283,7 +283,8 @@ describe('site/_headers = headers.ts (ADR-0013, ADR-0016 bod 10)', () => {
 });
 
 describe('handle() – fail-safe', () => {
-  it('answers any exception with a generic 500 and no technical details', async () => {
+  it('answers any exception with a generic 500 and no technical details', async (t) => {
+    t.mock.method(console, 'error', () => undefined);
     const assets = fakeAssets(() => Promise.reject(new Error('secret internal detail')));
     const response = await get('https://prometeum.app/', {}, context(assets));
     assert.equal(response.status, 500);
@@ -299,7 +300,21 @@ describe('handle() – fail-safe', () => {
     assert.equal(head.body, null);
   });
 
-  it('answers with 500 when the asset response cannot be copied', async () => {
+  // V-2: neočakávanú chybu vidno v záznamoch, ale len ako kód. / An unexpected error is logged, as a code only.
+  it('logs an unexpected exception as a bare code – no message, stack, address or header', async (t) => {
+    const log = t.mock.method(console, 'error', () => undefined);
+    const ostatne = (['log', 'warn', 'info', 'debug', 'trace'] as const).map((uroven) => t.mock.method(console, uroven, () => undefined));
+    const assets = fakeAssets((request) => Promise.reject(new Error(`tajne ${request.url} ${request.headers.get('Cookie')}`)));
+    for (const method of ['GET', 'HEAD']) {
+      const response = await get('https://prometeum.app/cesta?heslo=x', { method, headers: { Cookie: 'relacia=1', 'User-Agent': 'meno' } }, context(assets));
+      assert.equal(response.status, 500);
+    }
+    assert.deepEqual(log.mock.calls.map((call) => call.arguments), [['verejna: 500'], ['verejna: 500']]);
+    for (const { mock: m } of ostatne) assert.equal(m.callCount(), 0);
+  });
+
+  it('answers with 500 when the asset response cannot be copied', async (t) => {
+    t.mock.method(console, 'error', () => undefined);
     const broken = fakeAssets(() => ({ status: 200, headers: null }) as unknown as Response);
     const response = await get('https://prometeum.app/', {}, context(broken));
     assert.equal(response.status, 500);
