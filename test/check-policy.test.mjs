@@ -263,7 +263,8 @@ describe('čítač JSONC / JSONC reader', () => {
     const verejna = parseJsonc(await read('packages/verejna/wrangler.jsonc'));
     assert.equal(verejna.name, 'prometeum-verejna');
     assert.deepEqual(verejna.assets.run_worker_first, ['/*', '!/assets/*', '!/favicon.svg']);
-    assert.deepEqual(verejna.r2_buckets, [{ binding: 'ZVEREJNENE', bucket_name: 'prometeum-tlac', jurisdiction: 'eu' }]);
+    assert.deepEqual(verejna.services, [{ binding: 'CITAC', service: 'prometeum-citac' }]);
+    assert.equal(Object.hasOwn(verejna, 'r2_buckets'), false);
     assert.deepEqual(verejna.limits, { cpu_ms: 50 });
     assert.equal(parseJsonc(await read('wrangler.jsonc')).workers_dev, false);
   });
@@ -339,7 +340,7 @@ describe('wrangler.jsonc (P0-6)', () => {
   });
 
   it('neznámy kľúč najvyššej úrovne / unknown top-level key', async () => {
-    for (const key of ['env', 'kv_namespaces', 'd1_databases', 'services', 'compatibility_flags']) {
+    for (const key of ['env', 'kv_namespaces', 'd1_databases', 'r2_buckets', 'compatibility_flags']) {
       expectError(await variant(VEREJNA, (c) => { c[key] = []; }), new RegExp(`neznámy kľúč „${key}“`), key);
     }
     // Brána ostáva statická: bez kódu, premenných a R2 (ADR-0013).
@@ -434,10 +435,10 @@ describe('wrangler.jsonc (P0-6)', () => {
     expectError(await variant(VEREJNA, (c) => { c.vars = null; }), /vars musí byť objekt/, 'null');
   });
 
-  it('R2 len ZVEREJNENE → prometeum-tlac v EÚ', async () => {
+  it('R2 len ZVEREJNENE → prometeum-tlac v EÚ a len v čítači', async () => {
+    const CITAC = 'packages/citac/wrangler.jsonc';
     const ok = { binding: 'ZVEREJNENE', bucket_name: 'prometeum-tlac', jurisdiction: 'eu' };
-    assert.deepEqual(await variant(VEREJNA, (c) => { c.r2_buckets = [ok]; }), []);
-    assert.deepEqual(await variant(VEREJNA, (c) => { c.r2_buckets = []; }), []);
+    assert.deepEqual(await variant(CITAC, (c) => { c.r2_buckets = [ok]; }), []);
     const bad = [
       { ...ok, bucket_name: 'prometeum-koncepty' },
       { ...ok, binding: 'KONCEPTY' },
@@ -445,11 +446,24 @@ describe('wrangler.jsonc (P0-6)', () => {
       { ...ok, preview_bucket_name: 'x' },
     ];
     for (const b of bad) {
-      expectError(await variant(VEREJNA, (c) => { c.r2_buckets = [b]; }), /väzba R2 č\. 1 nie je povolená/, JSON.stringify(b));
+      expectError(await variant(CITAC, (c) => { c.r2_buckets = [b]; }), /väzba R2 č\. 1 nie je povolená/, JSON.stringify(b));
     }
-    expectError(await variant(VEREJNA, (c) => { c.r2_buckets = [ok, ok]; }), /väzba R2 č\. 2 nie je povolená/, 'dvakrát');
-    expectError(await variant(VEREJNA, (c) => { c.r2_buckets = ok; }), /r2_buckets musí byť zoznam/, 'tvar');
-    expectError(await variant(VEREJNA, (c) => { c.r2_buckets = null; }), /r2_buckets musí byť zoznam/, 'null');
+    expectError(await variant(CITAC, (c) => { c.r2_buckets = [ok, ok]; }), /väzba R2 č\. 2 nie je povolená/, 'dvakrát');
+    expectError(await variant(CITAC, (c) => { c.r2_buckets = ok; }), /r2_buckets musí byť zoznam/, 'tvar');
+    expectError(await variant(CITAC, (c) => { c.r2_buckets = null; }), /r2_buckets musí byť zoznam/, 'null');
+    // Jediný držiteľ väzby; ani prázdny zoznam inde. / A single holder of the binding; not even an empty list elsewhere.
+    for (const file of WRANGLER_FILES.filter((f) => f !== CITAC)) {
+      assert.equal(Object.hasOwn(parseJsonc(await read(file)), 'r2_buckets'), false, file);
+      for (const r2 of [[ok], []]) expectError(await variant(file, (c) => { c.r2_buckets = r2; }), /väzbu R2 smie mať len čítač packages\/citac/, file);
+    }
+  });
+
+  it('služba vo verejnom Workeri presne CITAC → prometeum-citac', async () => {
+    const ok = { binding: 'CITAC', service: 'prometeum-citac' };
+    for (const services of [undefined, [], [{ ...ok, service: 'prometeum-verejna' }], [{ ...ok, binding: 'SLUZBA' }], [{ ...ok, entrypoint: 'Iny' }], [ok, { binding: 'KLUCE', service: 'prometeum-kluce' }], ok]) {
+      expectError(await variant(VEREJNA, (c) => { c.services = services; }), /services musí byť presne/, JSON.stringify(services));
+    }
+    expectError(await variant(ROOT, (c) => { c.services = [ok]; }), /neznámy kľúč „services“/, 'brána');
   });
 
   // K1-N6: chyby sa zapisujú, záznam o každej požiadavke (s adresou) a trasovanie nie. / Errors yes, request logs no.

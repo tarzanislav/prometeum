@@ -319,7 +319,6 @@ export const WRANGLER_PROFILES = Object.freeze({
     routes: [undefined, [{ pattern: 'prometeum.app', custom_domain: true }]],
     runWorkerFirst: [undefined],
     vars: [],
-    r2: [],
     limits: [undefined],
   },
   // Čítač R2 (ADR-0016, bod 8): bez adresy, statických súborov, premenných a iných väzieb; volá ho len väzba služby.
@@ -337,19 +336,19 @@ export const WRANGLER_PROFILES = Object.freeze({
     limits: [{ cpu_ms: 50 }],
     observability: OBSERVABILITY,
   },
-  // Verejný Worker: dnes run_worker_first: true; krok 3 podá statiku bez Workera (P0-5), číta tlač z R2 (ADR-0016)
-  // a dostane limit CPU (P0-11).
+  // Verejný Worker: dnes run_worker_first: true; krok 3 podá statiku bez Workera (P0-5) a dostane limit CPU (P0-11).
+  // Tlač číta len cez čítač, väzbu na úložisko nemá (ADR-0016, bod 8). / No storage binding, only the reader service.
   'packages/verejna/wrangler.jsonc': {
     name: 'prometeum-verejna',
     // Pripnutý vstup: kontrola „R2 len na čítanie“ (T34) číta len src/ – vstup inde by ju obišiel (Strážca S2).
     main: 'src/index.ts',
     directory: '../../site',
-    keys: [...PUBLIC_KEYS, 'main', 'vars', 'r2_buckets', 'limits', 'observability'],
+    keys: [...PUBLIC_KEYS, 'main', 'vars', 'services', 'limits', 'observability'],
     assets: [...ASSETS_KEYS, 'run_worker_first'],
     routes: [[{ pattern: '*.prometeum.app/*', zone_name: 'prometeum.app' }]],
     runWorkerFirst: [true, ['/*', '!/assets/*', '!/favicon.svg']],
     vars: ['PLATFORM_DOMAIN'],
-    r2: [PRINTED_BUCKET],
+    services: [{ binding: 'CITAC', service: 'prometeum-citac' }],
     limits: [undefined, { cpu_ms: 50 }],
     observability: OBSERVABILITY,
   },
@@ -421,7 +420,9 @@ export function checkWrangler(input, file, label = file) {
       if (!profile.vars.includes(k) || typeof v !== 'string') fail(`premenná „${k}“ nie je povolená (len ${profile.vars.join(', ')} ako reťazec)`);
     }
   }
-  const r2 = profile.keys.includes('r2_buckets') ? own(cfg, 'r2_buckets', []) : [];
+  if (profile.services && !same(profile.services, own(cfg, 'services'))) fail(`services musí byť presne ${JSON.stringify(profile.services)}`);
+  if (!profile.r2 && Object.hasOwn(cfg, 'r2_buckets')) fail('väzbu R2 smie mať len čítač packages/citac (ADR-0016, bod 8)');
+  const r2 = profile.r2 ? own(cfg, 'r2_buckets', []) : [];
   if (!Array.isArray(r2)) fail('r2_buckets musí byť zoznam');
   else {
     r2.forEach((b, i) => {

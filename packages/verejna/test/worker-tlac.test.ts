@@ -1,8 +1,8 @@
 // Integračný test tlače a podávania vo workerd (ADR-0016, bod 12 b): ovládač vytlačí skutočným rendererom ukážku
 // ukazky/kniznica a vlastné malé testovacie dáta druhého portálu (galeria), test nimi naplní lokálne R2 (Miniflare, cez
-// getWorker().getEnv()) a skutočný Worker s produkčnou konfiguráciou (väzby, assets, run_worker_first, Cache API)
-// a testovacím registrom ich podáva. Produkčný portaly/register.json ostáva „preparing“. Bez siete.
-// Integration test in workerd: the library sample and a second test portal, printed and served by the real Worker.
+// čítač – verejný Worker väzbu R2 nemá) a oba skutočné Workery s produkčnou konfiguráciou (väzba služby, assets,
+// run_worker_first, Cache API) a testovacím registrom ich podávajú. Produkčný portaly/register.json ostáva „preparing“.
+// Bez siete. Integration test in workerd: printed portals served by the real public Worker through the real reader.
 import assert from 'node:assert/strict';
 import { readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -21,9 +21,17 @@ process.env['WRANGLER_SEND_METRICS'] = 'false';
 // Čítač JSONC politiky (ADR-0018) – ten istý, ktorým CI kontroluje wrangler.jsonc. / The policy's JSONC reader.
 const { parseJsonc } = (await import(String(new URL('../../../scripts/retazec.mjs', import.meta.url)))) as { parseJsonc(text: string): unknown };
 const verejna = fileURLToPath(new URL('../', import.meta.url));
-const produkcna = parseJsonc(await readFile(join(verejna, 'wrangler.jsonc'), 'utf8')) as Record<string, unknown>;
-const { $schema: _schema, ...config } = produkcna;
-const server = createTestHarness({ root: verejna, workers: [{ config: { ...config, main: 'test/support/worker-tlac.mjs' } }] });
+async function produkcna(balik: string): Promise<Record<string, unknown>> {
+  const { $schema: _schema, ...config } = parseJsonc(await readFile(join(verejna, '..', balik, 'wrangler.jsonc'), 'utf8')) as Record<string, unknown>;
+  return config;
+}
+const server = createTestHarness({
+  root: verejna,
+  workers: [
+    { config: { ...(await produkcna('verejna')), main: 'test/support/worker-tlac.mjs' } },
+    { config: { ...(await produkcna('citac')), main: 'test/support/citac-porucha.mjs' } },
+  ],
+});
 const koren = await docasnyPriecinok(['galeria']);
 const UKAZKA = fileURLToPath(new URL('../../../ukazky/kniznica/', import.meta.url));
 
@@ -46,7 +54,7 @@ before(async () => {
   await server.listen();
   const register = join(koren, 'register.json');
   await writeFile(register, JSON.stringify(testovaciRegister()));
-  const env = (await server.getWorker().getEnv()) as { ZVEREJNENE: R2 };
+  const env = (await server.getWorker('prometeum-citac').getEnv()) as { ZVEREJNENE: R2 };
   for (const [slug, vstup] of [['kniznica', UKAZKA], ['galeria', join(koren, 'vstup', 'galeria')]] as const) {
     const vystup = join(koren, `vystup-${slug}`);
     // Predvolené hodnoty: skutočný renderer, vytvorCssTemy, vzhladTemy, ASSETS. / The real defaults.
@@ -55,10 +63,13 @@ before(async () => {
     for (const key of await subory(vystup)) await env.ZVEREJNENE.put(key, new Uint8Array(await readFile(join(vystup, key))));
     manifesty[slug] = JSON.parse(await readFile(join(vystup, slug, 'manifest.json'), 'utf8'));
     if (slug !== 'kniznica') continue;
-    // Portál „odchod“: kópia knižnice, ktorú pred testom odchodu nikto nečítal. / An unread copy for the V-1 test.
+    // Portál „odchod“: kópia knižnice, ktorú pred testom odchodu nikto nečítal; „pretrhnuty“ potrebuje len manifest.
+    // An unread copy for the V-1 test; the broken-stream portal needs a manifest only.
     for (const key of await subory(join(vystup, slug))) {
       const bajty = await readFile(join(vystup, slug, key));
-      await env.ZVEREJNENE.put(`odchod/${key}`, new Uint8Array(key === 'manifest.json' ? Buffer.from(bajty.toString('utf8').replace('"portal":"kniznica"', '"portal":"odchod"')) : bajty));
+      const manifest = (portal: string): Uint8Array => Buffer.from(bajty.toString('utf8').replace('"portal":"kniznica"', `"portal":"${portal}"`));
+      await env.ZVEREJNENE.put(`odchod/${key}`, new Uint8Array(key === 'manifest.json' ? manifest('odchod') : bajty));
+      if (key === 'manifest.json') await env.ZVEREJNENE.put(`pretrhnuty/${key}`, new Uint8Array(manifest('pretrhnuty')));
     }
   }
 });
@@ -78,6 +89,12 @@ interface Result {
 async function get(url: string, init: { method?: string; headers?: Record<string, string> } = {}): Promise<Result> {
   const response = await server.fetch(url, { ...init, redirect: 'manual' });
   return { status: response.status, headers: response.headers as unknown as Headers, body: await response.text() };
+}
+
+/** Čo čítač čítal z úložiska (support/citac-porucha.mjs). / What the reader read from the storage. */
+async function citac(): Promise<{ citania: Record<string, number>; zrusene: number }> {
+  const sluzba = (await server.getWorker('prometeum-citac').getExport()) as unknown as { stav(): Promise<{ citania: Record<string, number>; zrusene: number }> };
+  return sluzba.stav();
 }
 
 function assertSecurityHeaders(result: Result, label: string): void {
@@ -160,11 +177,12 @@ describe('printed portals in workerd (Miniflare R2 filled by the print driver)',
     assert.equal((await get(`https://galeria.prometeum.app${cestaTypu('kniznica', 'css')}`)).status, 404);
   });
 
-  it('V-1: a visitor whose request ends during the R2 read affects nobody else, on the manifest and on the page', async () => {
-    // Najprv zanikne čítanie manifestu, potom stránky; ďalší návštevník dostane vždy čerstvý obsah, nie 503.
-    // First the manifest read dies, then a page read; the next visitor always gets the fresh content, not a 503.
-    for (const [cesta, kluc] of [['/novinky/', 'odchod/manifest.json'], ['/en/', `odchod/o/${hash('kniznica', '/en/')}.html`]] as const) {
-      const prvy = await get(`https://odchod.prometeum.app${cesta}`, { headers: { 'X-Test-Odide': '1' } });
+  it('V-1: a visitor whose request ends during the read affects nobody else, on the manifest and on the page', async () => {
+    // Najprv zanikne čítanie manifestu, potom stránok – počas volania čítača aj uprostred tela; ďalší návštevník dostane
+    // vždy čerstvý obsah, nie 503. / First the manifest read dies, then page reads, during the call and mid-body.
+    const stranka = (cesta: string): string => `odchod/o/${hash('kniznica', cesta)}.html`;
+    for (const [cesta, kluc, kedy] of [['/novinky/', 'odchod/manifest.json', 'telo'], ['/en/', stranka('/en/'), 'volanie'], ['/cs/', stranka('/cs/'), 'telo']] as const) {
+      const prvy = await get(`https://odchod.prometeum.app${cesta}`, { headers: { 'X-Test-Odide': kedy } });
       assert.equal(prvy.body, kluc, 'odišiel počas tohto čítania');
       for (const druhy of await Promise.all([1, 2, 3].map(() => get(`https://odchod.prometeum.app${cesta}`)))) {
         assert.equal(druhy.status, 200, cesta);
@@ -183,6 +201,49 @@ describe('printed portals in workerd (Miniflare R2 filled by the print driver)',
     assert.equal(empty.headers.get('Cache-Control'), 'no-store');
     assert.match(empty.body, /Stránka je dočasne nedostupná/);
     assertSecurityHeaders(empty, '503');
+  });
+
+  it('T20: an unreachable, slow, broken or oversized read through the reader is a 503 without details', async () => {
+    const pred = (await citac()).zrusene;
+    for (const slug of ['vypadok', 'pomaly', 'pretrhnuty', 'velky']) {
+      const zaciatok = performance.now();
+      const odpoved = await get(`https://${slug}.prometeum.app/`);
+      const ms = performance.now() - zaciatok;
+      assert.equal(odpoved.status, 503, slug);
+      assert.equal(odpoved.headers.get('Retry-After'), '120');
+      assert.equal(odpoved.headers.get('Cache-Control'), 'no-store');
+      assert.doesNotMatch(odpoved.body, /detail|citac|r2\./i, slug);
+      assertSecurityHeaders(odpoved, slug);
+      // Limit 1,5 s platí pre volanie čítača aj telo; vložené oneskorenie je 5 s. / The 1.5 s limit covers the call.
+      if (slug === 'pomaly') assert.ok(ms >= 1400 && ms < 5000, `${Math.round(ms)} ms`);
+    }
+    const { citania, zrusene } = await citac();
+    assert.equal(zrusene - pred, 1, 'neprečítané telo priveľkého objektu sa zrušilo až v úložisku');
+    // Odklad: hneď druhá požiadavka už čítač nevolá. / Back-off: the next request does not call the reader.
+    for (const slug of ['vypadok', 'pomaly', 'pretrhnuty', 'velky']) assert.equal((await get(`https://${slug}.prometeum.app/`)).status, 503);
+    assert.deepEqual((await citac()).citania, citania);
+    // Porucha jedného portálu sa iného nedotkne. / A faulty portal does not affect another one.
+    assert.equal((await get('https://kniznica.prometeum.app/')).status, 200);
+    const zaznamy = server.getLogs().map(({ message }) => String(message));
+    assert.ok(['citac: r2.error', 'tlac: r2.error', 'tlac: r2.timeout', 'tlac: object.tooLarge'].every((kod) => zaznamy.includes(kod)), JSON.stringify(zaznamy));
+    assert.ok(zaznamy.every((zaznam) => /^(?:tlac|citac): [a-zA-Z0-9., ]+$/.test(zaznam)), JSON.stringify(zaznamy));
+  });
+
+  it('T22: only keys from the manifest reach the reader; HEAD, 304 and unknown paths read no object', async () => {
+    await get('https://kniznica.prometeum.app/');
+    await get('https://kniznica.prometeum.app/nic/');
+    const pred = JSON.stringify((await citac()).citania);
+    const cesta = '/cs/novinky/';
+    const etag = `"${hash('kniznica', cesta)}"`;
+    const head = await get(`https://kniznica.prometeum.app${cesta}`, { method: 'HEAD' });
+    assert.deepEqual([head.status, head.body, head.headers.get('ETag')], [200, '', etag]);
+    assert.equal((await get(`https://kniznica.prometeum.app${cesta}`, { headers: { 'If-None-Match': etag } })).status, 304);
+    for (const zla of ['/../galeria/manifest.json', '/%2e%2e/galeria/', '/manifest.json', '/o/', `/o/${'a'.repeat(64)}.html`, '/_platforma/register.json', '/kniznica/manifest.json']) {
+      assert.equal((await get(`https://kniznica.prometeum.app${zla}`)).status, 404, zla);
+    }
+    const { citania } = await citac();
+    assert.equal(JSON.stringify(citania), pred, 'ani jedno čítanie navyše');
+    for (const kluc of Object.keys(citania)) assert.match(kluc, /^[a-z]+\/(?:manifest\.json|o\/[0-9a-f]{64}\.[a-z]+)$/);
   });
 
   it('never accepts a write method on a printed portal', async () => {

@@ -2,7 +2,7 @@
 // s limitom 0,3 s, R2 s limitom 1,5 s), objekty cez Cache API s kľúčom `https://<hostiteľ><kanonická cesta>`, 304 a HEAD
 // len z manifestu, overenie veľkosti a SHA-256 pred uložením (HTML a CSS aj pri každom čítaní z Cache API), záloha
 // ≤ 24 h, inak 503. Kľúč R2 vzniká len z overenej položky manifestu – nikdy z textu požiadavky. Z R2 sa len číta
-// (väzba je zabalená v index.ts, len `get`). Každá požiadavka číta sama: medzi požiadavkami sa zdieľajú len hotové dáta
+// (cez čítač packages/citac, jediná metóda `get`). Každá požiadavka číta sama: medzi požiadavkami sa zdieľajú len hotové dáta
 // (overený manifest, odklady, záznamy v Cache API), nikdy prísľub ani iný objekt I/O – vo workerd patrí požiadavke, ktorá
 // ho vytvorila, a zanikne s ňou (V-1). Odpoveď sa začne najneskôr po 2 × (R2 1,5 s + 3 × cache 0,3 s) = 4,8 s.
 // Serving a printed portal from R2: a three-level manifest, per-host Cache API entries, 304/HEAD from the manifest,
@@ -37,13 +37,13 @@ const IF_NONE_MATCH_MAX = 1024;
 const IF_NONE_MATCH_VALUES = 32;
 const MAX_NEUSPECHOV = 256;
 
-/** Objekt R2 – len to, čo čítame. / An R2 object: only what is read. */
+/** Objekt z čítača: veľkosť a telo ako prúd. / An object from the reader: its size and body stream. */
 export interface ObjektR2 {
   readonly size: number;
-  arrayBuffer(): Promise<ArrayBuffer>;
+  readonly body: ReadableStream;
 }
 
-/** Väzba R2 len na čítanie (`Pick<R2Bucket, "get">`). / A read-only view of the R2 binding. */
+/** Čítač R2 (packages/citac, cez väzbu služby). / The R2 reader, called over a service binding. */
 export interface CitacR2 {
   get(kluc: string): Promise<ObjektR2 | null>;
 }
@@ -287,9 +287,13 @@ async function precitajZR2(zdroje: ZdrojeTlace, kluc: string, velkost: number, h
     throw new ChybaTlace('r2.error');
   }
   if (!objekt) throw new ChybaTlace('r2.missing');
-  if (objekt.size !== velkost && hash !== null) throw new ChybaTlace('object.sizeMismatch');
-  if (objekt.size > limit) throw new ChybaTlace('object.tooLarge');
-  const bajty = new Uint8Array(await objekt.arrayBuffer());
+  const zlaVelkost = objekt.size !== velkost && hash !== null ? 'object.sizeMismatch' : objekt.size > limit ? 'object.tooLarge' : null;
+  if (zlaVelkost !== null) {
+    // Neprečítané telo by čítač držal otvorené do konca požiadavky. / An unread body would keep the reader's call open.
+    void objekt.body.cancel().catch(() => undefined);
+    throw new ChybaTlace(zlaVelkost);
+  }
+  const bajty = new Uint8Array(await new Response(objekt.body).arrayBuffer());
   if (hash === null) return bajty;
   if (bajty.length !== velkost) throw new ChybaTlace('object.sizeMismatch');
   if ((await sha256(bajty)) !== hash) throw new ChybaTlace('object.hashMismatch');

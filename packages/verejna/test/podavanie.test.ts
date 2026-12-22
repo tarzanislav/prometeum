@@ -10,7 +10,7 @@ import type { Assets, Context } from '../src/handler.ts';
 import { SECURITY_HEADERS } from '../src/headers.ts';
 import { CERSTVOST_MS, LIMIT_KESE_MS, LIMIT_R2_MS, MAX_MANIFESTOV, ODKLAD_BEZ_ZALOHY_MS, ODKLAD_SO_ZALOHOU_MS, PamatIzolatu, ZALOHA_MS, textNedostupne, zhodaEtag } from '../src/podavanie.ts';
 import type { ZdrojeTlace } from '../src/podavanie.ts';
-import { DOMAIN, FalosnaKes, FalosneR2, Hodiny, registerPublikovanych, vytlac } from './support/tlac.ts';
+import { DOMAIN, FalosnaKes, FalosneR2, Hodiny, objektR2, registerPublikovanych, vytlac } from './support/tlac.ts';
 import type { Vytlacene } from './support/tlac.ts';
 
 const NEDOSTUPNE_HTML = '<!doctype html><title>Dočasne nedostupné</title>';
@@ -239,6 +239,8 @@ describe('T03 and T22 – unknown paths, hostile paths and bad manifests', () =>
   it('rejects an oversized manifest before reading it', async () => {
     p.r2.velkosti.set('kniznica/manifest.json', 2 * 1024 * 1024);
     assert.equal((await p.get(`${KNIZNICA}/`)).status, 503);
+    // Telo ostalo neprečítané – čítač ho musí vedieť zavrieť. / The unread body is cancelled for the reader.
+    assert.deepEqual(p.r2.zrusene, ['kniznica/manifest.json']);
   });
 });
 
@@ -435,7 +437,29 @@ describe('T20 and T15 – R2 outage, delay and bad content', () => {
     p.r2.podvrhy.delete(key);
     p.r2.velkosti.set(key, 5);
     assert.equal((await p.get(`${KNIZNICA}/novinky/`)).status, 503);
+    // Iná veľkosť (druhý a tretí pokus) = telo sa zruší neprečítané. / A wrong size cancels the unread body.
+    assert.deepEqual(p.r2.zrusene, [key, key]);
     assert.equal(p.kes.zaznamy.has(`${KNIZNICA}/novinky/`), false);
+  });
+
+  // Čítač je iný Worker: prúd sa môže pretrhnúť aj po úspešnom get(). / The reader's stream may break after get().
+  it('treats a body that breaks off, or an error instead of it, like an R2 failure', async () => {
+    const velkost = p.kniznica.objekty.get('kniznica/manifest.json')!.length;
+    for (const koniec of ['chyba', 'skratene'] as const) {
+      const body = (): ReadableStream<Uint8Array> => new ReadableStream({
+        start(ovladac) {
+          ovladac.enqueue(p.kniznica.objekty.get('kniznica/manifest.json')!.slice(0, 100));
+          if (koniec === 'chyba') ovladac.error(new Error('internal detail'));
+          else ovladac.close();
+        },
+      });
+      const zverejnene = { get: () => Promise.resolve({ size: velkost, body: body() }) };
+      const response = await p.get(`${KNIZNICA}/`, {}, { tlac: { ...p.context().tlac!, zverejnene } });
+      assert.equal(response.status, 503, koniec);
+      assert.doesNotMatch(await response.text(), /internal/);
+      p.hodiny.posun(ODKLAD_BEZ_ZALOHY_MS + 1);
+    }
+    assert.equal((await p.get(`${KNIZNICA}/`)).status, 200, 'po odklade číta znova');
   });
 
   it('falls back to the generic 404 when the portal 404 cannot be read', async () => {
@@ -711,7 +735,7 @@ describe('every visitor reads for themselves (V-1)', { timeout: 30_000 }, () => 
   });
 
   it('an invalid manifest blocks the key like a failed read, also next to a stuck one (D-4)', async () => {
-    const zle = { get: () => Promise.resolve({ size: 1, arrayBuffer: () => Promise.resolve(new TextEncoder().encode('{').buffer) }) };
+    const zle = { get: () => Promise.resolve(objektR2(new TextEncoder().encode('{'))) };
     for (const [odklad, status] of [[ODKLAD_BEZ_ZALOHY_MS, 503], [ODKLAD_SO_ZALOHOU_MS, 200]] as const) {
       const r2 = uviaznute(MANIFEST_R2);
       void p.get(NOVINKY, {}, s({ zverejnene: r2 }));
@@ -752,7 +776,7 @@ describe('every visitor reads for themselves (V-1)', { timeout: 30_000 }, () => 
     const brana = new Promise<void>((resolve) => {
       pust = resolve;
     });
-    const pomale = { get: () => brana.then(() => ({ size: stary.length, arrayBuffer: () => Promise.resolve(stary.slice().buffer) })) };
+    const pomale = { get: () => brana.then(() => objektR2(stary)) };
     const prvy = p.get(`${KNIZNICA}/`, { method: 'HEAD' }, s({ zverejnene: pomale }));
     await new Promise((resolve) => setImmediate(resolve));
     const nova = nahraj(2);
