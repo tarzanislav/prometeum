@@ -4,12 +4,15 @@
 // cudzích zdrojov; obrázky s podpisom podľa typu. Jediná chyba = žiadny výstup. Chyby nenesú obsah dokumentu.
 // The print gate: the last check of the whole output before it is written; one issue means no output at all.
 import { record } from '../blocks/model.ts';
+import { FORBIDDEN_TEXT, isInvisible } from '../blocks/unicode.ts';
 import { parseHref } from '../blocks/url.ts';
 import { HTML_ALLOWLIST } from '../html.ts';
 import { LANGUAGES } from '../languages.ts';
 import type { Language } from '../languages.ts';
 import { SURFACES } from '../stranky/model.ts';
 import { resolvePath } from './cesta.ts';
+import { citajCss } from './css.ts';
+import type { ChybaCss } from './css.ts';
 import { TYPY_OBRAZKOV, cestaObjektu } from './manifest.ts';
 import type { Manifest, PolozkaManifestu, TypObrazka } from './manifest.ts';
 import { maPodpis } from './obrazky.ts';
@@ -23,11 +26,12 @@ export interface VystupTlace {
 }
 
 export interface KontextBrany {
-  /** Spoločné súbory `/assets/<meno>` zo site/assets; bez zoznamu sa overí len tvar mena. / Known shared assets. */
-  readonly assets?: ReadonlySet<string>;
+  /** Existujúce spoločné súbory `/assets/<meno>`; bez zoznamu brána zlyhá (K1-N9). / Existing shared assets, required. */
+  readonly assets: ReadonlySet<string>;
 }
 
 export const OUTPUT_ISSUE_CODES = Object.freeze([
+  'output.assetsMissing',
   'output.objectMissing',
   'output.objectUnused',
   'output.sizeMismatch',
@@ -50,6 +54,7 @@ export const OUTPUT_ISSUE_CODES = Object.freeze([
   'html.noindex',
   'css.character',
   'css.comment',
+  'css.string',
   'css.forbidden',
   'css.atRule',
   'image.signature',
@@ -114,13 +119,29 @@ const URL_ATTRIBUTES: ReadonlySet<string> = new Set(['href', 'src']);
 const ASSET = /^\/assets\/[a-z0-9][a-z0-9-]*(?:\.[a-z0-9]+)+$/;
 const ICON = '/favicon.svg';
 const DIMENSION = /^[1-9][0-9]{0,4}$/;
+// Hodnota `content` podľa mena; `description` je voľný text bez skrytých znakov. / Exact `content` values by name.
+const META_CONTENT: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  ['viewport', new Set(['width=device-width, initial-scale=1'])],
+  ['color-scheme', new Set(['light dark', 'light', 'dark'])],
+  ['robots', new Set(['noindex', 'noindex, nofollow'])],
+]);
+// Mimo <body> smie byť len odsadenie: iný text by prehliadač presunul do tela aj so značkami za ním.
+// Only spacing outside <body>: a browser would move any other text, and the tags after it, into the body.
+const NOT_SPACING = /[^ \n]/;
 // Riadiace znaky okrem nového riadka (C0, DEL, C1). / Control characters except the newline.
 const CONTROL = /[\u0000-\u0009\u000B-\u001F\u007F-\u009F]/;
-const CSS_CONTROL = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F]/;
 const CSS_FORBIDDEN = ['url(', '@import', 'expression', 'javascript:', 'image(', 'image-set(', 'src(', 'element(', 'cross-fade(', '-moz-binding'];
 // Vlastnosť IE „behavior“ (scroll-behavior je v poriadku). / The IE behavior property; scroll-behavior is fine.
 const CSS_BEHAVIOR = /(?:^|[^a-z0-9-])behavior\s*:/;
 const CSS_AT_RULES: ReadonlySet<string> = new Set(['layer', 'media', 'supports']);
+const CSS_READING: Readonly<Record<ChybaCss, OutputIssueCode>> = record({
+  znak: 'css.character',
+  komentar: 'css.comment',
+  retazec: 'css.string',
+  escape: 'css.forbidden',
+  url: 'css.forbidden',
+  html: 'css.forbidden',
+});
 
 /** Dĺžka textu v bajtoch UTF-8 (bez TextEncoder – jadro je len ECMAScript). / UTF-8 byte length. */
 export function utf8Length(text: string): number {
@@ -139,13 +160,15 @@ const isImage = (typ: string): typ is TypObrazka => (TYPY_OBRAZKOV as readonly s
  * Skontroluje celý výstup tlače. Vráti `{ ok: true }` alebo všetky chyby; nikdy nevyhodí výnimku.
  * Checks the whole print output; returns every issue and never throws.
  */
-export function checkOutput(vystup: VystupTlace, kontext: KontextBrany = {}): OutputResult {
+export function checkOutput(vystup: VystupTlace, kontext: KontextBrany): OutputResult {
   const issues: OutputIssue[] = [];
   const report = (objekt: string, code: OutputIssueCode): void => {
     issues.push(record({ objekt, code }));
   };
   try {
-    checkAll(vystup, kontext, report);
+    // Typ zoznam vyžaduje, no volajúci z .mjs ho môže vynechať – odkazy by sa potom overili len tvarom. / JS callers.
+    if (!((kontext as Partial<KontextBrany> | undefined)?.assets instanceof Set)) report('', 'output.assetsMissing');
+    else checkAll(vystup, kontext, report);
   } catch {
     // Vnútorná chyba brány nie je chyba HTML – vlastný kód, aby sa nehľadala vo výstupe (audit N6). / Not an HTML issue.
     report('', 'output.internal');
@@ -196,7 +219,7 @@ interface HtmlContext {
   readonly manifest: Manifest;
   readonly jazyk: Language;
   readonly nenajdene: boolean;
-  readonly assets: ReadonlySet<string> | undefined;
+  readonly assets: ReadonlySet<string>;
 }
 
 /**
@@ -225,6 +248,8 @@ export function checkHtml(html: string, context: HtmlContext): OutputIssueCode[]
   for (const [index, token] of list.entries()) {
     if (token.typ === 'text') {
       if (inTitle && token.text.trim() !== '') title = true;
+      const parent = stack.at(-1);
+      if ((parent === undefined || parent === 'html' || parent === 'head') && NOT_SPACING.test(token.text)) codes.add('html.structure');
       continue;
     }
     if (token.typ !== 'zaciatok' && token.typ !== 'koniec') {
@@ -313,7 +338,7 @@ function checkElement(meno: string, attributes: ReadonlyMap<string, string>, con
     const polozka = Object.hasOwn(manifest.subory, cesta) ? manifest.subory[cesta] : undefined;
     return polozka !== undefined && cesta === cestaObjektu(polozka) && isImage(polozka.typ) === image;
   };
-  const shared = (cesta: string): boolean => cesta === ICON || (ASSET.test(cesta) && (context.assets === undefined || context.assets.has(cesta)));
+  const shared = (cesta: string): boolean => cesta === ICON || (ASSET.test(cesta) && context.assets.has(cesta));
   // Odkaz s hreflang (a canonical/alternate) len na stránku tohto portálu. / hreflang targets only this portal.
   const ownPage = (value: string): boolean => {
     const cesta = value.startsWith(portalUrl) ? value.slice(portalUrl.length) : value;
@@ -322,6 +347,7 @@ function checkElement(meno: string, attributes: ReadonlyMap<string, string>, con
   if (src !== undefined && meno !== 'img') codes.add('html.attributeNotAllowed');
   if (href !== undefined && meno !== 'a' && meno !== 'link') codes.add('html.attributeNotAllowed');
   if (attributes.has('hreflang') && (href === undefined || !ownPage(href))) codes.add('html.urlNotAllowed');
+  if (meno === 'meta' && !validMeta(attributes)) codes.add('html.attributeValue');
   if (meno === 'img') {
     if (src === undefined || !(object(src, true) || shared(src))) codes.add('html.urlNotAllowed');
     if (!DIMENSION.test(attributes.get('width') ?? '') || !DIMENSION.test(attributes.get('height') ?? '')) codes.add('html.imageSize');
@@ -345,28 +371,29 @@ function checkElement(meno: string, attributes: ReadonlyMap<string, string>, con
   }
 }
 
-/** Pravidlá CSS témy: žiadne načítanie zdrojov ani skryté konštrukcie. / Theme CSS rules. */
+/** `<meta charset>` samotné, alebo presne `name` + `content` s overenou hodnotou. / A lone charset, or name + content. */
+function validMeta(attributes: ReadonlyMap<string, string>): boolean {
+  if (attributes.has('charset')) return attributes.size === 1;
+  const name = attributes.get('name');
+  const content = attributes.get('content');
+  if (name === undefined || content === undefined || attributes.size !== 2) return false;
+  return META_CONTENT.get(name)?.has(content) ?? (name === 'description' && !isInvisible(content) && !FORBIDDEN_TEXT.test(content));
+}
+
+/**
+ * Pravidlá CSS témy: žiadne načítanie zdrojov ani skryté konštrukcie. Číta spoločné čítanie (css.ts); čo sa nedá
+ * prečítať jednoznačne, neprejde. Zakázané slová a „@“ platia aj v reťazcoch – téma ich tam nepotrebuje.
+ * Theme CSS rules on top of the shared reader; whatever cannot be read unambiguously is refused.
+ */
 export function checkCss(css: string): OutputIssueCode[] {
   const codes = new Set<OutputIssueCode>();
-  if (!css.isWellFormed() || CSS_CONTROL.test(css)) codes.add('css.character');
   // Escape „\“ by skryl ktorékoľvek slovo (u\72l = url), „<“ by ukončil štýl či komentár HTML. / No escapes, no "<".
   if (css.includes('\\') || css.includes('<')) codes.add('css.forbidden');
-  let text = '';
-  let at = 0;
-  for (;;) {
-    const open = css.indexOf('/*', at);
-    if (open === -1) break;
-    const close = css.indexOf('*/', open + 2);
-    if (close === -1) {
-      codes.add('css.comment');
-      break;
-    }
-    text += `${css.slice(at, open)} `;
-    at = close + 2;
-  }
-  text = (text + css.slice(at)).toLowerCase();
+  const { chyby, kod, retazce, pravidla } = citajCss(css);
+  for (const chyba of chyby) codes.add(CSS_READING[chyba]);
+  const text = [kod, ...retazce].join('\n').toLowerCase();
   for (const word of CSS_FORBIDDEN) if (text.includes(word)) codes.add('css.forbidden');
   if (CSS_BEHAVIOR.test(text)) codes.add('css.forbidden');
-  for (const match of text.matchAll(/@([a-z-]*)/g)) if (!CSS_AT_RULES.has(match[1] ?? '')) codes.add('css.atRule');
+  if (pravidla.some((meno) => !CSS_AT_RULES.has(meno)) || retazce.some((retazec) => retazec.includes('@'))) codes.add('css.atRule');
   return [...codes];
 }

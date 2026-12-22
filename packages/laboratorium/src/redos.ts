@@ -73,7 +73,7 @@ export function sondyFunkcii(kontext: KontextT09, n = 25_000): MeranieFunkcie[] 
   const { register, manifest } = kontext;
   const cesta = (text: string): unknown => routeRequest({ method: 'GET', host: 'kniznica.prometeum.app', pathname: text, search: '' }, register, 'prometeum.app');
   const hostitel = (text: string): unknown => routeRequest({ method: 'GET', host: text, pathname: '/', search: '' }, register, 'prometeum.app');
-  const html = (text: string): unknown => checkHtml(text, { manifest, jazyk: 'sk', nenajdene: false, assets: undefined });
+  const html = (text: string): unknown => checkHtml(text, { manifest, jazyk: 'sk', nenajdene: false, assets: new Set() });
   const sondy: [string, (n: number) => string, (text: string) => unknown][] = [
     ['routeRequest – cesta „/a/a/…“', (k) => `/${'a/'.repeat(k / 2)}`, cesta],
     ['routeRequest – cesta „%%%…“', (k) => `/${'%'.repeat(k)}`, cesta],
@@ -91,6 +91,8 @@ export function sondyFunkcii(kontext: KontextT09, n = 25_000): MeranieFunkcie[] 
     ['brána HTML – „&#“ + číslice', (k) => `<!doctype html><p>&#${'9'.repeat(k)}`, html],
     ['brána CSS – „a{b:c}“ × n', (k) => 'a{b:c}'.repeat(k / 6), checkCss],
     ['brána CSS – „/*“ × n', (k) => '/*'.repeat(k / 2), checkCss],
+    ['brána CSS – „url( “ × n', (k) => 'url( '.repeat(k / 5), checkCss],
+    ['brána CSS – „"\\"“ × n', (k) => '"\\"'.repeat(k / 3), checkCss],
     ['brána CSS – „@media{“ × n', (k) => '@media{'.repeat(k / 7), checkCss],
     ['brána CSS – medzery + „behavior:“', (k) => `${' '.repeat(k)}behavior:`, checkCss],
   ];
