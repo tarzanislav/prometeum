@@ -67,6 +67,8 @@ interface Vystup {
   css?: string;
   png?: Uint8Array;
   navyse?: Record<string, string>;
+  /** deň → cesta → HTML variantu (manifest v2) / day → path → variant HTML */
+  dni?: Record<string, Record<string, string>>;
 }
 
 /** Celý výstup s manifestom z obsahu (hash je len meno, brána ho nepočíta). / A whole output built from contents. */
@@ -90,9 +92,11 @@ function vystup(zmena: Vystup = {}): Parameters<typeof checkOutput>[0] {
   subory[`/o/${PNG_HASH}.png`] = { hash: PNG_HASH, typ: 'png', velkost: png.length };
   objekty.set(`${PNG_HASH}.png`, png);
   for (const [kluc, obsah] of Object.entries(zmena.navyse ?? {})) objekty.set(kluc, obsah);
+  const dni = zmena.dni && Object.fromEntries(Object.entries(zmena.dni).map(([den, stranky]) => [den, Object.fromEntries(Object.entries(stranky).map(([cesta, obsah]) => [cesta, pridaj(obsah)]))]));
   const text = JSON.stringify({
-    schema: 1, portal: 'kniznica', domena: DOMENA, vytlacene: '2026-12-04T00:00:00Z', jazyky: ['sk', 'cs', 'en'], predvolenyJazyk: 'sk', subory,
+    schema: dni ? 2 : 1, portal: 'kniznica', domena: DOMENA, vytlacene: '2026-12-04T00:00:00Z', jazyky: ['sk', 'cs', 'en'], predvolenyJazyk: 'sk', subory,
     nenajdene: Object.fromEntries(Object.entries(nenajdene).map(([jazyk, obsah]) => [jazyk, pridaj(obsah)])),
+    ...(dni && { dni }),
   });
   const parsed = parseManifest(text, { portal: portal(), domena: DOMENA });
   assert.ok(parsed.ok, JSON.stringify(parsed));
@@ -150,6 +154,39 @@ describe('checkOutput()', () => {
   it('requires noindex on the portal 404 and the language of the page', () => {
     assert.deepEqual(kody(vystup({ nenajdene: { sk: stranka('sk'), cs: stranka('cs', undefined, true), en: stranka('en', undefined, true) } })), ['html.noindex']);
     assert.deepEqual(kody(vystup({ html: { '/': stranka('sk'), '/cs/': stranka('en'), '/en/': stranka('en'), '/novinky/': stranka('sk') } })), ['html.language']);
+  });
+
+  // N2 (ADR-0019): variant nesie práve svoj deň, základná stránka a 404 žiadny. / A variant names its own day only.
+  it('ties every day variant to its day in the manifest and keeps the base pages free of days', () => {
+    const variant = (den: string, jazyk: Language = 'sk'): string => stranka(jazyk, (w) => {
+      w.open('time', [['class', 'den-variantu'], ['datetime', den]]);
+      w.text(den);
+      w.close('time');
+    });
+    const chyby = (zmena: Vystup): unknown[] => {
+      const vysledok = checkOutput(vystup(zmena), { assets: ASSETS });
+      return vysledok.ok ? [] : vysledok.issues.map((issue) => ({ ...issue }));
+    };
+    const [D, E] = ['2026-12-04', '2026-12-05'];
+    assert.deepEqual(chyby({ dni: { [D]: { '/': variant(D), '/cs/': variant(D, 'cs') }, [E]: { '/': variant(E) } } }), []);
+    // Iný deň, žiadny deň, cudzí jazyk – chyba patrí len svojmu dňu. / The issue names the day it belongs to.
+    assert.deepEqual(chyby({ dni: { [D]: { '/': variant(D) }, [E]: { '/': variant(D) } } }), [{ objekt: '/', code: 'html.dayMismatch', den: E }]);
+    assert.deepEqual(chyby({ dni: { [D]: { '/': stranka('sk') } } }), [{ objekt: '/', code: 'html.dayMismatch', den: D }]);
+    assert.deepEqual(chyby({ dni: { [D]: { '/': variant(D).replace(` datetime="${D}"`, '').replaceAll('time', 'span') } } }), [{ objekt: '/', code: 'html.dayMismatch', den: D }]);
+    assert.deepEqual(chyby({ dni: { [D]: { '/': variant(D).replace('</main>', `<time class="x den-variantu" datetime="${E}">x</time></main>`) } } }), [{ objekt: '/', code: 'html.dayMismatch', den: D }]);
+    assert.deepEqual(chyby({ dni: { [D]: { '/cs/': variant(D) } } }), [{ objekt: '/cs/', code: 'html.language', den: D }]);
+    assert.deepEqual(chyby({ html: { '/': variant(D), '/cs/': stranka('cs'), '/en/': stranka('en'), '/novinky/': stranka('sk') } }), [{ objekt: '/', code: 'html.dayMismatch' }]);
+    // Bežný dátum v texte dňom variantu nie je. / An ordinary date is no day marker.
+    assert.deepEqual(chyby({ dni: { [D]: { '/': variant(D).replace('</main>', `<time datetime="${E}">x</time></main>`) } } }), []);
+    const v = vystup({ dni: { [D]: { '/': variant(D) } } });
+    const polozka = v.manifest.schema === 2 ? v.manifest.dni[D]?.['/'] : undefined;
+    const bez = new Map(v.objekty);
+    bez.delete(`${polozka?.hash}.html`);
+    const vysledok = checkOutput({ ...v, objekty: bez }, { assets: ASSETS });
+    assert.deepEqual(vysledok.ok ? [] : vysledok.issues.map((issue) => ({ ...issue })), [{ objekt: '/', code: 'output.objectMissing', den: D }]);
+    const ina = new Map(v.objekty).set(`${polozka?.hash}.html`, `${variant(D)}\n`);
+    const inaVelkost = checkOutput({ ...v, objekty: ina }, { assets: ASSETS });
+    assert.deepEqual(inaVelkost.ok ? [] : inaVelkost.issues.map((issue) => ({ ...issue })), [{ objekt: '/', code: 'output.sizeMismatch', den: D }]);
   });
 
   it('reports a thrown error as a failure, never as success', () => {
