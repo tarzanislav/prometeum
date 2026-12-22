@@ -50,6 +50,8 @@ describe('zakázané API / forbidden APIs (K3-N10)', () => {
     ["setTimeout('kod()', 0)", 'setTimeout s textom'], ['setTimeout(`kod(${x})`, 0)', 'setTimeout s textom'], ["setInterval(('kod' + x), 1)", 'setInterval s textom'], ["g.setTimeout?.('kod()')", 'setTimeout s textom'],
     ["g['set' + 'Interval']('kod()', 1)", 'setInterval s textom'], ["\\u0073etTimeout('kod()')", 'setTimeout s textom'],
     ['import(s)', 'dynamický import()'], ["import /* x */ ('./a.ts')", 'dynamický import()'], ["import.defer('./a.ts')", 'dynamický import()'], ["import.source('./a.wasm')", 'dynamický import()'],
+    // Tri bodky pred import() nie sú volanie metódy (D-5). / A spread is no method call.
+    ["const m = { ...import('./a.ts') };", 'dynamický import()'], ['f(...import(s))', 'dynamický import()'], ['[... import(s)]', 'dynamický import()'], ["f(...import.defer('./a.ts'))", 'dynamický import()'],
     ["f['con' + 'structor'](s)", 'constructor (prezývka Function)'], ['const { constructor: F } = f', 'constructor (prezývka Function)'],
   ];
   for (const [text, meno] of zle) it(`odmietne ${text}`, () => assert.deepEqual(mena(text), [meno]));
@@ -60,7 +62,7 @@ describe('zakázané API / forbidden APIs (K3-N10)', () => {
       'type Functional = 1;', 'class A { constructor(a) { this.a = a; } }', "const rola = 'write';", "if (rola === 'write') f();", 'const rewrite = 1;', "const k = 'constructor';",
       "x('inner', 'HTML');", 'const r = /eval/;', "const zakazane = new Set(['style', 'srcdoc', 'target']);", "if (meno === 'srcdoc') f();",
       'setTimeout(() => f(), 1);', "setTimeout((x) => f('a'), 1);", 'setTimeout(f, 1);', 'let t: ReturnType<typeof setTimeout>;', "s.setTimeout(limit, () => f('x'));", "const m = 'setTimeout';",
-      "import { a } from './a.ts';", "import './a.ts';", 'const u = import.meta.url;', "x.import('a');", "const s = 'import(x)';",
+      "import { a } from './a.ts';", "import './a.ts';", 'const u = import.meta.url;', "x.import('a');", "x?.import('a');", "f(...x.import('a'));", "const s = 'import(x)';",
     ]) assert.deepEqual(mena(text), [], text);
   });
 
