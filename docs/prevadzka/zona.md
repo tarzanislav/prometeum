@@ -87,9 +87,14 @@ Záznamy AAAA majú v Cloudflare komentár „ADR-0017“. Presný záznam má p
 21. Až potom zlúč druhý PR, ktorý na čítač prepne verejnú časť.
 22. Počkaj, kým build `prometeum-verejna` skončí úspešne.
 23. Otvor `prometeum-verejna` → **Bindings**. Má tam byť služba `CITAC` → `prometeum-citac` a **žiadny R2 bucket**.
-24. Otvor `https://kniznica.prometeum.app/`. Má vyzerať rovnako ako predtým.
+24. Otvor `https://kniznica.prometeum.app/`. Má vyzerať rovnako ako predtým. **Čítač sa tým ešte neoverí** – portál je v stave „pripravujeme“ a úložisko nečíta. Čítač sa prvý raz použije až pri prvom zverejnenom portáli a vtedy treba skontrolovať, že sa jeho stránky načítajú.
 
-**Keď niečo nesedí** (v ktoromkoľvek kroku): nič neopravuj ani nemaž, pošli koordinátorovi snímku obrazovky a druhý PR nezlučuj. Web beží ďalej.
+**Keď niečo nesedí v krokoch 1 – 20:** nič neopravuj ani nemaž, pošli koordinátorovi snímku obrazovky a druhý PR nezlučuj. Web beží ďalej.
+
+**Keď nesedí krok 22 – 24** (druhý PR je už zlúčený): nič nemaž a pošli koordinátorovi snímku obrazovky.
+
+- Ak build skončil chybou, web beží v predchádzajúcej verzii. Počkaj na koordinátora.
+- Ak web nejde, vráť predchádzajúcu verziu: `prometeum-verejna` → **Deployments** → predchádzajúca verzia → **Rollback** (názov tlačidla sme neoverili). Je to len dočasné, stará verzia má znova priamy prístup k úložisku. Koordinátor pripraví PR s opravou.
 
 **Ak robot Cloudflare otvorí v repozitári vlastný PR, nezlučuj ho.** Nastavenia máme v repozitári a mení ich len koordinátor.
 

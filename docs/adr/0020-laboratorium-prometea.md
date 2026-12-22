@@ -45,6 +45,19 @@ Analýza v3 (kap. 5) navrhla trvalé Laboratórium, rešerš R4 katalóg T01 –
 
 **8. CI a vydania.** Rýchla sada (`packages/laboratorium/test/`) beží v `pnpm run test` pri každom PR, ≤ 60 s, a stráži aj veľkosť balíka Workera. Záťaž `pnpm --filter @prometeum/laboratorium run lab` týždenne a pred vydaním; výsledok JSON je artefakt CI, v repozitári je len `zaklad.json` (veľkosť balíka, indexy CPU T01 – T04, informatívne latencie). Zhoršenie indexu CPU či veľkosti balíka o **> 10 %** = chyba; základ aj prah mení len PR so Strážcom (`--navrh-zakladu` vypíše návrh). Skript `lab` pribudol do `ALLOWED_SCRIPTS` v `scripts/check-policy.mjs` – ako `generuj` (ADR-0012) ho pnpm ani npm samy nespustia (nie je to skript životného cyklu), spustí ho len človek alebo CI menom. Živé testy nikdy automaticky.
 
+*Porovnanie so základom* platí len s nastavením, akým základ vznikol (`--trvanie 45 --rychlost 150 --subeznost 128`), a bez iných úloh na stroji; iný beh je len informatívny. Prekročenie prahu v jednom behu sa potvrdzuje priemerom troch, rovnako ako vznikol základ.
+
+*Meranie 22. 12. 2026* (po jednom behu s týmto nastavením, oproti základu zo 4. 12.):
+
+| | bez čítača R2 | s čítačom R2 |
+|---|---|---|
+| T01 | +9,4 % | +11,7 % |
+| T02 | +3,6 % | +2,2 % |
+| T03 | +8,7 % | +7,1 % |
+| T35 | 4,087 USD | 4,080 USD |
+
+T01 s čítačom prah v tomto behu prekročil. V T01 a T02 sa však čítač nevolá, rozdiel medzi stĺpcami je rozptyl merania (medzi behmi až ±9 %) a posun oproti základu bol už predtým; jeho príčinu nepoznáme. T35 je nad 4 USD od prvého merania (4,06 – 4,11 USD). Zlúčenie neblokuje: po zverejnení sa CPU zmeria naživo (T33) a o strope potom rozhodne vlastník. Základ, prah ani kritérium sa nemenia.
+
 **9. Etika a zákonnosť.** Len vlastné systémy – nič proti GitHubu, Google, iným zákazníkom Cloudflaru ani izolácii platformy, žiadne údaje žiakov. Poistka je technická aj právna ochrana (§ 247 – 247d TZ). Simulácia na vlastnej zóne sa Cloudflaru nehlási (R4 #13), vždy však so súhlasom vlastníka.
 
 **10. Postupné rozširovanie.** M1-6: správa (T24 – T26) a skúšobná doména (T33, živé odosielanie); M1-8: týždenný beh v CI s artefaktmi; M2: účty a boty (T27 – T30), pomocník AI a MCP (T31, T32); hry na Durable Objects (spojenia, správy za sekundu, úložisko). Každé rozšírenie = scenár + kritérium + riadok katalógu tu (R3).

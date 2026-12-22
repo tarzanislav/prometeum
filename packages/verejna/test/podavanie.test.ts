@@ -10,7 +10,7 @@ import type { Assets, Context } from '../src/handler.ts';
 import { SECURITY_HEADERS } from '../src/headers.ts';
 import { CERSTVOST_MS, LIMIT_KESE_MS, LIMIT_R2_MS, MAX_MANIFESTOV, ODKLAD_BEZ_ZALOHY_MS, ODKLAD_SO_ZALOHOU_MS, PamatIzolatu, ZALOHA_MS, textNedostupne, zhodaEtag } from '../src/podavanie.ts';
 import type { ZdrojeTlace } from '../src/podavanie.ts';
-import { DOMAIN, FalosnaKes, FalosneR2, Hodiny, objektR2, registerPublikovanych, vytlac } from './support/tlac.ts';
+import { DOMAIN, FalosnaKes, FalosneR2, Hodiny, NIKDY, objektR2, registerPublikovanych, vytlac } from './support/tlac.ts';
 import type { Vytlacene } from './support/tlac.ts';
 
 const NEDOSTUPNE_HTML = '<!doctype html><title>Dočasne nedostupné</title>';
@@ -460,6 +460,21 @@ describe('T20 and T15 – R2 outage, delay and bad content', () => {
       p.hodiny.posun(ODKLAD_BEZ_ZALOHY_MS + 1);
     }
     assert.equal((await p.get(`${KNIZNICA}/`)).status, 200, 'po odklade číta znova');
+  });
+
+  // Limit 1,5 s platí aj pre telo: čítač odpovie hneď, no prúd sa po prvom kuse zastaví (Strážca N1).
+  // The 1.5 s limit covers the body too: the reader answers at once, but its stream stops after the first chunk.
+  it('applies the R2 time limit to a body that stops arriving, for the manifest and for a page', async () => {
+    const zastavene = (size: number): Partial<ZdrojeTlace> => ({
+      zverejnene: { get: () => Promise.resolve({ size, body: new ReadableStream<Uint8Array>({ start: (ovladac) => ovladac.enqueue(new Uint8Array(1)), pull: () => NIKDY }) }) },
+    });
+    const manifest = await virtualne((zdroje) => p.get(`${KNIZNICA}/`, {}, zdroje), zastavene(p.kniznica.manifest.length));
+    assert.deepEqual([manifest.vysledok.status, manifest.ms], [503, LIMIT_R2_MS]);
+    p.hodiny.posun(ODKLAD_BEZ_ZALOHY_MS + 1);
+    assert.equal((await p.get(`${KNIZNICA}/`)).status, 200);
+    const velkost = new TextEncoder().encode(p.kniznica.tela.get('/novinky/')!).length;
+    const stranka = await virtualne((zdroje) => p.get(`${KNIZNICA}/novinky/`, {}, zdroje), zastavene(velkost));
+    assert.deepEqual([stranka.vysledok.status, stranka.ms], [503, LIMIT_R2_MS]);
   });
 
   it('falls back to the generic 404 when the portal 404 cannot be read', async () => {

@@ -78,6 +78,11 @@ describe('docs/prevadzka/zona.md (ADR-0017, bod 9)', () => {
     assert.ok(poradie.every((miesto, i) => miesto > (poradie[i - 1] ?? -1)), JSON.stringify(poradie));
     assert.ok(postup.includes(`\`${CITAC.r2_buckets[0].binding}\` → \`${CITAC.r2_buckets[0].bucket_name}\``));
     assert.match(postup, /Na poradí záleží/);
+    // Každý krok má postup pri chybe; po zlúčení druhého PR je iný (Strážca N2). / Every step says what to do on failure.
+    const zlucenie = kroky.find((cislo) => postup.includes(`\n${cislo}. Až potom zlúč druhý PR`));
+    assert.ok(postup.includes(`**Keď niečo nesedí v krokoch 1 – ${zlucenie - 1}:**`));
+    assert.ok(postup.includes(`**Keď nesedí krok ${zlucenie + 1} – ${kroky.at(-1)}**`));
+    assert.match(postup, /Čítač sa tým ešte neoverí/);
   });
 
   it('pravidlá WAF a rate limiting presne podľa ADR-0017', () => {
