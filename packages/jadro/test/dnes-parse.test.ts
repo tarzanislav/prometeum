@@ -410,6 +410,12 @@ describe('parseDnes() – chyby záznamov', () => {
     assert.deepEqual(chyby(otazka('q', { znenia: [{ ...znenie, nespravne: ['a'] }] })), ['/zaznamy/0/znenia/0/nespravne items.countInvalid']);
     assert.deepEqual(chyby(otazka('q', { znenia: [{ ...znenie, povod: 'ludova' }] })), ['/zaznamy/0/znenia/0/povod option.invalid']);
     assert.deepEqual(chyby(otazka('q', { znenia: [znenie, znenie] })), ['/zaznamy/0/znenia/1/jazyk daily.textLanguageDuplicate']);
+    // Zhodné možnosti (aj až po zlúčení bielych znakov) by na stránke vyzerali rovnako. / Options must differ as displayed.
+    const moznosti = (odpoved: string, nespravne: string[]): string[] => chyby(otazka('q', { znenia: [{ ...znenie, odpoved, nespravne }] }));
+    assert.deepEqual(moznosti('áno', ['nie', 'áno']), ['/zaznamy/0/znenia/0/nespravne/1 option.duplicate']);
+    assert.deepEqual(moznosti('áno', ['nie', 'možno', 'nie']), ['/zaznamy/0/znenia/0/nespravne/2 option.duplicate']);
+    assert.deepEqual(moznosti('1 000', ['1\u00A0000', '2 000']), ['/zaznamy/0/znenia/0/nespravne/0 option.duplicate']);
+    data([otazka('q', { znenia: [{ ...znenie, odpoved: 'áno', nespravne: ['Áno, ale', 'nie', 'možno'] }] })]);
     assert.deepEqual(chyby(rada('r', { tvary: { spravne: [], nespravne: [] } })), ['/zaznamy/0/tvary/spravne items.countInvalid']);
   });
 });

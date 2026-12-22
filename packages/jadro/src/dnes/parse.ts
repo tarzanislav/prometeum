@@ -554,16 +554,28 @@ const citat: Citac = (f, c, path) => ({
 });
 
 const kratkaOtazka = riadok(LIMITY_DNES.otazka);
-const znenie = objekt<ZnenieOtazky>(['jazyk', 'stav', 'povod', 'metoda', 'zadanie', 'odpoved', 'nespravne', 'vysvetlenie'], (f) => ({
-  jazyk: f.need('jazyk', jazykTextu),
-  stav: f.need('stav', stav),
-  povod: f.need('povod', oneOf(VLASTNE as readonly ('vlastny' | 'preklad')[])),
-  metoda: f.need('metoda', metoda),
-  zadanie: f.need('zadanie', kratkaOtazka),
-  odpoved: f.need('odpoved', kratkaOtazka),
-  nespravne: f.may('nespravne', list(kratkaOtazka, 2, 3)),
-  vysvetlenie: f.may('vysvetlenie', vnutorny(LIMITY_DNES.popis)),
-}));
+/** Možnosť tak, ako sa zobrazí: biele znaky sa zlúčia (ako v kvíze, ADR-0015). / An option as displayed. */
+const zobrazena = (moznost: string): string => moznost.replace(/\s+/g, ' ').trim();
+const znenie = objekt<ZnenieOtazky>(['jazyk', 'stav', 'povod', 'metoda', 'zadanie', 'odpoved', 'nespravne', 'vysvetlenie'], (f, c, path) => {
+  const odpoved = f.need('odpoved', kratkaOtazka);
+  const nespravne = f.may('nespravne', list(kratkaOtazka, 2, 3));
+  // Zhodné možnosti by na stránke vyzerali rovnako a správna by bola len jedna. / Equal options would look the same.
+  const videne = new Set(odpoved === undefined ? [] : [zobrazena(odpoved)]);
+  nespravne?.forEach((moznost, index) => {
+    if (videne.has(zobrazena(moznost))) c.report(`${path}/nespravne/${index}`, 'option.duplicate');
+    videne.add(zobrazena(moznost));
+  });
+  return {
+    jazyk: f.need('jazyk', jazykTextu),
+    stav: f.need('stav', stav),
+    povod: f.need('povod', oneOf(VLASTNE as readonly ('vlastny' | 'preklad')[])),
+    metoda: f.need('metoda', metoda),
+    zadanie: f.need('zadanie', kratkaOtazka),
+    odpoved,
+    nespravne,
+    vysvetlenie: f.may('vysvetlenie', vnutorny(LIMITY_DNES.popis)),
+  };
+});
 
 const otazka: Citac = (f, c, path) => ({
   ...spolocne(f, c, path),

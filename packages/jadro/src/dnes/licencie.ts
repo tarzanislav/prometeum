@@ -7,7 +7,11 @@ import type { LicenciaObrazkaInfo, Obrazok } from './model.ts';
 
 const CC = 'https://creativecommons.org/';
 
-/** Národné znenia (porty) licencií CC BY a CC BY-SA podľa verzie. / Jurisdiction ports by version. */
+/**
+ * Národné znenia (porty) licencií CC BY a CC BY-SA podľa verzie. Všetkých 49 položiek overil koordinátor 22. 12. 2026
+ * podľa strojového zoznamu odvodeného z CC wiki (CC Ports by Jurisdiction); Slovensko port nemá.
+ * Jurisdiction ports by version, all 49 checked against the CC wiki list on 22 Dec 2026; Slovakia has none.
+ */
 const PORTY: Readonly<Record<string, readonly string[]>> = Object.freeze({
   '2.0': Object.freeze(['at', 'be', 'ca', 'de', 'es', 'fr', 'it', 'jp', 'kr', 'nl', 'uk']),
   '2.5': Object.freeze(['ar', 'au', 'br', 'ca', 'ch', 'dk', 'es', 'hu', 'in', 'it', 'mx', 'nl', 'pl', 'pt', 'se', 'si']),
