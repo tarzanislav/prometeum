@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { lstat, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkLockfile, checkManifest, checkPackageDirs, checkRootPackage, checkTsconfig, isTsconfig } from './baliky.mjs';
+import { checkLockfile, checkLockfileHash, checkManifest, checkPackageDirs, checkRootPackage, checkScripts, checkTsconfig, isTsconfig } from './baliky.mjs';
 import { zakazaneApi } from './kod.mjs';
 import { VEREJNA_SRC, checkLenCitanie, checkMenoKese, jeMimoVerejnej } from './len-citanie.mjs';
 import {
@@ -72,19 +72,14 @@ const checkFile = async (f, check) => {
 };
 
 // 2) Čo číta pnpm ako prvé: pnpm-workspace.yaml (biely zoznam kľúčov – configDependencies, pnpmfile, nodeOptions…
-//    neprejdú, V1), koreňový package.json (packageManager, presné závislosti) a lockfile (len register npm).
+//    neprejdú, V1), koreňový package.json (packageManager, presné závislosti) a lockfile (len register npm a schválený
+//    odtlačok celého súboru, O-2).
 await checkFile('pnpm-workspace.yaml', checkPnpmWorkspace);
 await checkFile('package.json', checkRootPackage);
-await checkFile('pnpm-lock.yaml', checkLockfile);
+await checkFile('pnpm-lock.yaml', (bytes, label) => [...checkLockfile(bytes, label), ...checkLockfileHash(bytes, label)]);
 
-// 3) Každý package.json: len vymenované skripty, a to po balíkoch (L-I2). Ostatné (postinstall, prepare,
-//    pnpm:devPreinstall…) by pnpm mohol spustiť sám pri inštalácii alebo zverejnení. Nový skript = zmena zoznamu (R3).
-const ALLOWED_SCRIPTS = new Map([
-  ['package.json', ['check', 'typecheck', 'test', 'dev']],
-  ['packages/dizajn/package.json', ['typecheck', 'generuj']],
-  ['packages/laboratorium/package.json', ['typecheck', 'lab']],
-]);
-const PACKAGE_SCRIPTS = ['typecheck'];
+// 3) Každý package.json: len vymenované skripty po balíkoch (L-I2), a to znak po znaku (O-1, SCRIPTS v baliky.mjs).
+//    Ostatné (postinstall, prepare, pnpm:devPreinstall…) by pnpm mohol spustiť sám pri inštalácii alebo zverejnení.
 const manifests = files.filter((f) => f.split('/').at(-1) === 'package.json');
 const parsed = new Map();
 for (const f of manifests) {
@@ -93,13 +88,10 @@ for (const f of manifests) {
   if (f !== 'package.json') for (const msg of problems) fail(msg); // koreň hlási krok 2 / the root is reported above
   if (!pkg) continue;
   parsed.set(f, pkg);
-  const allowed = ALLOWED_SCRIPTS.get(f) ?? PACKAGE_SCRIPTS;
-  for (const script of Object.keys(pkg.scripts ?? {})) {
-    if (!allowed.includes(script)) fail(`${f}: skript „${script}“ nie je v zozname povolených pre tento balík (scripts/check-policy.mjs)`);
-  }
+  for (const msg of checkScripts(pkg, f)) fail(msg);
 }
 
-// 4) Balíky workspace: súkromné, AGPL, vlastný typecheck, závislosti len medzi sebou (cudzie patria do koreňa).
+// 4) Balíky workspace: súkromné, AGPL, závislosti len medzi sebou (cudzie patria do koreňa).
 const packages = manifests.filter((f) => /^packages\/[^/]+\/package\.json$/.test(f));
 if (packages.length === 0) fail('packages/: nenašiel som žiadny balík');
 for (const f of packages) {
@@ -108,7 +100,6 @@ for (const f of packages) {
   const dir = f.replace(/\/package\.json$/, '');
   if (pkg.private !== true) fail(`${dir}: balík musí mať "private": true`);
   if (pkg.license !== 'AGPL-3.0-only') fail(`${dir}: licencia musí byť AGPL-3.0-only`);
-  if (typeof pkg.scripts?.typecheck !== 'string' || !pkg.scripts.typecheck.includes('tsc')) fail(`${dir}: chýba skript typecheck (tsc)`);
   for (const field of ['devDependencies', 'optionalDependencies', 'peerDependencies', 'bundledDependencies', 'bundleDependencies']) {
     if (pkg[field] && Object.keys(pkg[field]).length > 0) fail(`${dir}: ${field} patria len do koreňového package.json`);
   }
@@ -130,7 +121,7 @@ for (const f of files.filter((x) => /^packages\/[^/]+\/src\/.+\.[cm]?[jt]sx?$/.t
   if (/^\s*\/\/\/\s*<reference/m.test(text)) fail(`${f}: /// <reference> je v src zakázané`);
   if (/@ts-(ignore|nocheck|expect-error)/.test(text)) fail(`${f}: @ts-ignore, @ts-nocheck a @ts-expect-error sú v src zakázané`);
   try {
-    for (const { riadok, meno } of zakazaneApi(text)) fail(`${f}:${riadok}: zakázané API – ${meno} (eval, Function, innerHTML, outerHTML, insertAdjacentHTML, document.write)`);
+    for (const { riadok, meno } of zakazaneApi(text, f)) fail(`${f}:${riadok}: zakázané API – ${meno} (zoznam v scripts/kod.mjs)`);
   } catch (e) {
     fail(`${f}: kód sa nedá rozložiť – ${e.message}`);
   }

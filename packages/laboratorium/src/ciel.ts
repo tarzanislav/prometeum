@@ -204,7 +204,7 @@ export async function obsahR2(register: PortalRegistry): Promise<{ objekty: Map<
   const kniznica = await vytlac(await nacitajVstup(join(KOREN, 'ukazky/kniznica')), register);
   const galeria = await vytlac(testovaciVstup(vstupneSubory('galeria'), OBRAZKY), register);
   const objekty = new Map<string, Uint8Array>([...kniznica, ...galeria]);
-  for (const slug of ['zlucenie', 'vypadok', 'zaloha']) for (const [kluc, bajty] of kopiaPortalu(kniznica, 'kniznica', slug)) objekty.set(kluc, bajty);
+  for (const slug of ['subeh', 'vypadok', 'zaloha']) for (const [kluc, bajty] of kopiaPortalu(kniznica, 'kniznica', slug)) objekty.set(kluc, bajty);
   // T22: nečitateľný JSON, manifest cudzieho portálu, poškodené objekty, nič, priveľký manifest, cesta s „%2e%2e“.
   const platny = kniznica.get(MANIFEST('kniznica')) as Uint8Array;
   objekty.set(MANIFEST('zlyjson'), platny.slice(0, 120));
@@ -224,7 +224,7 @@ export async function obsahR2(register: PortalRegistry): Promise<{ objekty: Map<
     objekty.set(kluc, bajty);
   }
   const manifesty = new Map<string, string>();
-  for (const slug of ['kniznica', 'galeria', 'zlucenie', 'vypadok', 'zaloha', 'limity']) manifesty.set(slug, new TextDecoder().decode(objekty.get(MANIFEST(slug))));
+  for (const slug of ['kniznica', 'galeria', 'subeh', 'vypadok', 'zaloha', 'limity']) manifesty.set(slug, new TextDecoder().decode(objekty.get(MANIFEST(slug))));
   return { objekty, manifesty };
 }
 
