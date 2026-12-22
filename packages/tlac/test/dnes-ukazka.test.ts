@@ -49,8 +49,9 @@ describe('ukazky/dnes', () => {
       assert.ok(dnes.includes('href="https://creativecommons.org/licenses/by/3.0/"'), jazyk);
       assert.equal(dnes.split(`<time class="den-variantu" datetime="${DEN_UKAZKY}">`).length - 1, 2, 'the bar and the leaf');
       const domov = vytlacene.get(uvod(jazyk)) ?? '';
-      assert.match(domov, /<div class="dnes-pas">(?:<div class="dnes-blok |.)*<\/div>/);
-      assert.equal(domov.split('class="dnes-blok ').length - 1, 4, jazyk);
+      const [pred = '', pas = ''] = domov.split('<div class="dnes-pas">');
+      assert.doesNotMatch(pred, /class="dnes-blok /, jazyk);
+      assert.equal(pas.split('class="dnes-blok ').length - 1, 4, jazyk);
       // Ostatné stránky variant nemajú – len odkaz. / Other pages have no day variant, only the link.
       const novinky = vytlacene.get(`${uvod(jazyk)}novinky/`) ?? '';
       assert.doesNotMatch(novinky, /den-variantu/);
