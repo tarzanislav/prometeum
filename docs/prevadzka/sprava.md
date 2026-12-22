@@ -1,5 +1,5 @@
 # Knižnica, časopis a správa portálu – čo urobí vlastník a kedy
-*English: Step-by-step list for the owner: security keys, publishing the first portal by hand, what to set up for the admin and in which order, backups, and what to do in an emergency. No secrets, addresses or IDs belong here.*
+*English: Step-by-step list for the owner: security keys, publishing the first portal by hand, what to set up for the admin and in which order, backups, and what to do in an emergency. No secrets, private addresses or IDs belong here.*
 
 Najprv kľúče (kap. 1), potom knižnica a časopis (kap. 2). Správa (kap. 3 a ďalej) príde neskôr. Dôvody sú v [ADR-0021](../adr/0021-sprava-a-prihlasenie.md), [ADR-0022](../adr/0022-databazy-zverejnenie-zalohy.md) a [ADR-0023](../adr/0023-casopis-na-webe.md).
 
@@ -29,23 +29,28 @@ Najprv kľúče (kap. 1), potom knižnica a časopis (kap. 2). Správa (kap. 3 a
 
 **Príprava** (koordinátor vždy napíše, že je krok na rade)
 1. Dokončite kap. 1.
-2. Zlúčte **PR 1** a pripojte nový Worker `prometeum-citac` (kap. 4). Počkajte na zelené nasadenie.
+2. Zlúčte **PR 1** a pripojte `prometeum-citac` podľa [zona.md](zona.md), kap. 2, časť „Nový Worker `prometeum-citac`“.
 3. Zlúčte **PR 2**. Otvorte knižnicu a `www` – majú vyzerať ako predtým.
 4. V **Email Routing** pridajte adresu `kontakt@prometeum.app` a pošlite na ňu skúšobný e-mail.
+5. Koordinátorovi napíšte, **aké meno prevádzkovateľa** má byť na webe. Zákon ho žiada. Bude natrvalo verejné, aj v histórii repozitára.
+6. Zlúčte PR **Stránky platformy** (prístupnosť, ochrana údajov, nahlásenie chyby).
 
 **Časopis na webe školy**
-5. Webové PDF zo Sadzača dajte na web školy ako doteraz. V názve súboru nesmie byť meno žiaka.
-6. Koordinátorovi pošlite **odkaz** na PDF. Súbor samotný nikdy.
+7. Webové PDF zo Sadzača dajte na web školy ako doteraz. V názve súboru nesmie byť meno žiaka.
+8. Koordinátorovi pošlite **odkaz** na PDF a jeho **veľkosť**. Súbor samotný nikdy.
 
 **Zverejnenie knižnice**
-7. Od koordinátora dostanete priečinok so stránkami. Pozrite si náhľad a povedzte, čo zmeniť.
-8. Cloudflare → **R2 → prometeum-tlac**. Nahrajte priečinok s objektmi. Porovnajte počet súborov s číslom od koordinátora.
-9. Až potom nahrajte súbor `manifest.json`. **Vždy posledný.**
-10. Zlúčte PR **Prepnutie**. Knižnica je na webe.
-11. Na PC aj mobile prejdite všetky stránky a otvorte časopis. Čo nesedí, napíšte koordinátorovi.
-12. Zapíšte deň do denníka v [zona.md](zona.md).
+9. Od koordinátora dostanete náhľad. Povedzte, čo zmeniť, a skontrolujte, že nikde nie je fotka ani meno žiaka.
+10. Potom dostanete dva priečinky: `1-objekty` a `2-manifest`. Prvý raz si nahrávanie s koordinátorom najprv vyskúšate na jednom súbore.
+11. Cloudflare → **R2 → prometeum-tlac** (iné úložisko nie). Z `1-objekty` nahrajte priečinok `kniznica`.
+12. V úložisku otvorte `kniznica` → `o`. Musia tam byť súbory s dlhými menami a ich počet musí sedieť s číslom od koordinátora. Ak je `o` inde alebo počet nesedí, nepokračujte a napíšte koordinátorovi. Na webe sa zatiaľ nič nezmenilo.
+13. Až potom otvorte v úložisku priečinok `kniznica` a nahrajte doň `manifest.json` z `2-manifest`. **Vždy posledný.** Koordinátorovi pošlite snímku priečinka.
+14. Keď potvrdí, zlúčte PR **Prepnutie** a počkajte na zelené nasadenie. Knižnica je na webe.
+15. Na PC aj mobile prejdite všetky stránky a otvorte časopis. Čo nesedí, napíšte koordinátorovi. Zapíše aj riadok do denníka.
 
-**Keď treba niečo hneď stiahnuť:** postup [Stiahnuť obsah hneď](stiahnut-obsah-hned.md). O fotkách v časopise rozhoduje škola – PDF zmaže na svojom webe a vy odkaz z Prometea odstránite s koordinátorom.
+**Keď sa namiesto knižnice ukáže, že je dočasne nedostupná:** v úložisku nič nemažte a napíšte koordinátorovi. Pripraví PR, ktorý knižnicu vráti na „pripravujeme“. Pri ďalších zverejneniach stačí nahrať predchádzajúci `manifest.json`.
+
+**Keď treba niečo hneď stiahnuť:** postup [Stiahnuť obsah hneď](stiahnut-obsah-hned.md). O fotkách v časopise rozhoduje škola – PDF zmaže na svojom webe a odkaz z Prometea odstránite s koordinátorom.
 
 ## 3. Správa – poradie krokov
 
@@ -63,7 +68,7 @@ Skôr nič z tabuľky nerobte. Worker, ktorý volá iný Worker, sa nasadí, len
 ## 4. Pripojenie nového Workera
 
 1. Cloudflare → **Workers & Pages → Create → Import a repository** → `prometeum`.
-2. Meno skopírujte presne z popisu PR. V **Settings → Build** nastavte podľa PR: **Build command**, **Deploy command**, **Git branch** = `main`. **Preview builds** vypnite.
+2. Meno skopírujte presne z popisu PR. V **Settings → Build** nastavte podľa PR: **Build command**, **Deploy command**, **Git branch** = `main`. **Preview builds** vypnite. Pred prvým nasadením pridajte premennú buildu `npm_config_ignore_pnpmfile` = `true`. Token vyberte `prometeum-builds`, ak bod 4 nehovorí inak.
 3. Po nasadení skontrolujte **Settings → Domains & Routes**: pri čítači a kľúčoch nesmie byť **žiadna** adresa, pri správe len `sprava.prometeum.app/*`.
 4. **Len `prometeum-kluce` a `prometeum-sprava`** potrebujú vlastný token, bežný nemá právo na databázy:
    1. **My Profile → API Tokens → Create Token → Custom token**, len práva z popisu PR.
@@ -123,7 +128,7 @@ Poradie je dôležité. Opačne by portál do dňa zhasol.
 4. Spolu prejdite Workery, API tokeny, pravidlá Accessu, kľúče, posledné zverejnenia a zlúčené PR.
 5. Potom vymeňte **všetky** tokeny buildov, podpisový kľúč (kap. 8) a kľúče v správe (kap. 7) a odhláste všetky relácie.
 
-**Na webe je niečo, čo tam nesmie byť.** V správe **Stiahnuť obsah** a dotyk kľúča. Pri fotke alebo osobnom údaji najprv zablokujte adresu ako v kap. 2.
+**Na webe je niečo, čo tam nesmie byť.** V správe **Stiahnuť obsah** a dotyk kľúča. Pri fotke alebo osobnom údaji najprv zablokujte adresu podľa [Stiahnuť obsah hneď](stiahnut-obsah-hned.md), krok 1.
 
 **Niečo som zmazal alebo pokazil.** Kôš → **Obnoviť**, alebo staršia verzia. Až keď to nestačí, stiahnite zálohu a napíšte koordinátorovi – celá databáza sa dá vrátiť do 30 dní späť.
 

@@ -14,7 +14,8 @@ Vlastník chce dať po hardvérových kľúčoch na web nový časopis; správa 
 
 **4. Ručné zverejnenie.** Do R2 zapisuje len vlastník, prihlásený hardvérovým kľúčom. Stránky vytlačí koordinátor hotovým ovládačom `packages/tlac/scripts/tlac.ts` s tou istou bránou ako vždy; nič citlivé v nich nie je. Podpis manifestu teraz netreba: chráni pred chybou správy, ktorá ešte nie je (ADR-0022, bod 5).
 - **Poradie nahrávania:** najprv objekty, skontrolovať počet, `manifest.json` posledný. Opačne by stránky ukazovali na chýbajúce súbory (503). Objekty sa dajú nahrať znova bez rizika, ich meno je hash.
-- **Návrat:** nahrať predchádzajúci `manifest.json`; koordinátor si každý odkladá. Núdzové stiahnutie: postup „Stiahnuť obsah hneď“.
+- **Kam:** len `kniznica/o/<hash>` a `kniznica/manifest.json` v buckete `prometeum-tlac`. Koordinátor odovzdá objekty a manifest v dvoch oddelených priečinkoch a pred prepnutím skontroluje snímku úložiska – omyl by inak vyšiel najavo až naživo.
+- **Návrat:** nahrať predchádzajúci `manifest.json`; koordinátor si každý odkladá. Pri prvom zverejnení predchádzajúci nie je: návrat = PR späť na `preparing`. Núdzové stiahnutie: postup „Stiahnuť obsah hneď“.
 
 **5. Poradie**
 
@@ -23,7 +24,9 @@ Vlastník chce dať po hardvérových kľúčoch na web nový časopis; správa 
 | **PR 1. Čítač** | ADR-0022, bod 4 | – |
 | **PR 2. Verejná časť cez čítač** | služba namiesto R2; `manifest.json` ostáva | nasadený PR 1 |
 | **Stránky platformy** | prístupnosť, ochrana údajov, nahlásenie chyby – vedú na ne povinné odkazy päty | údaje o prevádzkovateľovi od vlastníka |
-| **Prepnutie** | `published` a riadok v `zona.md` | objekty aj manifest v R2; odkaz na PDF funguje |
+| **Prepnutie** | `published` a riadok v `zona.md` | nasadený PR 2 a stránky platformy; potom objekty a manifest v R2; vlastník otvoril odkaz na PDF |
+
+Objekty sa do R2 nahrávajú až po PR 2 (ADR-0016, bod 8). Meno a kontakt prevádzkovateľa sú zákonom žiadaný verejný údaj, výnimka z `CLAUDE.md` 2.1; rozsah určí vlastník.
 
 ## Alternatívy
 Odmietnuté:

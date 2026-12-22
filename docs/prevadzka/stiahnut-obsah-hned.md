@@ -16,9 +16,9 @@ Kým je portál v stave „pripravujeme“, žiadny obsah z úložiska nepodáva
    4. Pravidlo platí pre všetky portály naraz – rovnaká adresa stránky bude chvíľu zablokovaná aj inde. **Úvodnú stránku** (`/`) takto neblokuj, vypol by si aj hlavnú stránku `prometeum.app`; vypni radšej celý portál (nižšie).
    5. Obrázok býva na viacerých stránkach pod jednou adresou. Text na stránke má každý jazyk zvlášť (`/novinky/`, `/cs/novinky/`, `/en/novinky/`) – pridaj ich do toho istého pravidla cez **Or**.
    6. Otvor adresu v anonymnom okne. Má sa ukázať hlásenie o zablokovaní.
-2. **Stiahni obsah v správe portálu** a zverejni portál znova. Nová podoba platí do 2 minút.
+2. **Stiahni obsah v správe portálu** a zverejni portál znova. Nová podoba platí do 2 minút. **Kým správa nie je hotová:** napíš koordinátorovi „Stiahni obsah hneď“. Pripraví stránky bez toho obsahu a nahráš ich podľa [sprava.md](sprava.md), kap. 2.
 3. **Zahoď všetky uložené kópie (asi 10 minút).** Napíš koordinátorovi: „Stiahni obsah hneď, krok 3.“ Pripraví zmenu jediného čísla v súbore `packages/verejna/src/nazov-kese.ts` (`v1` → `v2`) a pošle ti odkaz. Ty ju zlúčiš. Po nasadení sa staré kópie prestanú používať všetky naraz.
-4. **Zmaž súbor z úložiska.** V Cloudflare **R2** → `prometeum-tlac` → priečinok portálu → `o` → súbor s menom z kroku 1 → **Delete**. Až po kroku 2 – inak by stránka odkazovala na chýbajúci obrázok. Staré verzie textov maže správa sama po 7 dňoch; verejne sa k nim nikto nedostane.
+4. **Zmaž súbor z úložiska.** V Cloudflare **R2** → `prometeum-tlac` → priečinok portálu → `o` → súbor s menom z kroku 1 → **Delete**. Až po kroku 2 – inak by stránka odkazovala na chýbajúci obrázok. Staré verzie textov maže správa sama po 7 dňoch; verejne sa k nim nikto nedostane. Kým správa nie je hotová, nemaže sa nič samo – zmaž aj staré stránky podľa zoznamu od koordinátora.
 5. **Skontroluj.** Pravidlo z kroku 1 vypni (prepínač, ešte ho nemaž) a v anonymnom okne otvor stránku aj adresu obrázka. Stránka má byť bez obsahu, obrázok má hlásiť 404. Ak je obsah stále vidno, pravidlo hneď zapni a napíš koordinátorovi. Ak je všetko v poriadku, pravidlo zmaž – na incidenty sú len tri.
 6. **Vyhľadávače.** V Google Search Console → **Removals** (Odstránenia) → **New request** vlož adresu stránky aj obrázka.
 7. **Zapíš to** do denníka v [zona.md](zona.md) (kap. 10): dátum, čo sa stalo, čo si urobil. Bez mien a bez samotného obsahu.
@@ -34,4 +34,8 @@ Keď je obsahu viac, je na úvodnej stránke alebo správa nefunguje: portál vy
 
 ## Ak ide o osobný údaj
 
-Daj vedieť škole (riaditeľ a zodpovedná osoba pre ochranu osobných údajov) **hneď, nie až po oprave**. Ak hrozí riziko pre dotknutého človeka, škola to musí úradu oznámiť do 72 hodín od zistenia.
+**Údaj na Prometeu:** prevádzkovateľ portálu si ty. Ak hrozí riziko pre dotknutého človeka, oznám to Úradu na ochranu osobných údajov do 72 hodín od zistenia. Ak ide o žiaka, daj **hneď, nie až po oprave**, vedieť aj škole (riaditeľ a zodpovedná osoba).
+
+**Údaj v časopise na webe školy:** zodpovedá škola. Daj jej vedieť hneď; PDF stiahne a o oznámení úradu rozhodne ona.
+
+Toto rozdelenie si raz vopred potvrď so zodpovednou osobou školy.

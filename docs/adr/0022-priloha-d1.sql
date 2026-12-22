@@ -188,6 +188,7 @@ BEGIN
 END;
 
 -- Obrázok alebo PDF (materiál) v buckete prometeum-subory (kľúč <slug>/<hash>.<typ>). Pôvodné meno súboru sa neukladá.
+-- PDF zatiaľ na web ísť nevie (manifest typ pdf nemá); povolí ho až samostatný ADR.
 CREATE TABLE subor (
   id            TEXT PRIMARY KEY CHECK (length(id) = 22),
   hash          TEXT NOT NULL CHECK (length(hash) = 64 AND hash NOT GLOB '*[^0-9a-f]*'),

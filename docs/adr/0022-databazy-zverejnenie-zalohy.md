@@ -76,7 +76,7 @@ Portál = vlastná databáza: obnova, export aj zmazanie jedného portálu sa in
 
 | PR | Obsah | Testy navyše | Nesmie sa zlúčiť bez |
 |---|---|---|---|
-| **1. Čítač** | `packages/citac`, zoznamy v `scripts/retazec.mjs`; `CLAUDE.md` kap. 3 „každý `wrangler.jsonc`“ | len `get`; cudzí tvar kľúča, `..`, `_platforma/` = 0 čítaní; väzba R2 nikde inde (T34) | – |
+| **1. Čítač** | `packages/citac`, zoznamy v `scripts/retazec.mjs`; `CLAUDE.md` kap. 3 „každý `wrangler.jsonc`“ | len `get`; cudzí tvar kľúča, `..`, `_platforma/` = 0 čítaní; väzba R2 nikde inde než v čítači a (do PR 2) vo verejnej časti (T34) | – |
 | **2. Verejná časť cez čítač** | služba `CITAC` namiesto R2, nálezy V-1 a V-2; `manifest.json` ostáva | T20 – T22 cez čítač; výnimka čítača; prvý návštevník odíde | nasadený PR 1 |
 | **Prepnutie** | ADR-0023 | stránky platformy existujú | ADR-0023 |
 | **4. Kostra správy** | Worker, Access, JWT, hlavičky, `vykonaj()`, WAF a `zona.md` aj s testom; bez databázy, každý dostane 403 | **T24**, T17; každá akcia bez každej z podmienok; CSP náhľadu | O2; Access nastavený **pred** DNS |
