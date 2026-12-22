@@ -21,6 +21,15 @@ export interface HeaderRule {
 }
 
 const SECURITY_TXT = '/.well-known/security.txt';
+/**
+ * Jediné pravidlá, ktoré smú byť v _headers popri `/*` (to sa musí rovnať sade Workera): presný vzor, presná hlavička
+ * a presná hodnota. Čokoľvek iné – `Refresh`, `Set-Cookie`, `Location`, CORS, iný vzor – je chyba (K3-N7).
+ * The only rules allowed next to `/*`: an exact pattern with an exact header and value; anything else is an error.
+ */
+const HEADER_PAIRS: ReadonlyMap<string, readonly [name: string, value: string]> = new Map([
+  ['/assets/*', ['cache-control', 'public, max-age=31536000, immutable'] as const],
+  [SECURITY_TXT, ['content-type', 'text/plain; charset=utf-8'] as const],
+]);
 
 /** Prečíta súbor _headers (Cloudflare): pravidlá a chyby zápisu. / Parses a Cloudflare _headers file. */
 export function parseHeadersFile(text: string): { readonly rules: readonly HeaderRule[]; readonly errors: readonly string[] } {
@@ -65,7 +74,18 @@ export function checkHeadersFile(text: string, worker: readonly (readonly [strin
   };
   const globals = rules.filter((rule) => rule.pattern === '/*');
   if (globals.length !== 1) fail('_headers: musí existovať práve jedno pravidlo /*');
+  const seen = new Set<string>();
   for (const rule of rules) {
+    const pair = HEADER_PAIRS.get(rule.pattern);
+    if (rule.pattern !== '/*') {
+      // Dve pravidlá s tým istým vzorom Cloudflare spojí do jednej hodnoty. / Cloudflare joins repeated rules.
+      if (pair === undefined || seen.has(rule.pattern)) fail(`_headers: nepovolené alebo opakované pravidlo ${rule.pattern}`);
+      seen.add(rule.pattern);
+      for (const [name, value] of rule.set) {
+        if (pair === undefined || name !== pair[0]) fail(`_headers: pravidlo ${rule.pattern} nesmie nastaviť ${name}`);
+        else if (value !== pair[1]) fail(`_headers: pravidlo ${rule.pattern} má nastaviť ${name}: ${pair[1]}`);
+      }
+    }
     // „! Názov“ je povolené jedine na prepísanie Content-Type súboru security.txt (RFC 9116).
     for (const name of rule.removed) {
       if (!(rule.pattern === SECURITY_TXT && name === 'content-type' && rule.set.has(name))) fail(`_headers: pravidlo ${rule.pattern} odstraňuje hlavičku ${name}`);
