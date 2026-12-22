@@ -132,6 +132,12 @@ describe('zakázané cesty / forbidden paths (P0-8)', () => {
     ['packages/jadro/.npmrc', /patria len do pnpm-workspace\.yaml/],
     ['.yarnrc.yml', /patria len do pnpm-workspace\.yaml/],
     ['packages/jadro/binding.gyp', /node-gyp/],
+    // Iní správcovia balíkov kdekoľvek (O-4); súbory s bodkou zachytí biely zoznam. / Other package managers, anywhere.
+    ...['yarn.lock', 'package-lock.json', 'npm-shrinkwrap.json', 'bun.lock', 'bun.lockb', 'bunfig.toml', 'deno.json', 'deno.jsonc', 'deno.lock'].flatMap((meno) => [
+      [meno, /iného správcu balíkov/], [`packages/jadro/${meno}`, /iného správcu balíkov/], [`docs/x/${meno[0].toUpperCase()}${meno.slice(1)}`, /iného správcu balíkov/],
+    ]),
+    ['.yarnrc', /patria len do pnpm-workspace\.yaml/],
+    ...['.yarnrc.json', 'packages/jadro/.yarnrc.cjs', '.pnp.cjs', '.pnp.loader.mjs', 'packages/jadro/.pnp.data.json', '.yarn/releases/yarn.cjs', 'site/.well-known/.pnp.cjs'].map((cesta) => [cesta, /mimo bieleho zoznamu/]),
     // Kľúče a premenné prostredia (K3-N11).
     ['docs/kluc.pem', /súbor s kľúčom/],
     ['docs/Kluc.PEM', /súbor s kľúčom/],
@@ -924,6 +930,7 @@ describe('scripts/check-policy.mjs volá nové kontroly / wiring', () => {
       await edit('pnpm-lock.yaml', "  '@cloudflare/kv-asset-handler@0.5.1':\n    resolution: {integrity:", "  '@cloudflare/kv-asset-handler@0.5.1':\n    resolution: {tarball: x, integrity:");
       await edit('packages/jadro/tsconfig.json', '"include"', '"compilerOptions": { "l\\u0069b": ["dom"] },\n  "include"');
       await edit('.github/dependabot.yml', 'interval: weekly', 'interval: daily');
+      await writeFile(join(tmp, 'packages', 'jadro', 'package-lock.json'), '{}\n'); // O-4
       await writeFile(join(tmp, 'packages', 'jadro', 'pnpm-workspace.yaml'), 'pnpmfile: hak.cjs\n');
       await mkdir(join(tmp, 'packages', 'zly'));
       await writeFile(join(tmp, 'packages', 'zly', 'package.yaml'), 'name: zly\n');
@@ -993,6 +1000,7 @@ describe('scripts/check-policy.mjs volá nové kontroly / wiring', () => {
         /packages\/jadro\/tsconfig\.json \(pracovná kópia\): compilerOptions\.lib: balík jadro pozná len ECMAScript/,
         /\.github\/dependabot\.yml \(pracovná kópia\):\d+: „ +interval: daily“ sa líši/,
         /packages\/jadro\/pnpm-workspace\.yaml: zakázaná cesta – pnpm-workspace\.yaml smie byť len v koreni/,
+        /packages\/jadro\/package-lock\.json: zakázaná cesta – súbor iného správcu balíkov/,
         /packages\/zly\/package\.yaml: zakázaná cesta – manifest balíka/,
         /packages\/zly: chýba package\.json/,
         /site\/_redirects: zakázaný súbor/,
