@@ -5,7 +5,23 @@ import { readNestedDocument } from '../blocks/document.ts';
 import type { ContentDocument, List } from '../blocks/model.ts';
 import { field } from '../blocks/validator.ts';
 import type { Checker } from './checker.ts';
-import { BACKGROUND_WIDTHS, COLUMN_TYPES, DAILY_SOURCES, FRAMES, MOTIFS, PAGE_LIMITS, SECTION_FONTS, SPACINGS, TABLE_COLUMNS } from './model.ts';
+import {
+  BACKGROUND_WIDTHS,
+  COLUMN_TYPES,
+  DAILY_SOURCES,
+  FEATURE_VARIANTS,
+  FRAMES,
+  GRID_CARDS,
+  GRID_LAYOUTS,
+  INTRO_VARIANTS,
+  LIST_VARIANTS,
+  MOTIFS,
+  PAGE_LIMITS,
+  SECTION_FONTS,
+  SPACINGS,
+  STEPS_VARIANTS,
+  TABLE_COLUMNS,
+} from './model.ts';
 import type {
   CalendarSection,
   CallSection,
@@ -104,7 +120,7 @@ const sectionId: Slot<string> = (c, value, path) => {
 const uvod = define<IntroSection>({
   fields: ['variant', 'tlacidla', 'obrazok', 'obrazokStrana', 'pomer', 'emblem', 'vydanie', 'podponuka'],
   parse(f) {
-    const variant = f.need('variant', oneOf(['jednoduchy', 'delene', 'periodikum']));
+    const variant = f.need('variant', oneOf(INTRO_VARIANTS));
     // Pri neznámom variante polia variantov neobmedzujeme – chyba je už nahlásená. / Unknown variant: no extra noise.
     const split = variant === undefined || variant === 'delene';
     const periodical = variant === undefined || variant === 'periodikum';
@@ -133,8 +149,8 @@ const mriezka = define<GridSection>({
   parse(f, c, path) {
     exactlyOne(f, c, path, 'polozky', 'dotaz');
     return {
-      karta: f.need('karta', oneOf(['ikona-hore', 'ikona-vedla', 'obraz-hore', 'obalka', 'obalka-vedla', 'odkaz-s-ikonou'])),
-      rozvrhnutie: f.may('rozvrhnutie', oneOf(['rovnomerne', 'novinove', 'prva-velka'])),
+      karta: f.need('karta', oneOf(GRID_CARDS)),
+      rozvrhnutie: f.may('rozvrhnutie', oneOf(GRID_LAYOUTS)),
       minSirka: f.may('minSirka', integer(120, 400)),
       maxStlpcov: f.may('maxStlpcov', integer(1, 6)),
       polozky: f.may('polozky', items),
@@ -147,7 +163,7 @@ const zoznam = define<ListSection>({
   fields: ['variant', 'dotaz', 'filtre', 'strankovanie'],
   parse(f) {
     return {
-      variant: f.need('variant', oneOf(['riadky-miniatura', 'riadky', 'oznamy'])),
+      variant: f.need('variant', oneOf(LIST_VARIANTS)),
       dotaz: f.need('dotaz', query(['clanky', 'oznamy'], PAGE_LIMITS.queryCount)),
       filtre: f.may('filtre', bool),
       strankovanie: f.may('strankovanie', bool),
@@ -159,7 +175,7 @@ const zvyraznene = define<FeatureSection>({
   fields: ['variant', 'polozka', 'dotaz', 'tlacidlo', 'iniciala'],
   parse(f, c, path) {
     exactlyOne(f, c, path, 'polozka', 'dotaz');
-    const variant = f.need('variant', oneOf(['velke', 'panel']));
+    const variant = f.need('variant', oneOf(FEATURE_VARIANTS));
     return {
       variant,
       polozka: f.may('polozka', item),
@@ -221,7 +237,7 @@ const cislovanyZoznam = define<StepsSection>({
   fields: ['variant', 'polozky'],
   parse(f) {
     return {
-      variant: f.need('variant', oneOf(['kroky-kruh', 'kroky-karty', 'rebricek'])),
+      variant: f.need('variant', oneOf(STEPS_VARIANTS)),
       polozky: f.need('polozky', list(item, 2, 8)),
     };
   },

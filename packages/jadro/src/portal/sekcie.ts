@@ -14,13 +14,19 @@ import type {
   ColumnsSection,
   ContactSection,
   FeatureSection,
+  FeatureVariant,
+  GridLayout,
   GridSection,
   IntroSection,
+  IntroVariant,
   ListSection,
+  ListVariant,
   Query,
   Section,
   SectionBase,
+  SectionType,
   StepsSection,
+  StepsVariant,
   TableSection,
   TextSection,
   TodaySection,
@@ -30,10 +36,8 @@ import type { Card } from './karty.ts';
 import type { NavigaciaDotazu, PolozkaDotazu } from './kontext.ts';
 import { checkItems, checkNavigation } from './overenie.ts';
 import { cls } from './stav.ts';
-import type { Attrs, Stav, Tag } from './stav.ts';
+import type { Attrs, Heading, Stav, Tag } from './stav.ts';
 import { daysInMonth, formatMonth, formatShortDate, formatSize, isoDate, list, parseDate, parseMonth, weekday } from './texty.ts';
-
-type Heading = 'h2' | 'h3';
 
 /** Miesto sekcie: na stránke alebo v skupine (bez vlastného rámu). / Where a section sits. */
 type Place = 'page' | 'group';
@@ -132,10 +136,41 @@ function emptyList(s: Stav): void {
 
 // ——— Typy sekcií / Section types ———
 
+// Tabuľky variantov: nový variant bez položky neprejde kontrolou typov (audit S8); triedy majú pravidlá v portal.css.
+// Exhaustive variant tables: a variant without an entry fails type checking; the classes are styled in portal.css.
+export const UVODY = Object.freeze({
+  jednoduchy: { trieda: 'uvod-jednoduchy' },
+  delene: { trieda: 'uvod-delene' },
+  periodikum: { trieda: 'uvod-periodikum' },
+} satisfies Record<IntroVariant, { readonly trieda: string }>);
+
+export const ROZVRHNUTIA = Object.freeze({
+  rovnomerne: 'rozvrhnutie-rovnomerne',
+  novinove: 'rozvrhnutie-novinove',
+  'prva-velka': 'rozvrhnutie-prva-velka',
+} satisfies Record<GridLayout, string>);
+
+export const ZOZNAMY = Object.freeze({
+  'riadky-miniatura': { trieda: 'zoznam-riadky-miniatura', miniatura: true },
+  riadky: { trieda: 'zoznam-riadky', miniatura: false },
+  oznamy: { trieda: 'zoznam-oznamy', miniatura: false },
+} satisfies Record<ListVariant, { readonly trieda: string; readonly miniatura: boolean }>);
+
+export const ZVYRAZNENIA = Object.freeze({
+  velke: { trieda: 'zvyraznene-velke', velke: true },
+  panel: { trieda: 'zvyraznene-panel', velke: false },
+} satisfies Record<FeatureVariant, { readonly trieda: string; readonly velke: boolean }>);
+
+export const KROKY = Object.freeze({
+  'kroky-kruh': { trieda: 'kroky-kruh', ikona: false },
+  'kroky-karty': { trieda: 'kroky-karty', ikona: true },
+  rebricek: { trieda: 'kroky-rebricek', ikona: false },
+} satisfies Record<StepsVariant, { readonly trieda: string; readonly ikona: boolean }>);
+
 function uvod(s: Stav, section: IntroSection, path: string): void {
   const { out } = s;
   const variant = section.variant;
-  out.open('div', [cls('uvod', `uvod-${variant}`, section.obrazokStrana === 'vlavo' && 'obrazok-vlavo', section.pomer === '3:2' && 'pomer-3-2')]);
+  out.open('div', [cls('uvod', UVODY[variant].trieda, section.obrazokStrana === 'vlavo' && 'obrazok-vlavo', section.pomer === '3:2' && 'pomer-3-2')]);
   out.open('div', [cls('uvod-text')]);
   if (section.nadtitulok !== undefined) s.localized('p', section.nadtitulok, [cls('nadtitulok')]);
   const title = s.pick(section.nadpis);
@@ -179,7 +214,7 @@ function mriezka(s: Stav, section: GridSection, path: string, heading: Heading):
     emptyList(s);
     return;
   }
-  s.out.open('ul', [cls('mriezka', `mriezka-${section.karta}`, `rozvrhnutie-${section.rozvrhnutie ?? 'rovnomerne'}`, minWidthClass(section.minSirka), section.maxStlpcov !== undefined && `max-${section.maxStlpcov}`)]);
+  s.out.open('ul', [cls('mriezka', `mriezka-${section.karta}`, ROZVRHNUTIA[section.rozvrhnutie ?? 'rovnomerne'], minWidthClass(section.minSirka), section.maxStlpcov !== undefined && `max-${section.maxStlpcov}`)]);
   for (const card of cards) renderCard(s, card, section.karta, heading);
   s.out.close('ul');
 }
@@ -229,11 +264,12 @@ function zoznam(s: Stav, section: ListSection, path: string, heading: Heading): 
   if (section.filtre === true) filters(s, nav);
   if (items.length === 0) emptyList(s);
   else {
-    out.open('ul', [cls('zoznam', `zoznam-${section.variant}`)]);
+    const { trieda, miniatura } = ZOZNAMY[section.variant];
+    out.open('ul', [cls('zoznam', trieda)]);
     items.forEach((item, index) => {
       const card = fromResult(item, `${path}/dotaz/${index}`);
       out.open('li', [cls('riadok', card.odkaz !== undefined && 'ma-odkaz')]);
-      if (section.variant === 'riadky-miniatura') {
+      if (miniatura) {
         if (card.obrazok !== undefined) cardImage(s, card.obrazok, 'miniatura');
         else {
           out.open('div', [cls('miniatura'), ['data-povrch', category(card) ?? 'akcent-plocha'], ['aria-hidden', 'true']]);
@@ -268,7 +304,7 @@ function zvyraznene(s: Stav, section: FeatureSection, path: string): void {
     const [first] = results(s, section.dotaz as Query, 1, `${path}/dotaz`);
     if (first !== undefined) card = fromResult(first, `${path}/dotaz/0`);
   }
-  const large = section.variant === 'velke';
+  const { trieda, velke: large } = ZVYRAZNENIA[section.variant];
   // Veľká verzia má hlavičku sekcie vedľa obrázka; panel nad položkou. / Header placement per variant.
   const header = (): Heading => sectionHeader(s, section, path);
   if (!large) header();
@@ -277,7 +313,7 @@ function zvyraznene(s: Stav, section: FeatureSection, path: string): void {
     emptyList(s);
     return;
   }
-  out.open('article', [cls('zvyraznene', `zvyraznene-${section.variant}`, card.obrazok === undefined && 'bez-obrazka')]);
+  out.open('article', [cls('zvyraznene', trieda, card.obrazok === undefined && 'bez-obrazka')]);
   if (card.obrazok !== undefined) {
     const image = card.obrazok;
     const caption = section.polozka?.obrazok?.popis;
@@ -458,14 +494,15 @@ function kalendar(s: Stav, section: CalendarSection, path: string): void {
 
 function cislovanyZoznam(s: Stav, section: StepsSection, path: string, heading: Heading): void {
   const { out } = s;
-  out.open('ol', [cls('kroky', `kroky-${section.variant.replace('kroky-', '')}`)]);
+  const { trieda, ikona } = KROKY[section.variant];
+  out.open('ol', [cls('kroky', trieda)]);
   section.polozky.forEach((item, index) => {
     const card = fromItem(s, item, `${path}/polozky/${index}`);
     out.open('li', [cls('krok', card.odkaz !== undefined && 'ma-odkaz')]);
     out.open('span', [cls('cislo'), ['aria-hidden', 'true']]);
     out.text(String(index + 1));
     out.close('span');
-    if (section.variant === 'kroky-karty' && card.ikona !== undefined) {
+    if (ikona && card.ikona !== undefined) {
       out.open('span', [cls('krok-ikona'), ['data-povrch', category(card) ?? 'akcent-plocha']]);
       s.icon(card.ikona);
       out.close('span');
@@ -542,47 +579,33 @@ function text(s: Stav, section: TextSection): void {
   s.out.close('div');
 }
 
-/** Telo sekcie podľa typu (bez rámu). / The body of a section by type, without its frame. */
+interface SectionRenderer<S extends Section> {
+  /** spoločná hlavička sekcie pred telom (inak si ju typ píše sám) / write the shared section header first */
+  readonly hlavicka: boolean;
+  vykresli(s: Stav, section: S, path: string, heading: Heading): void;
+}
+
+/**
+ * Telo sekcie podľa typu (bez rámu) – ako register SECTIONS: typ bez vykreslenia neprejde kontrolou typov (audit S8).
+ * `pas-dnes` vynecháva sectionAt(), kým nie sú denné údaje. / Section bodies by type; exhaustive over SectionType.
+ */
+export const VYKRESLENIE = Object.freeze({
+  uvod: { hlavicka: false, vykresli: uvod },
+  mriezka: { hlavicka: true, vykresli: mriezka },
+  zoznam: { hlavicka: true, vykresli: zoznam },
+  zvyraznene: { hlavicka: false, vykresli: zvyraznene },
+  dvojstlpec: { hlavicka: true, vykresli: columns },
+  tabulka: { hlavicka: true, vykresli: tabulka },
+  kalendar: { hlavicka: true, vykresli: kalendar },
+  'cislovany-zoznam': { hlavicka: true, vykresli: cislovanyZoznam },
+  kontakt: { hlavicka: true, vykresli: kontakt },
+  vyzva: { hlavicka: false, vykresli: vyzva },
+  text: { hlavicka: true, vykresli: text },
+} satisfies { readonly [T in Exclude<SectionType, 'pas-dnes'>]: SectionRenderer<Extract<Section, { readonly typ: T }>> });
+
 function body(s: Stav, section: Exclude<Section, TodaySection>, path: string): void {
-  if (section.typ === 'uvod') {
-    uvod(s, section, path);
-    return;
-  }
-  if (section.typ === 'zvyraznene') {
-    zvyraznene(s, section, path);
-    return;
-  }
-  if (section.typ === 'vyzva') {
-    vyzva(s, section, path);
-    return;
-  }
-  const heading = sectionHeader(s, section, path);
-  switch (section.typ) {
-    case 'mriezka':
-      mriezka(s, section, path, heading);
-      break;
-    case 'zoznam':
-      zoznam(s, section, path, heading);
-      break;
-    case 'tabulka':
-      tabulka(s, section, path);
-      break;
-    case 'kalendar':
-      kalendar(s, section, path);
-      break;
-    case 'cislovany-zoznam':
-      cislovanyZoznam(s, section, path, heading);
-      break;
-    case 'kontakt':
-      kontakt(s, section, path, heading);
-      break;
-    case 'text':
-      text(s, section);
-      break;
-    case 'dvojstlpec':
-      columns(s, section, path);
-      break;
-  }
+  const renderer: SectionRenderer<Section> = VYKRESLENIE[section.typ];
+  renderer.vykresli(s, section, path, renderer.hlavicka ? sectionHeader(s, section, path) : 'h2');
 }
 
 function column(s: Stav, section: ColumnSection, path: string, side: boolean): void {

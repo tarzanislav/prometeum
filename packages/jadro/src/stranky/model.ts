@@ -56,6 +56,24 @@ export const SURFACES = Object.freeze([
 ] as const);
 export type Surface = (typeof SURFACES)[number];
 
+/**
+ * Varianty typov: jediný zdroj pre typy, overenie (sections.ts) aj vykreslenie (tabuľky `satisfies Record<…>`
+ * v portal/) – nový variant bez vykreslenia neprejde kontrolou typov (audit S8).
+ * Variant lists shared by the types, the validation and the exhaustive rendering tables.
+ */
+export const INTRO_VARIANTS = Object.freeze(['jednoduchy', 'delene', 'periodikum'] as const);
+export type IntroVariant = (typeof INTRO_VARIANTS)[number];
+export const GRID_CARDS = Object.freeze(['ikona-hore', 'ikona-vedla', 'obraz-hore', 'obalka', 'obalka-vedla', 'odkaz-s-ikonou'] as const);
+export type GridCard = (typeof GRID_CARDS)[number];
+export const GRID_LAYOUTS = Object.freeze(['rovnomerne', 'novinove', 'prva-velka'] as const);
+export type GridLayout = (typeof GRID_LAYOUTS)[number];
+export const LIST_VARIANTS = Object.freeze(['riadky-miniatura', 'riadky', 'oznamy'] as const);
+export type ListVariant = (typeof LIST_VARIANTS)[number];
+export const FEATURE_VARIANTS = Object.freeze(['velke', 'panel'] as const);
+export type FeatureVariant = (typeof FEATURE_VARIANTS)[number];
+export const STEPS_VARIANTS = Object.freeze(['kroky-kruh', 'kroky-karty', 'rebricek'] as const);
+export type StepsVariant = (typeof STEPS_VARIANTS)[number];
+
 export const FRAMES = Object.freeze(['ziadny', 'okraj', 'horna-ciara', 'dvojita-ciara'] as const);
 export const BACKGROUND_WIDTHS = Object.freeze(['obsah', 'cela'] as const);
 export const SPACINGS = Object.freeze(['maly', 'normalny', 'velky'] as const);
@@ -200,7 +218,7 @@ export interface IntroSection extends SectionBase {
   readonly typ: 'uvod';
   /** h1 stránky / the page's h1 */
   readonly nadpis: LocalizedText;
-  readonly variant: 'jednoduchy' | 'delene' | 'periodikum';
+  readonly variant: IntroVariant;
   readonly tlacidla?: readonly Button[];
   /** len `delene` (povinný) / only (and always) with `delene` */
   readonly obrazok?: PageImage;
@@ -220,8 +238,8 @@ export interface TodaySection extends SectionBase {
 /** Mriežka kariet: práve jedno z `polozky` a `dotaz`. / Exactly one of `polozky` and `dotaz`. */
 export interface GridSection extends SectionBase {
   readonly typ: 'mriezka';
-  readonly karta: 'ikona-hore' | 'ikona-vedla' | 'obraz-hore' | 'obalka' | 'obalka-vedla' | 'odkaz-s-ikonou';
-  readonly rozvrhnutie?: 'rovnomerne' | 'novinove' | 'prva-velka';
+  readonly karta: GridCard;
+  readonly rozvrhnutie?: GridLayout;
   readonly minSirka?: number;
   readonly maxStlpcov?: number;
   readonly polozky?: readonly Item[];
@@ -230,7 +248,7 @@ export interface GridSection extends SectionBase {
 
 export interface ListSection extends SectionBase {
   readonly typ: 'zoznam';
-  readonly variant: 'riadky-miniatura' | 'riadky' | 'oznamy';
+  readonly variant: ListVariant;
   readonly dotaz: Query;
   readonly filtre?: boolean;
   readonly strankovanie?: boolean;
@@ -239,7 +257,7 @@ export interface ListSection extends SectionBase {
 /** Zvýraznená položka: práve jedno z `polozka` a `dotaz`. / Exactly one of `polozka` and `dotaz`. */
 export interface FeatureSection extends SectionBase {
   readonly typ: 'zvyraznene';
-  readonly variant: 'velke' | 'panel';
+  readonly variant: FeatureVariant;
   readonly polozka?: Item;
   readonly dotaz?: Query;
   readonly tlacidlo?: Button;
@@ -267,7 +285,7 @@ export interface CalendarSection extends SectionBase {
 
 export interface StepsSection extends SectionBase {
   readonly typ: 'cislovany-zoznam';
-  readonly variant: 'kroky-kruh' | 'kroky-karty' | 'rebricek';
+  readonly variant: StepsVariant;
   readonly polozky: readonly Item[];
 }
 
