@@ -27,6 +27,14 @@ const doc = (blocks: unknown[], language = 'sk'): Json => ({ schema: 1, language
 const heading = (id: string): Json => ({ id, type: 'heading', level: 2, content: [text('Nadpis')] });
 const textSection = (dokument: unknown, extra: Json = {}): Json => ({ typ: 'text', dokument, ...extra });
 const image = (extra: Json = {}): Json => ({ subor: 'f-1', sirka: 800, vyska: 600, alt: sk('Opis'), ...extra });
+const facts = (extra: Json = {}): Json => ({ typ: 'fakty', variant: 'cisla', polozky: [{ hodnota: sk('5'), nazov: sk('dní') }], ...extra });
+const gallery = (...polozky: unknown[]): Json => ({ typ: 'galeria', polozky });
+const question = (extra: Json = {}): Json => ({ otazka: sk('Prečo?'), moznosti: [sk('Áno'), sk('Nie')], spravna: 0, ...extra });
+const quiz = (...otazky: unknown[]): Json => ({ typ: 'kviz', otazky });
+const lesson = (extra: Json = {}): Json => ({ nazov: sk('Dejepis'), ...extra });
+const timetable = (extra: Json = {}): Json => ({
+  typ: 'tabulka', variant: 'rozvrh', popis: sk('Rozvrh'), hlavicky: [sk('Po'), sk('Ut')], riadky: [{ nazov: sk('1.'), bunky: [lesson(), null] }], ...extra,
+});
 const web = (extra: Json = {}): Json => ({ ...webKniznice(), ...extra });
 
 function parsedPage(input: unknown, context: PageContext = CONTEXT): Page {
@@ -362,7 +370,7 @@ const PAGE_CASES: readonly Case[] = [
   ['missing section type', () => pageOf({ nadpis: sk('x') }), [at(`${s1}/typ`, 'field.missing')]],
   [
     'section types outside v1 and prototype names',
-    () => pageOf(...['hladanie', 'galeria', 'fakty', 'kviz', 'constructor', '__proto__', 'Uvod', 5].map((typ) => ({ typ }))),
+    () => pageOf(...['hladanie', 'video', 'anketa', 'odber', 'constructor', '__proto__', 'Uvod', 5].map((typ) => ({ typ }))),
     [1, 2, 3, 4, 5, 6, 7, 8].map((index) => at(`/sekcie/${index}/typ`, 'section.typeUnknown')),
   ],
   ['unknown section field', () => pageOf(call({ style: 'color:red' })), [at(`${s1}/style`, 'field.unknown')]],
@@ -476,6 +484,182 @@ const PAGE_CASES: readonly Case[] = [
     [at(`${s1}/vedlajsie`, 'items.countInvalid')],
   ],
   ['table without a caption', () => pageOf({ typ: 'tabulka', stlpce: ['nazov', 'typ'], dotaz: { zdroj: 'materialy' } }), [at(`${s1}/popis`, 'field.missing')]],
+  [
+    'a table with an unknown variant adds no noise about fields',
+    () => pageOf(timetable({ variant: 'graf' }), { typ: 'tabulka', variant: 5, popis: sk('x'), stlpce: ['nazov', 'typ'], dotaz: { zdroj: 'materialy' } }),
+    [at(`${s1}/variant`, 'option.invalid'), at('/sekcie/2/variant', 'type.notString')],
+  ],
+  ['materials columns are still required without a variant', () => pageOf({ typ: 'tabulka', popis: sk('x') }), [at(`${s1}/stlpce`, 'field.missing'), at(`${s1}/dotaz`, 'field.missing')]],
+  [
+    'timetable fields in a materials table and the other way round',
+    () => pageOf(
+      { typ: 'tabulka', variant: 'materialy', popis: sk('x'), stlpce: ['nazov', 'typ'], dotaz: { zdroj: 'materialy' }, hlavicky: [sk('Po')], riadky: [] },
+      timetable({ stlpce: ['nazov', 'typ'], vedlajsie: ['typ'], dotaz: { zdroj: 'materialy' } }),
+    ),
+    [
+      at(`${s1}/hlavicky`, 'section.fieldNotAllowed'),
+      at(`${s1}/riadky`, 'section.fieldNotAllowed'),
+      at('/sekcie/2/stlpce', 'section.fieldNotAllowed'),
+      at('/sekcie/2/vedlajsie', 'section.fieldNotAllowed'),
+      at('/sekcie/2/dotaz', 'section.fieldNotAllowed'),
+    ],
+  ],
+  ['timetable without headers and rows', () => pageOf({ typ: 'tabulka', variant: 'rozvrh', popis: sk('x') }), [at(`${s1}/hlavicky`, 'field.missing'), at(`${s1}/riadky`, 'field.missing')]],
+  [
+    'timetable rows need exactly one cell per column, a free slot is an explicit null',
+    () => pageOf(timetable({ riadky: [{ nazov: sk('1.'), bunky: [null] }, { nazov: sk('2.'), bunky: [null, null, null] }, { nazov: sk('3.'), bunky: [null, undefined] }, { nazov: sk('4.'), bunky: [null, {}] }] })),
+    [
+      at(`${s1}/riadky/0/bunky`, 'items.countInvalid'),
+      at(`${s1}/riadky/1/bunky`, 'items.countInvalid'),
+      at(`${s1}/riadky/2/bunky/1`, 'field.missing'),
+      at(`${s1}/riadky/3/bunky/1/nazov`, 'field.missing'),
+    ],
+  ],
+  [
+    'timetable sizes and cell fields',
+    () => pageOf(
+      timetable({ hlavicky: Array.from({ length: PAGE_LIMITS.timetableColumns + 1 }, () => sk('Po')) }),
+      timetable({ riadky: Array.from({ length: PAGE_LIMITS.timetableRows + 1 }, () => ({ nazov: sk('1.'), bunky: [null, null] })) }),
+      timetable({ hlavicky: [] }),
+      timetable({ riadky: [{ nazov: sk('1.'), bunky: [lesson({ kategoria: 6, ucitel: 'x' }), null] }] }),
+    ),
+    [
+      at(`${s1}/hlavicky`, 'items.countInvalid'),
+      at('/sekcie/2/riadky', 'items.countInvalid'),
+      at('/sekcie/3/hlavicky', 'items.countInvalid'),
+      at('/sekcie/4/riadky/0/bunky/0/ucitel', 'field.unknown'),
+      at('/sekcie/4/riadky/0/bunky/0/kategoria', 'category.outOfRange'),
+    ],
+  ],
+  // Úvod na pozadí a typografický, mozaika a čiary / background and typographic intros, mosaic and ruled cells
+  ['background intro needs an image', () => ({ schema: 1, sekcie: [intro({ variant: 'na-pozadi' })] }), [at('/sekcie/0/obrazok', 'field.missing')]],
+  [
+    'background intro has no frame, group or fields of other variants',
+    () => ({ schema: 1, sekcie: [intro({ variant: 'na-pozadi', obrazok: image(), ram: 'okraj', skupina: 'a', obrazokStrana: 'vlavo', pomer: '1:1', emblem: 'kniha' })] }),
+    [
+      at('/sekcie/0/ram', 'section.fieldNotAllowed'),
+      at('/sekcie/0/skupina', 'section.fieldNotAllowed'),
+      at('/sekcie/0/obrazokStrana', 'section.fieldNotAllowed'),
+      at('/sekcie/0/pomer', 'section.fieldNotAllowed'),
+      at('/sekcie/0/emblem', 'section.fieldNotAllowed'),
+    ],
+  ],
+  [
+    'background video and overlay are not part of the model',
+    () => ({ schema: 1, sekcie: [intro({ variant: 'na-pozadi', obrazok: image(), video: 'v', prekrytie: 0.5 })] }),
+    [at('/sekcie/0/video', 'field.unknown'), at('/sekcie/0/prekrytie', 'field.unknown')],
+  ],
+  ['image on a typographic intro', () => ({ schema: 1, sekcie: [intro({ variant: 'typograficky', obrazok: image() })] }), [at('/sekcie/0/obrazok', 'section.fieldNotAllowed')]],
+  [
+    'mosaic with book covers or widths',
+    () => pageOf(grid({ karta: 'obalka', rozvrhnutie: 'mozaika' }), grid({ karta: 'obalka-vedla', rozvrhnutie: 'mozaika' }), grid({ rozvrhnutie: 'mozaika', minSirka: 200, maxStlpcov: 3 })),
+    [
+      at(`${s1}/rozvrhnutie`, 'option.invalid'),
+      at('/sekcie/2/rozvrhnutie', 'option.invalid'),
+      at('/sekcie/3/minSirka', 'section.fieldNotAllowed'),
+      at('/sekcie/3/maxStlpcov', 'section.fieldNotAllowed'),
+    ],
+  ],
+  ['unknown grid gaps', () => pageOf(grid({ medzery: '4px solid red' })), [at(`${s1}/medzery`, 'option.invalid')]],
+  // Fakty, galéria, kvíz / facts, gallery, quiz
+  ['facts without a variant or items', () => pageOf({ typ: 'fakty' }), [at(`${s1}/variant`, 'field.missing'), at(`${s1}/polozky`, 'field.missing')]],
+  [
+    'fact counts, value length and fields',
+    () => pageOf(
+      facts({ polozky: [] }),
+      facts({ polozky: Array.from({ length: PAGE_LIMITS.items + 1 }, () => ({ hodnota: sk('5'), nazov: sk('dní') })) }),
+      facts({ variant: 'casova-os' }),
+      facts({ polozky: [{ hodnota: sk('9'.repeat(PAGE_LIMITS.factLength + 1)), nazov: sk('x'), farba: 'red' }, { hodnota: 1935, nazov: sk('x') }] }),
+    ),
+    [
+      at(`${s1}/polozky`, 'items.countInvalid'),
+      at('/sekcie/2/polozky', 'items.countInvalid'),
+      at('/sekcie/3/polozky', 'items.countInvalid'),
+      at('/sekcie/4/polozky/0/farba', 'field.unknown'),
+      at('/sekcie/4/polozky/0/hodnota/sk', 'text.tooLong'),
+      at('/sekcie/4/polozky/1/hodnota', 'type.notObject'),
+    ],
+  ],
+  ['empty and oversized galleries', () => pageOf(gallery(), gallery(...Array.from({ length: PAGE_LIMITS.items + 1 }, () => ({ obrazok: image() })))), [at(`${s1}/polozky`, 'items.countInvalid'), at('/sekcie/2/polozky', 'items.countInvalid')]],
+  [
+    'gallery images need alt or decorative, larger files are ids and never decorative',
+    () => pageOf(gallery(
+      { obrazok: image({ alt: undefined }) },
+      { autor: sk('x') },
+      { obrazok: image(), vacsi: 'https://evil.example/x.png' },
+      { obrazok: image({ alt: undefined, decorative: true }), vacsi: 'f-2' },
+      { obrazok: image(), href: 'javascript:alert(1)' },
+    )),
+    [
+      at(`${s1}/polozky/0/obrazok/alt`, 'image.altMissing'),
+      at(`${s1}/polozky/1/obrazok`, 'field.missing'),
+      at(`${s1}/polozky/2/vacsi`, 'image.fileInvalid'),
+      at(`${s1}/polozky/3/vacsi`, 'section.fieldNotAllowed'),
+      at(`${s1}/polozky/4/href`, 'field.unknown'),
+    ],
+  ],
+  ['quiz without questions and with eleven', () => pageOf(quiz(), quiz(...Array.from({ length: PAGE_LIMITS.questions + 1 }, () => question()))), [at(`${s1}/otazky`, 'items.countInvalid'), at('/sekcie/2/otazky', 'items.countInvalid')]],
+  [
+    'quiz options and the correct answer',
+    () => pageOf(quiz(
+      question({ moznosti: [sk('Áno')] }),
+      question({ moznosti: Array.from({ length: PAGE_LIMITS.questionOptions + 1 }, (_, index) => sk(`${index}`)) }),
+      question({ spravna: 2 }),
+      question({ spravna: -1 }),
+      question({ spravna: '1' }),
+      question({ spravna: undefined, body: 5 }),
+      question({ moznosti: [{ sk: 'Áno', en: 'Yes' }, { sk: 'Nie', en: 'Yes' }, sk('Áno')] }),
+      question({ otazka: sk('x'.repeat(PAGE_LIMITS.questionLength + 1)) }),
+    )),
+    [
+      at(`${s1}/otazky/0/moznosti`, 'items.countInvalid'),
+      at(`${s1}/otazky/1/moznosti`, 'items.countInvalid'),
+      at(`${s1}/otazky/2/spravna`, 'number.invalid'),
+      at(`${s1}/otazky/3/spravna`, 'number.invalid'),
+      at(`${s1}/otazky/4/spravna`, 'number.invalid'),
+      at(`${s1}/otazky/5/body`, 'field.unknown'),
+      at(`${s1}/otazky/5/spravna`, 'field.missing'),
+      at(`${s1}/otazky/6/moznosti/1/en`, 'option.duplicate'),
+      at(`${s1}/otazky/6/moznosti/2/sk`, 'option.duplicate'),
+      at(`${s1}/otazky/7/otazka/sk`, 'text.tooLong'),
+    ],
+  ],
+  [
+    // Strážca N3: česká stránka by ukázala A aj B „Slnko“ – druhé je náhrada zo slovenčiny. / A fallback repeats a translation.
+    'quiz options that look the same once fallbacks and white space are applied',
+    () => pageOf(
+      quiz(question({ moznosti: [{ sk: 'Mesiac', cs: 'Slnko' }, sk('Slnko')] })),
+      quiz(question({ moznosti: [sk('Slnko'), { sk: 'Mesiac', en: 'Slnko' }] })),
+      quiz(question({ moznosti: [sk('5 km'), sk('5\u00A0km'), sk('5  km ')] })),
+      quiz(question({ moznosti: [{ sk: 'Áno', en: 'Yes' }, { sk: 'Nie', en: 'Yes ' }] })),
+    ),
+    [
+      at(`${s1}/otazky/0/moznosti/1/cs`, 'option.duplicate'),
+      at('/sekcie/2/otazky/0/moznosti/1/en', 'option.duplicate'),
+      at('/sekcie/3/otazky/0/moznosti/1/sk', 'option.duplicate'),
+      at('/sekcie/3/otazky/0/moznosti/2/sk', 'option.duplicate'),
+      at('/sekcie/4/otazky/0/moznosti/1/en', 'option.duplicate'),
+    ],
+  ],
+  [
+    'quiz options are compared only in the languages of the portal',
+    () => ({ schema: 1, sekcie: [intro(), quiz(question({ moznosti: [sk('Slnko'), sk('slnko')] })), quiz(question({ moznosti: [sk('A'), sk('A')] }))] }),
+    [at('/sekcie/2/otazky/0/moznosti/1/sk', 'option.duplicate')],
+    { ...CONTEXT, languages: ['sk'] },
+  ],
+  [
+    'anchors inside the new types are checked too',
+    () => {
+      const anchor = sk([{ type: 'link', href: '#s-x', content: [text('x')] }]);
+      return pageOf(facts({ polozky: [{ hodnota: sk('5'), nazov: sk('dní'), popis: anchor }] }), gallery({ obrazok: image({ popis: anchor }) }), quiz(question({ vysvetlenie: anchor })));
+    },
+    [
+      at(`${s1}/polozky/0/popis/sk/0/href`, 'link.anchorMissing'),
+      at('/sekcie/2/polozky/0/obrazok/popis/sk/0/href', 'link.anchorMissing'),
+      at('/sekcie/3/otazky/0/vysvetlenie/sk/0/href', 'link.anchorMissing'),
+    ],
+  ],
+  ['new types are not allowed as columns yet', () => pageOf(columns(facts(), quiz(question()))), [at(`${s1}/hlavny/typ`, 'section.childTypeInvalid'), at(`${s1}/bocny/typ`, 'section.childTypeInvalid')]],
   // Texty a jazyky / texts and languages
   ['localized text is a string', () => pageOf(call({ nadpis: 'Ahoj' })), [at(`${s1}/nadpis`, 'type.notObject')]],
   ['missing default language', () => pageOf(call({ nadpis: { cs: 'Ahoj' } })), [at(`${s1}/nadpis/sk`, 'language.defaultMissing')]],

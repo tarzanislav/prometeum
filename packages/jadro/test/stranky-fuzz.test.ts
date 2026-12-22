@@ -16,7 +16,7 @@ import { FORBIDDEN_PIECES, Random, TEXT_PIECES, URL_PIECES } from './support/ran
 
 const RUNS = 1500;
 const KNOWN_CODES = new Set<string>([...ISSUE_CODES, ...PAGE_ISSUE_CODES]);
-const KEYS = ['typ', 'id', 'nadpis', 'perex', 'povrch', 'skupina', 'polozky', 'dotaz', 'odkaz', 'sk', 'cs', 'en', 'hu', 'stranka', 'obrazok', 'alt', 'decorative', 'hlavny', 'bocny', 'dokument', 'variant', 'zdroj', 'pocet', 'kategoria', 'tlacidla', '__proto__', 'constructor', 'style', 'html'];
+const KEYS = ['typ', 'id', 'nadpis', 'perex', 'povrch', 'skupina', 'polozky', 'dotaz', 'odkaz', 'sk', 'cs', 'en', 'hu', 'stranka', 'obrazok', 'alt', 'decorative', 'hlavny', 'bocny', 'dokument', 'variant', 'zdroj', 'pocet', 'kategoria', 'tlacidla', 'medzery', 'rozvrhnutie', 'hlavicky', 'riadky', 'bunky', 'otazky', 'moznosti', 'spravna', 'vacsi', 'hodnota', '__proto__', 'constructor', 'style', 'html'];
 const CONTEXTS: readonly PageContext[] = [
   KNIZNICA_CONTEXT,
   { languages: ['sk'], defaultLanguage: 'sk', categories: 0 },

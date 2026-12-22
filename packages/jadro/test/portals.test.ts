@@ -360,7 +360,6 @@ describe('routeRequest()', () => {
     assert.deepEqual(route('kniznica.prometeum.app', '/'), { kind: 'portal', portal: registry.portals[0], language: 'sk' });
     // Jazyk len z cesty – Accept-Language sa nečíta. / The language comes from the path only.
     assert.equal(kind('kniznica.prometeum.app', '/', { search: '?utm=x' }), 'portal');
-    assert.equal(kind('Kniznica.Prometeum.App.:8443'), 'portal');
     for (const [pathname, language] of [['/cs/x', 'cs'], ['/en/x/', 'en'], ['/hu/', 'sk'], ['/x', 'sk'], ['//', 'sk'], ['/.well-known/', 'sk'], ['/.well-known/x', 'sk'], ['/sk/x/', 'sk'], ['/%73k/', 'sk']] as const) {
       assert.deepEqual(route('kniznica.prometeum.app', pathname), { kind: 'notFound', language }, pathname);
     }
@@ -371,6 +370,33 @@ describe('routeRequest()', () => {
     const english = valid(registryInput({ ...kniznica(), languages: ['en'], defaultLanguage: 'en', name: { en: 'Library' } }));
     assert.deepEqual({ ...routeRequest(request('kniznica.prometeum.app'), english, DOMAIN) }, { kind: 'portal', portal: english.portals[0], language: 'en' });
     assert.equal(routeRequest(request('kniznica.prometeum.app', '/cs/'), english, DOMAIN).kind, 'notFound');
+  });
+
+  // K1-N5: bodka na konci a port sú pre prehliadač iný pôvod. / A trailing dot or a port is another origin.
+  it('redirects a non-canonical host of a known portal to its only address, whatever the status and path', () => {
+    const published = valid(registryInput({ ...kniznica(), status: 'published' }));
+    for (const register of [registry, published]) {
+      for (const host of ['kniznica.prometeum.app.', 'kniznica.prometeum.app:8443', 'kniznica.prometeum.app.:8443', 'Kniznica.Prometeum.App.', 'kniznica.prometeum.app:80']) {
+        for (const [pathname, search, location] of [
+          ['/', '', '/'], ['/cs/', '?a=1', '/cs/?a=1'], ['/nic', '', '/nic'], ['/robots.txt', '', '/robots.txt'], ['/favicon.svg', '', '/favicon.svg'],
+          // Cudzia adresa z cesty nevznikne a znaky mimo ASCII či riadok hlavičky neprejdú. / No open redirect.
+          ['//evil.example/', '', '//evil.example/'], ['@evil.example', '', '/'], ['/a\r\nSet-Cookie: x', '', '/'], ['/', '?a b', '/'],
+        ] as const) {
+          for (const method of ['GET', 'HEAD']) {
+            assert.deepEqual({ ...routeRequest(request(host, pathname, { search, method }), register, DOMAIN) }, { kind: 'redirect', location: `https://kniznica.prometeum.app${location}` }, `${host}${pathname}`);
+          }
+        }
+        assert.equal(routeRequest(request(host, '/', { method: 'POST' }), register, DOMAIN).kind, 'methodNotAllowed');
+        assert.deepEqual({ ...routeRequest(request(host, '/.well-known/security.txt'), register, DOMAIN) }, { kind: 'redirect', location: 'https://prometeum.app/.well-known/security.txt' });
+      }
+    }
+    // Kanonický tvar (aj veľkými písmenami – prehliadač ich nerozlišuje) sa nepresmeruje. / The canonical form stays.
+    for (const host of ['kniznica.prometeum.app', 'KNIZNICA.prometeum.app']) assert.equal(kind(host), 'portal', host);
+    // Neznáme, vyhradené a cudzie mená ako doteraz – odpoveď neprezradí nič navyše. / Unknown names are unchanged.
+    for (const meno of ['neznamy', 'sprava', 'admin']) {
+      for (const pripona of ['.', ':8443', '.:8443']) assert.deepEqual(route(`${meno}.prometeum.app${pripona}`), { kind: 'notFound', language: 'sk' }, `${meno}${pripona}`);
+    }
+    for (const host of ['example.org.', 'kniznica.prometeum.app.evil.example:8443', 'kniznica.prometeum.app..', 'a.kniznica.prometeum.app.']) assert.equal(kind(host), 'misdirected', host);
   });
 
   it('hands every path of a published portal to the printed manifest', () => {

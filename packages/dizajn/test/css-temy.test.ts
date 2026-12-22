@@ -129,6 +129,18 @@ describe('CSS témy / theme stylesheet', () => {
     assert.ok(vyplna.includes('--tema-tien: 0 0.375rem 0 var(--farba-akcent);'));
   });
 
+  // Vlastnosť s `var()` sa vyhodnotí tam, kde je zapísaná: len na :root by mal nadtitulok na tmavom povrchu farbu
+  // odkazu zo stránky. / A custom property resolves where it is declared, so colour-based ones belong to every surface.
+  it('declares every token that takes a surface colour on every surface, never on :root only', () => {
+    for (const vstup of [css, vytvorCssTemy(tema((t) => { t['tien'] = 'tvrdy'; t['obrazky'] = { popis: 'normalny', ram: 'tenky' }; t['pisma'].nadtitulok.farba = 'tlmeny'; }))]) {
+      const pravidla = [...vstup.matchAll(/^ {2}([^{}\n@][^{}\n]*) \{\n([^{}]*)\n {2}\}/gm)];
+      const farebne = pravidla.flatMap(([, selektor = '', telo = '']) => telo.split('\n').filter((r) => /^\s*--tema-[a-z0-9-]+:.*var\(--farba-/.test(r)).map((r) => [selektor, r.trim()] as const));
+      assert.ok(farebne.length >= 3);
+      for (const [selektor, riadok] of farebne) assert.equal(selektor, ':root, [data-povrch]', riadok);
+      assert.ok(farebne.some(([, riadok]) => riadok.startsWith('--tema-nadtitulok-farba:')));
+    }
+  });
+
   it('uses system colours on every surface in forced-colours mode', () => {
     const blok = css.slice(css.indexOf('@media (forced-colors: active)'));
     assert.ok(blok.includes(':root, [data-povrch] {'));

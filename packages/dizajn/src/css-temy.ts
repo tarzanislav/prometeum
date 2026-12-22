@@ -91,9 +91,6 @@ function tokenyTvarov(tema: TemaSablony): string[] {
     `--tema-zaoblenie-sekcia: ${rem(z.sekcia)};`,
     `--tema-zaoblenie-obrazok: ${rem(z.obrazok)};`,
     `--tema-okraj: ${rem(tema.okraj.hrubka)};`,
-    `--tema-okraj-farba: ${tema.okraj.farba === 'kontrastna' ? 'var(--farba-text)' : 'var(--farba-okraj)'};`,
-    `--tema-ciara-sekcii: ${CIARY_SEKCII[tema.ciara.sekcie]};`,
-    `--tema-tien: ${TIENE[tema.tien]};`,
     `--tema-zdvih: ${tema.pohyb.hover === 'zdvih' ? '-0.125rem' : '0'};`,
     `--tema-hustota: ${cislo(tema.hustota)};`,
     `--tema-sirka: ${cislo(tema.sirka)}rem;`,
@@ -112,17 +109,30 @@ function tokenyTvarov(tema: TemaSablony): string[] {
     `--tema-pismo-meta: ${rodina(p.meta.rodina)};`,
     `--tema-nadtitulok-pismena: ${ano(p.nadtitulok.velkePismena, 'uppercase', 'none')};`,
     `--tema-nadtitulok-prestrkanie: ${cislo(p.nadtitulok.prestrkanie)}em;`,
-    `--tema-nadtitulok-farba: ${p.nadtitulok.farba === 'akcent' ? 'var(--farba-odkaz)' : 'var(--farba-text-tlmeny)'};`,
     `--tema-pismo-citat: ${rodina(p.citat.rodina)};`,
     `--tema-citat-styl: ${ano(p.citat.kurziva, 'italic', 'normal')};`,
     `--tema-tlacidla-hrubka: ${p.tlacidla.hrubka};`,
     `--tema-tlacidla-pismena: ${ano(p.tlacidla.velkePismena, 'uppercase', 'none')};`,
     `--tema-tlacidla-prestrkanie: ${cislo(p.tlacidla.prestrkanie)}em;`,
     `--tema-popis-obrazka: ${tema.obrazky.popis === 'kurziva' ? 'italic' : 'normal'};`,
-    `--tema-ram-obrazka: ${tema.obrazky.ram === 'tenky' ? 'var(--tema-okraj) solid var(--farba-okraj)' : 'none'};`,
     `--tema-ponuka-riadok: ${tema.hlavicka.variant === 'dva-riadky' ? '100%' : 'auto'};`,
     `--tema-pata-stlpce: ${tema.pata.stlpce};`,
     `--tema-pata-zaoblenie: ${tema.pata.zaoblenieHore ? 'var(--tema-zaoblenie-sekcia)' : '0'};`,
+  ];
+}
+
+/**
+ * Tokeny, ktoré berú farbu z povrchu. Vlastnosť s `var()` sa vyhodnotí na prvku, kde je zapísaná, preto musia byť na
+ * každom povrchu – inak by nadtitulok na tmavom paneli mal farbu odkazu zo stránky (kontrast pod 4,5 : 1).
+ * Tokens that take a surface colour: `var()` resolves where it is declared, so every surface declares them again.
+ */
+function tokenyZFariebPovrchu(tema: TemaSablony): string[] {
+  return [
+    `--tema-okraj-farba: ${tema.okraj.farba === 'kontrastna' ? 'var(--farba-text)' : 'var(--farba-okraj)'};`,
+    `--tema-ciara-sekcii: ${CIARY_SEKCII[tema.ciara.sekcie]};`,
+    `--tema-tien: ${TIENE[tema.tien]};`,
+    `--tema-nadtitulok-farba: ${tema.pisma.nadtitulok.farba === 'akcent' ? 'var(--farba-odkaz)' : 'var(--farba-text-tlmeny)'};`,
+    `--tema-ram-obrazka: ${tema.obrazky.ram === 'tenky' ? 'var(--tema-okraj) solid var(--farba-okraj)' : 'none'};`,
   ];
 }
 
@@ -189,6 +199,7 @@ export function vytvorCssTemy(tema: TemaSablony, akcentPortalu?: unknown): strin
     '',
     '@layer tema {',
     ...pravidlo(':root', tokenyTvarov(tema), '  '),
+    ...pravidlo(':root, [data-povrch]', tokenyZFariebPovrchu(tema), '  '),
     ...pravidlaVariantov(tema, kategorie).map((r) => `  ${r}`),
     ...pravidlaFarieb(farby.temy, formatujOklch, '  '),
     '',

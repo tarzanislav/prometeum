@@ -861,7 +861,7 @@
   .obal {
     inline-size: min(100% - 2 * var(--okraj-stranky), var(--tema-sirka, 72rem));
     margin-inline: auto;
-    container-type: inline-size;
+    container: obal / inline-size;
   }
 
   .hlavicka,
@@ -1116,9 +1116,12 @@
     padding-block: var(--medzera-5) var(--medzera-2);
   }
 
+  /* Pri texte 200 % na mobile sa názov zalomí pod znak a nič nepretečie (WCAG 1.4.4); pri 100 % bez zmeny. */
   .logo {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
+    min-inline-size: 0;
     gap: var(--medzera-3);
     min-block-size: var(--tema-ciel, 2.75rem);
     color: var(--farba-text);
@@ -1144,7 +1147,9 @@
 
   .logo-texty {
     display: flex;
+    flex: 1 1 0;
     flex-direction: column;
+    min-inline-size: min-content;
     line-height: 1.2;
   }
 
@@ -1297,7 +1302,9 @@
     align-items: center;
     justify-content: center;
     min-block-size: max(var(--tema-ciel, 2.75rem), 3rem);
-    padding: var(--medzera-2) var(--medzera-6);
+    max-inline-size: 100%;
+    padding: var(--medzera-2) min(var(--medzera-6), 14cqi);
+    overflow-wrap: anywhere;
     border: 0.125rem solid transparent;
     border-radius: var(--tema-zaoblenie-ovladac, var(--zaoblenie-2));
     font-weight: var(--tema-tlacidla-hrubka, 700);
@@ -1451,6 +1458,8 @@
 
   .uvod-periodikum h1 {
     display: inline-flex;
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
     align-items: center;
     gap: 0.14em;
     font-size: var(--tema-displej, var(--typo-6));
@@ -1513,6 +1522,172 @@
 
   .uvod-periodikum .tlacidla {
     justify-content: center;
+  }
+
+  /* Úvod na pozadí: obrázok a na ňom panel – nepriehľadný povrch témy, takže kontrast nezávisí od obrázka.
+     Na mobile panel prekryje len spodok obrázka. / An opaque panel over the image; contrast never depends on it. */
+  .scena {
+    container: obal / inline-size;
+  }
+
+  .uvod-na-pozadi {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    inline-size: min(100% - 2 * var(--okraj-stranky), var(--tema-sirka, 72rem));
+    margin-inline: auto;
+    padding-block: var(--medzera-4) 0;
+  }
+
+  .uvod-na-pozadi .uvod-obrazok-figura {
+    display: contents;
+  }
+
+  .uvod-na-pozadi :is(.scena-panel, .uvod-obrazok, figcaption) {
+    grid-column: 1;
+  }
+
+  .uvod-na-pozadi .uvod-obrazok {
+    grid-row: 1;
+    aspect-ratio: 3 / 2;
+    object-fit: cover;
+  }
+
+  .scena-panel {
+    z-index: 1;
+    grid-row: 2;
+    margin-block-start: calc(-1 * var(--medzera-6));
+    padding-inline: var(--medzera-3);
+  }
+
+  .uvod-na-pozadi .uvod-text {
+    padding: clamp(1.25rem, 5cqi, 2.5rem);
+    border: var(--tema-okraj, 1px) solid var(--tema-okraj-farba, var(--farba-okraj));
+    border-radius: var(--tema-zaoblenie-karta, var(--zaoblenie-3));
+  }
+
+  .uvod-na-pozadi figcaption {
+    grid-row: 3;
+    padding-inline: var(--medzera-3);
+  }
+
+  .scena-cela > .uvod-na-pozadi {
+    inline-size: 100%;
+    padding-block-start: 0;
+  }
+
+  .scena-cela .uvod-obrazok {
+    border-inline: 0;
+    border-radius: 0;
+  }
+
+  .scena-cela :is(.scena-panel, figcaption) {
+    inline-size: min(100% - 2 * var(--okraj-stranky), var(--tema-sirka, 72rem));
+    margin-inline: auto;
+    padding-inline: 0;
+  }
+
+  @container (min-width: 48rem) {
+    .uvod-na-pozadi .uvod-obrazok {
+      /* Výšku určí riadok (panel alebo minimum), nie pomer strán obrázka. / The row sets the height. */
+      block-size: 0;
+      min-block-size: 100%;
+      aspect-ratio: auto;
+    }
+
+    .uvod-na-pozadi {
+      grid-template-rows: minmax(30rem, auto) auto;
+    }
+
+    .scena-panel {
+      grid-row: 1;
+      align-self: end;
+      margin-block-start: 0;
+      padding: var(--medzera-6);
+    }
+
+    .scena-cela .scena-panel {
+      padding: var(--medzera-7) 0;
+    }
+
+    .uvod-na-pozadi .uvod-text {
+      max-inline-size: 36rem;
+    }
+
+    .uvod-na-pozadi figcaption {
+      grid-row: 2;
+    }
+  }
+
+  /* Typografický úvod: obrazom je písmo – hrubá čiara akcentu, veľký nadpis, pod ním perex a tlačidlá vedľa seba. */
+  .uvod-typograficky {
+    display: block;
+    padding-block-end: 0;
+  }
+
+  .uvod-typograficky .uvod-text {
+    display: grid;
+    /* Bez minmax(0, …) by stĺpec narástol podľa najdlhšieho slova. / Keeps a long word from widening the column. */
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--medzera-4) var(--medzera-8);
+    padding-block-end: var(--medzera-5);
+    border-block-end: var(--tema-okraj, 1px) solid var(--farba-text);
+  }
+
+  .uvod-typograficky .uvod-text::before {
+    content: "";
+    inline-size: clamp(5rem, 18cqi, 12rem);
+    block-size: 0.75rem;
+    background: var(--farba-akcent);
+  }
+
+  .uvod-typograficky .nadtitulok {
+    margin: 0;
+  }
+
+  .uvod-typograficky h1 {
+    font-size: min(var(--tema-displej, var(--typo-6)), 22cqi);
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -0.03em;
+    -webkit-hyphens: auto;
+    hyphens: auto;
+  }
+
+  .uvod-typograficky.dlhy-nadpis h1 {
+    font-size: var(--typo-6);
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+  }
+
+  /* Dlhé slovo sa na mobile zmestí celé (do 15 znakov), v širokom kontajneri sa nič nemení. / Long words fit phones. */
+  .uvod-typograficky.dlhe-slovo h1 {
+    font-size: min(var(--tema-displej, var(--typo-6)), 12cqi);
+  }
+
+  .uvod-typograficky.dlhy-nadpis.dlhe-slovo h1 {
+    font-size: min(var(--typo-6), 12cqi);
+  }
+
+  .uvod-typograficky .perex,
+  .uvod-typograficky .tlacidla {
+    margin: 0;
+  }
+
+  @container (min-width: 48rem) {
+    .uvod-typograficky .uvod-text {
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: end;
+    }
+
+    .uvod-typograficky :is(.nadtitulok, h1),
+    .uvod-typograficky .uvod-text::before {
+      grid-column: 1 / -1;
+    }
+
+    .uvod-typograficky h1 {
+      -webkit-hyphens: manual;
+      hyphens: manual;
+    }
   }
 
   /* ——— Mriežka kariet ——— */
@@ -1700,6 +1875,118 @@
     }
   }
 
+  /* Mozaika: dlaždice po štyroch (veľká, dve malé, široká; potom zrkadlovo), poradie ostáva ako v HTML. Posledná
+     neúplná štvorica vyplní celý riadok, takže nevznikne diera. / Tiles in groups of four without holes. */
+  .rozvrhnutie-mozaika {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Voľné miesto dlaždice vyplní obrázok, nie text. / The image takes a tile's free space, not the text. */
+  .rozvrhnutie-mozaika .karta-obraz {
+    flex: 1 1 auto;
+    min-block-size: 9rem;
+  }
+
+  .rozvrhnutie-mozaika > .karta-ikona-hore > .karta-ikona {
+    flex: 1 0 6.875rem;
+  }
+
+  .rozvrhnutie-mozaika > .karta > :is(.karta-obraz, .karta-ikona) + .karta-telo {
+    flex-grow: 0;
+  }
+
+  .rozvrhnutie-mozaika > .karta-ikona-vedla > .karta-telo {
+    flex-grow: 1;
+  }
+
+  @container (32rem <= width < 60rem) {
+    .rozvrhnutie-mozaika {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .rozvrhnutie-mozaika > :is(:nth-child(4n + 1), :nth-child(4n), :nth-child(4n + 2):last-child) {
+      grid-column: span 2;
+    }
+
+    .rozvrhnutie-mozaika > :is(:nth-child(4n + 1), :nth-child(4n), :nth-child(4n + 2):last-child) > .karta-obraz {
+      aspect-ratio: 2 / 1;
+    }
+  }
+
+  @container (min-width: 60rem) {
+    .rozvrhnutie-mozaika {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      grid-auto-rows: minmax(9rem, auto);
+    }
+
+    .rozvrhnutie-mozaika.mriezka-obraz-hore {
+      grid-auto-rows: minmax(21rem, auto);
+    }
+
+    .rozvrhnutie-mozaika .karta-obraz {
+      block-size: 0;
+      aspect-ratio: auto;
+    }
+
+    .rozvrhnutie-mozaika > :is(:nth-child(8n + 1), :nth-child(8n + 7)) {
+      grid-column: span 2;
+      grid-row: span 2;
+    }
+
+    .rozvrhnutie-mozaika > :is(:nth-child(8n + 1), :nth-child(8n + 7)) .karta-nazov {
+      font-size: var(--tema-h2, var(--typo-3));
+    }
+
+    .rozvrhnutie-mozaika > :nth-child(4n) {
+      grid-column: span 2;
+    }
+
+    /* Zvyšok 1: celý riadok; 2: dve široké; 3: široká a dve malé. / The last incomplete group fills its row. */
+    .rozvrhnutie-mozaika > :nth-child(4n + 1):last-child {
+      grid-column: 1 / -1;
+      grid-row: auto;
+    }
+
+    .rozvrhnutie-mozaika > :is(:nth-child(4n + 1):nth-last-child(2), :nth-child(4n + 2):last-child, :nth-child(4n + 1):nth-last-child(3)) {
+      grid-column: span 2;
+      grid-row: auto;
+    }
+
+    .rozvrhnutie-mozaika > :nth-child(4n + 3):last-child {
+      grid-column: span 1;
+      grid-row: auto;
+    }
+
+    .rozvrhnutie-mozaika > :nth-child(4n + 3):last-child .karta-nazov {
+      font-size: var(--tema-h3, var(--typo-1));
+    }
+
+    .rozvrhnutie-mozaika > :nth-child(4n + 1):last-child .karta-obraz {
+      min-block-size: 18rem;
+    }
+  }
+
+  /* Čiary medzi bunkami: okraje susedov sa prekryjú (vidno ich aj v nútených farbách). / Ruled cells. */
+  .medzery-ciary {
+    --ciara: var(--tema-okraj, 1px);
+    gap: 0;
+    padding: var(--ciara) 0 0 var(--ciara);
+  }
+
+  .medzery-ciary > .karta {
+    margin: calc(-1 * var(--ciara)) 0 0 calc(-1 * var(--ciara));
+    border: var(--ciara) solid var(--tema-okraj-farba, var(--farba-okraj));
+    border-radius: 0;
+  }
+
+  .medzery-ciary > :is(.karta-obraz-hore, .karta-obalka, .karta-odkaz-s-ikonou) {
+    padding: var(--medzera-4);
+  }
+
+  .medzery-ciary.mriezka > .karta:focus-within {
+    z-index: 1;
+  }
+
   /* Obálka knihy: nahraný obrázok, alebo generovaná vo farbách kategórie (výplň a text na nej, ADR-0014). */
   .obalka {
     display: flex;
@@ -1863,7 +2150,7 @@
     flex: none;
     align-self: flex-start;
     inline-size: 5.25rem;
-    inline-size: clamp(5.25rem, 24cqi, 11.25rem);
+    inline-size: min(30cqi, clamp(5.25rem, 24cqi, 11.25rem));
     aspect-ratio: 3 / 2;
     border-radius: calc(var(--tema-zaoblenie-obrazok, 1rem) / 2);
   }
@@ -1952,7 +2239,8 @@
     align-items: center;
     gap: 0.3em;
     min-block-size: var(--tema-ciel, 2.75rem);
-    padding-inline: var(--medzera-5);
+    max-inline-size: 100%;
+    padding-inline: min(var(--medzera-5), 10cqi);
     border: 0.125rem solid var(--farba-okraj-ovladac);
     border-radius: var(--tema-zaoblenie-ovladac, var(--zaoblenie-plne));
     color: var(--farba-text);
@@ -2076,6 +2364,8 @@
 
   /* ——— Tabuľka materiálov ——— */
   .tabulka-obal {
+    /* Skryté texty buniek (position: absolute) ostanú v posuvnej oblasti a nerozšíria stránku. / Contains them. */
+    position: relative;
     overflow-x: auto;
     border: var(--tema-okraj, 1px) solid var(--farba-okraj);
     border-radius: calc(var(--tema-zaoblenie-karta, 1rem) / 2);
@@ -2148,6 +2438,118 @@
     }
   }
 
+  /* ——— Rozvrh hodín ——— skutočná tabuľka; na úzkom displeji sa posúva a hlavičky riadkov ostanú na mieste. */
+  .rozvrh {
+    --hlavicka-riadka: 5.25rem;
+    --stlpec: 7.75rem;
+    min-inline-size: calc(var(--hlavicka-riadka) + var(--stlpcov) * var(--stlpec));
+    table-layout: fixed;
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+
+  .stlpcov-1 { --stlpcov: 1; }
+  .stlpcov-2 { --stlpcov: 2; }
+  .stlpcov-3 { --stlpcov: 3; }
+  .stlpcov-4 { --stlpcov: 4; }
+  .stlpcov-5 { --stlpcov: 5; }
+  .stlpcov-6 { --stlpcov: 6; }
+  .stlpcov-7 { --stlpcov: 7; }
+
+  .rozvrh-popis {
+    position: sticky;
+    inset-inline-start: var(--medzera-4);
+    display: inline-block;
+    max-inline-size: calc(100cqi - 2 * var(--medzera-4) - 0.25rem);
+  }
+
+  .rozvrh :is(th, td) {
+    padding: var(--medzera-1);
+    border-block-end: var(--tema-okraj, 1px) solid var(--farba-okraj);
+    vertical-align: top;
+  }
+
+  .rozvrh tbody tr:last-child > * {
+    border-block-end: 0;
+  }
+
+  .rozvrh thead :is(th, td) {
+    padding-block: var(--medzera-2);
+    padding-inline: calc(var(--medzera-1) + var(--medzera-2));
+    background: var(--farba-plocha-tlmena);
+  }
+
+  .rozvrh tr > :first-child {
+    position: sticky;
+    inset-inline-start: 0;
+    z-index: 1;
+    inline-size: var(--hlavicka-riadka);
+    padding-inline: var(--medzera-2);
+    border-inline-end: var(--tema-okraj, 1px) solid var(--farba-okraj);
+  }
+
+  .rozvrh tbody th {
+    padding-block: calc(var(--medzera-1) + var(--medzera-2));
+    background: var(--farba-plocha);
+    font-size: var(--typo-m1);
+  }
+
+  .rozvrh-riadok,
+  .rozvrh-cas,
+  .rozvrh-nazov,
+  .rozvrh-poznamka {
+    display: block;
+  }
+
+  .rozvrh-cas,
+  .rozvrh-poznamka {
+    font-size: var(--typo-m1);
+    font-weight: 400;
+    color: var(--farba-text-tlmeny);
+  }
+
+  .rozvrh-bunka {
+    block-size: 100%;
+    padding: var(--medzera-2);
+    border-radius: min(var(--tema-zaoblenie-karta, 1rem), 0.5rem);
+    line-height: 1.3;
+  }
+
+  .rozvrh-nazov {
+    font-size: var(--typo-m1);
+    font-weight: 700;
+    -webkit-hyphens: auto;
+    hyphens: auto;
+  }
+
+  .volno {
+    display: block;
+    padding: var(--medzera-2);
+    color: var(--farba-text-tlmeny);
+  }
+
+  @container (min-width: 40rem) {
+    .rozvrh {
+      --hlavicka-riadka: 6.25rem;
+      --stlpec: 6.75rem;
+    }
+  }
+
+  @container (min-width: 60rem) {
+    .rozvrh {
+      --hlavicka-riadka: 9rem;
+    }
+
+    .rozvrh tr > :first-child {
+      padding-inline: var(--medzera-4);
+    }
+
+    .rozvrh-nazov,
+    .rozvrh-riadok {
+      font-size: var(--typo-0);
+    }
+  }
+
   /* ——— Kalendár ——— */
   .kalendar-mesiac {
     display: flex;
@@ -2185,7 +2587,7 @@
     inline-size: 100%;
     margin-block: var(--medzera-2);
     border-collapse: separate;
-    border-spacing: 0.1875rem;
+    border-spacing: min(0.1875rem, 1.25cqi);
     font-variant-numeric: tabular-nums;
     text-align: center;
   }
@@ -2197,14 +2599,16 @@
     text-align: center;
   }
 
+  /* Sedem stĺpcov sa zmestí aj pri texte 200 % na mobile; pri 100 % limit neplatí. / Seven columns fit at 200 %. */
   .kalendar-tabulka th {
-    font-size: var(--typo-m1);
+    font-size: min(var(--typo-m1), 9cqi);
     font-weight: 400;
     color: var(--farba-text-tlmeny);
   }
 
   .kalendar-tabulka td {
     block-size: 2.5rem;
+    font-size: min(1em, 9cqi);
     border-radius: var(--zaoblenie-1);
   }
 
@@ -2362,9 +2766,338 @@
     line-height: 1.3;
   }
 
+  /* ——— Fakty ——— farba čísel je `odkaz` (≥ 4,5 : 1 na každom povrchu); význam nesie text. */
+  .fakty {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .fakt {
+    min-inline-size: 0;
+  }
+
+  .fakt-hodnota {
+    margin: 0;
+    font-family: var(--tema-pismo-nadpisy, var(--pismo-kniha));
+    font-size: var(--typo-5);
+    font-weight: 800;
+    font-variant-numeric: lining-nums;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    color: var(--farba-odkaz);
+    hyphens: manual;
+    overflow-wrap: anywhere;
+  }
+
+
+  .fakt-nazov {
+    margin: var(--medzera-1) 0 0;
+    font-family: var(--tema-pismo-telo, var(--pismo-rozhranie));
+    font-size: var(--typo-0);
+    font-weight: 700;
+    line-height: 1.35;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  .fakt-popis {
+    margin: var(--medzera-1) 0 0;
+    color: var(--farba-text-tlmeny);
+  }
+
+  .fakty-cisla {
+    display: grid;
+    gap: var(--medzera-5) var(--medzera-6);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
+  }
+
+  .fakty-cisla .fakt {
+    container-type: inline-size;
+    padding-block-start: var(--medzera-3);
+    border-block-start: 0.1875rem solid var(--farba-text);
+  }
+
+  /* Číslo sa zmestí do svojho stĺpca: do 6, 10 a 13 znakov (cqi = šírka faktu), dlhšie sa zalomí. Názvy pod číslami
+     ostanú v jednej línii. / A value fits its own column by length; labels stay on one line. */
+  .fakty-cisla .fakt-hodnota {
+    --cislo: min(var(--typo-5), 26cqi);
+    min-block-size: calc(1.1 * var(--cislo));
+    align-content: end;
+    font-size: var(--cislo);
+  }
+
+  .fakty-cisla .fakt-hodnota.dlha {
+    font-size: min(var(--typo-4), 16cqi);
+  }
+
+  .fakty-cisla .fakt-hodnota.najdlhsia {
+    font-size: min(var(--typo-3), 13cqi);
+  }
+
+  @container (min-width: 40rem) {
+    .fakty-cisla {
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+    }
+  }
+
+  /* Časová os: na mobile zvislá, v širokom kontajneri riadky zľava doprava. / Vertical first, rows when wide. */
+  .fakty-os .fakt {
+    position: relative;
+    margin-inline-start: 0.4375rem;
+    padding: 0 0 var(--medzera-5) var(--medzera-5);
+    border-inline-start: 0.125rem solid var(--farba-okraj-ovladac);
+  }
+
+  /* Čiara končí pri poslednom bode. / The line stops at the last point. */
+  .fakty-os .fakt:last-child {
+    padding-block-end: 0;
+    border-image: linear-gradient(var(--farba-okraj-ovladac) 1rem, transparent 0) 1;
+  }
+
+  .fakty-os .fakt::before {
+    content: "";
+    position: absolute;
+    inset-block-start: 0.4em;
+    inset-inline-start: -0.5625rem;
+    inline-size: 1rem;
+    block-size: 1rem;
+    border: 0.1875rem solid var(--farba-akcent);
+    border-radius: 50%;
+    background: var(--farba-pozadie);
+  }
+
+  .fakty-os .fakt-hodnota {
+    font-size: var(--typo-2);
+    line-height: 1.2;
+  }
+
+  .fakty-os .fakt-hodnota.dlha {
+    font-size: var(--typo-1);
+  }
+
+  @container (min-width: 40rem) {
+    .fakty-os {
+      display: grid;
+      gap: var(--medzera-6) 0;
+      grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+    }
+
+    .fakty-os .fakt,
+    .fakty-os .fakt:last-child {
+      margin-inline-start: 0;
+      padding: var(--medzera-4) var(--medzera-5) 0 0;
+      border-block-start: 0.125rem solid var(--farba-okraj-ovladac);
+      border-inline-start: 0;
+      border-image: none;
+    }
+
+    .fakty-os .fakt::before {
+      inset-block-start: -0.5625rem;
+      inset-inline-start: 0;
+    }
+  }
+
+  /* ——— Galéria ——— obrázok je celý (nič sa neoreže) v pasparte; väčší súbor je obyčajný odkaz. */
+  .galeria {
+    display: grid;
+    gap: var(--medzera-5) var(--medzera-4);
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  @container (min-width: 40rem) {
+    .galeria {
+      gap: var(--medzera-6) var(--medzera-5);
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+    }
+  }
+
+  .galeria-obraz {
+    inline-size: 100%;
+    aspect-ratio: 4 / 3;
+    padding: clamp(0.5rem, 1.5cqi, 1rem);
+    object-fit: contain;
+    border: var(--tema-okraj, 1px) solid var(--tema-okraj-farba, var(--farba-okraj));
+    border-radius: calc(var(--tema-zaoblenie-obrazok, 1rem) / 2);
+    background: var(--farba-plocha);
+  }
+
+  .galeria-odkaz {
+    position: relative;
+    display: block;
+    border-radius: calc(var(--tema-zaoblenie-obrazok, 1rem) / 2);
+  }
+
+  .galeria-odkaz:hover .galeria-obraz {
+    border-color: var(--farba-odkaz);
+  }
+
+  /* Šípka von = otvorí väčší súbor. / An outward arrow marks the larger file. */
+  .galeria-odkaz::after {
+    content: "";
+    position: absolute;
+    inset-block-end: var(--medzera-1);
+    inset-inline-end: var(--medzera-1);
+    inline-size: 2rem;
+    block-size: 2rem;
+    border: var(--tema-okraj, 1px) solid var(--farba-okraj-ovladac);
+    border-radius: 50%;
+    background: var(--farba-plocha);
+  }
+
+  .galeria-znak {
+    position: absolute;
+    inset-block-end: calc(var(--medzera-1) + 0.4375rem);
+    inset-inline-end: calc(var(--medzera-1) + 0.4375rem);
+    z-index: 1;
+    font-size: 1.125rem;
+    vertical-align: 0;
+    color: var(--farba-odkaz);
+    transform: rotate(-45deg);
+  }
+
+  .galeria figcaption > * {
+    display: block;
+  }
+
+  .galeria-popis {
+    color: var(--farba-text);
+  }
+
+  /* ——— Kvíz ——— možnosti sú text, nie tlačidlá; správna odpoveď má slová, písmeno a značku, nielen farbu. */
+  .kviz {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--medzera-5);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .otazka {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--medzera-3) var(--medzera-5);
+    padding: clamp(1.25rem, 4cqi, 2.25rem);
+    border: var(--tema-okraj, 1px) solid var(--tema-okraj-farba, var(--farba-okraj));
+    border-radius: var(--tema-zaoblenie-karta, var(--zaoblenie-3));
+    background: var(--farba-plocha);
+  }
+
+  .kviz .cislo {
+    font-family: var(--tema-pismo-nadpisy, var(--pismo-kniha));
+    font-size: var(--typo-4);
+    font-weight: 800;
+    line-height: 1;
+    color: var(--farba-odkaz);
+  }
+
+  @container (min-width: 40rem) {
+    .otazka {
+      grid-template-columns: 3rem minmax(0, 1fr);
+    }
+  }
+
+  .otazka-telo {
+    min-inline-size: 0;
+  }
+
+  .otazka-nazov {
+    margin: 0 0 var(--medzera-4);
+    font-size: var(--tema-h3, var(--typo-1));
+    line-height: 1.3;
+  }
+
+  .moznosti {
+    display: grid;
+    gap: var(--medzera-3) var(--medzera-5);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+    margin: 0 0 var(--medzera-4);
+    padding: 0;
+    list-style: none;
+  }
+
+  .moznost {
+    display: flex;
+    align-items: baseline;
+    gap: var(--medzera-3);
+  }
+
+  /* Dlhé slovo sa zalomí v možnosti. / A long word wraps inside its option. */
+  .moznost > :last-child {
+    min-inline-size: 0;
+  }
+
+  .pismeno {
+    flex: none;
+    inline-size: 2rem;
+    border: 0.125rem solid var(--farba-okraj-ovladac);
+    border-radius: 50%;
+    font-weight: 700;
+    line-height: 1.75rem;
+    text-align: center;
+  }
+
+  .odpoved summary {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--medzera-2);
+    min-block-size: max(var(--tema-ciel, 2.75rem), 2.75rem);
+    padding-inline: var(--medzera-4) var(--medzera-5);
+    border: 0.125rem solid currentColor;
+    border-radius: var(--tema-zaoblenie-ovladac, var(--zaoblenie-2));
+    font-weight: var(--tema-tlacidla-hrubka, 700);
+    list-style: none;
+    cursor: pointer;
+  }
+
+  .odpoved summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .odpoved summary::before {
+    content: "+";
+    inline-size: 1ch;
+    font-weight: 700;
+    text-align: center;
+  }
+
+  .odpoved[open] summary::before {
+    content: "–";
+  }
+
+  .odpoved summary:hover {
+    text-decoration: underline;
+  }
+
+  .odpoved-telo {
+    margin-block-start: var(--medzera-4);
+    padding: var(--medzera-4);
+    border-inline-start: 0.3125rem solid var(--farba-akcent);
+    border-radius: var(--zaoblenie-1);
+  }
+
+  .odpoved-telo p {
+    margin: 0;
+  }
+
+  .spravna::before {
+    content: "✓";
+    margin-inline-end: 0.4em;
+    font-weight: 700;
+  }
+
+  .odpoved-telo .vysvetlenie {
+    margin-block-start: var(--medzera-2);
+  }
+
   /* ——— Kontakt ——— */
   .kontakt {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--medzera-5);
   }
 
@@ -2401,6 +3134,7 @@
 
   .kontakt-udaje a {
     display: inline-flex;
+    overflow-wrap: anywhere;
     align-items: center;
     min-block-size: var(--tema-ciel, 2.75rem);
   }
@@ -2564,6 +3298,106 @@
     margin: 0;
     padding-block-start: var(--medzera-4);
     border-block-start: var(--tema-okraj, 1px) solid var(--farba-okraj);
+  }
+
+  /* ——— Tlač na papier ——— nové sekcie; pravidlá .tlacidlo.hlavne a .tabulka-obal platia aj pre staršie (ADR-0015,
+     dodatok). Nič sa neprekrýva, neposúva ani nedelí uprostred; zatvorené odpovede kvízu sa
+     nevytlačia (pracovný list), otvorené áno. / On paper nothing overlaps or scrolls; closed answers stay hidden. */
+  @media print {
+    .uvod-na-pozadi {
+      display: block;
+    }
+
+    .uvod-na-pozadi .uvod-obrazok {
+      block-size: auto;
+      min-block-size: 0;
+      max-block-size: 9cm;
+    }
+
+    .scena-panel {
+      margin: 0;
+      padding: 0;
+    }
+
+    /* Bez pozadia by biely text tlačidla nebolo vidno. / White button text needs a dark colour on paper. */
+    .tlacidlo.hlavne {
+      border-color: currentColor;
+      background: none;
+      color: var(--farba-text);
+    }
+
+    .rozvrhnutie-mozaika .karta-obraz {
+      block-size: 5cm;
+      min-block-size: 0;
+      aspect-ratio: auto;
+    }
+
+    .uvod-na-pozadi .uvod-text {
+      max-inline-size: none;
+      margin-block-end: var(--medzera-4);
+    }
+
+    .fakt,
+    .galeria-polozka,
+    .otazka,
+    .rozvrhnutie-mozaika > .karta,
+    .rozvrh tr {
+      break-inside: avoid;
+    }
+
+    .tabulka-obal {
+      overflow: visible;
+    }
+
+    .rozvrh {
+      min-inline-size: 0;
+    }
+
+    .rozvrh tr > :first-child,
+    .rozvrh-popis {
+      position: static;
+    }
+
+    .rozvrh-bunka {
+      border: 0.0625rem solid var(--farba-okraj-ovladac);
+    }
+
+    .galeria-znak,
+    .galeria-odkaz::after,
+    .odpoved:not([open]),
+    .odpoved summary {
+      display: none;
+    }
+  }
+
+  /* ——— Zväčšený text na mobile (WCAG 1.4.4) ——— obsah užší než 15 rem je len pri texte nad 100 % (320 px = 18 rem):
+     menej vnútorných okrajov, slová sa delia podľa jazyka, riadky sa zalomia. / Only with enlarged text on phones. */
+  @container obal (width < 15rem) {
+    h1 {
+      font-size: min(var(--tema-h1, var(--typo-5)), 20cqi);
+    }
+
+    :is(h1, h2, h3) {
+      -webkit-hyphens: auto;
+      hyphens: auto;
+    }
+
+    .ramec:is([data-povrch], .ram-okraj),
+    .kontakt-udaje,
+    .kontakt-mapa,
+    .otazka,
+    .uvod-na-pozadi .uvod-text {
+      padding: var(--medzera-3);
+    }
+
+    .tlacidlo {
+      padding-inline: var(--medzera-3);
+    }
+
+    .hodiny > div,
+    .udalost {
+      flex-wrap: wrap;
+    }
   }
 
   /* ——— Nútené farby (kontrastné motívy Windows) ——— */

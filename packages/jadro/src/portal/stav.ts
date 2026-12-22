@@ -18,6 +18,8 @@ import type { Picked } from './texty.ts';
 
 export type Tag = ContainerTag | PageContainerTag;
 export type Attrs = PageAttribute[];
+/** Úroveň nadpisu položiek podľa toho, či má sekcia vlastný nadpis. / Heading level of items. */
+export type Heading = 'h2' | 'h3';
 
 const EXTERNAL_REL = 'external noopener noreferrer';
 

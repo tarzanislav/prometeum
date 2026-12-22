@@ -4,7 +4,7 @@
 // Integration: the driver prints the whole library sample with the real renderer; nothing unpublished gets out.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, it } from 'node:test';
@@ -64,6 +64,40 @@ describe('ukazky/kniznica printed with the real renderer (ADR-0016)', () => {
         assert.doesNotMatch(html, /<script|<style|\son[a-z]+=|\sstyle=|javascript:/i, cesta);
       }
       if (polozka.typ === 'css') assert.deepEqual(checkCss(await text(kluc)), []);
+    }
+  });
+
+  // Dodatok ADR-0015 (22. 12. 2026): jedna stránka ukazuje všetky doplnené typy vo všetkých jazykoch bez náhrad.
+  it('prints the page with every added section type fully translated, larger images included', async () => {
+    const stranka = (await json('stranky/svetlo.json')) as { sekcie: { typ: string; variant?: string; rozvrhnutie?: string; medzery?: string }[] };
+    const druhy = stranka.sekcie.map((s) => [s.typ, s.variant ?? s.rozvrhnutie, s.medzery].filter(Boolean).join('/'));
+    for (const druh of ['uvod/na-pozadi', 'fakty/cisla', 'fakty/casova-os', 'mriezka/mozaika/ciary', 'tabulka/rozvrh', 'galeria', 'kviz']) assert.ok(druhy.includes(druh), druh);
+    for (const cesta of ['/svetlo/', '/cs/svetlo/', '/en/svetlo/']) {
+      const polozka = manifest.subory[cesta];
+      assert.ok(polozka, cesta);
+      const html = await text(`kniznica/o/${polozka.hash}.html`);
+      const main = html.slice(html.indexOf('<main'), html.indexOf('</main>'));
+      assert.doesNotMatch(main, / lang="/, `${cesta}: every text is translated`);
+      const vacsie = [...main.matchAll(/<a class="galeria-odkaz" href="([^"]+)"/g)].map(([, href = '']) => href);
+      assert.equal(vacsie.length, 3);
+      for (const href of vacsie) assert.equal(manifest.subory[href]?.typ, 'webp', href);
+    }
+  });
+
+  it('prints nothing when a gallery links an unpublished or unknown larger file (IDOR)', async () => {
+    for (const vacsi of ['koncept-foto', 'neznamy-subor']) {
+      const vstup = join(koren, `vstup-${vacsi}`);
+      await cp(UKAZKA, vstup, { recursive: true });
+      const subor = join(vstup, 'stranky', 'svetlo.json');
+      const stranka = JSON.parse(await readFile(subor, 'utf8')) as { sekcie: { typ: string; polozky?: { vacsi?: string }[] }[] };
+      const galeria = stranka.sekcie.find((s) => s.typ === 'galeria');
+      assert.ok(galeria?.polozky?.[0]);
+      galeria.polozky[0].vacsi = vacsi;
+      await writeFile(subor, JSON.stringify(stranka));
+      const ciel = join(koren, `vystup-${vacsi}`);
+      const result = await spustiOvladac({ vstup, vystup: ciel, datum: '2026-12-04', domena: 'prometeum.app', register: join(koren, 'register.json') });
+      assert.deepEqual(result.ok ? [] : [...new Set(result.chyby.map((chyba) => `${chyba.subor} ${chyba.code}`))], ['stranky/svetlo.json render.failed']);
+      await assert.rejects(readdir(ciel), 'no output folder');
     }
   });
 

@@ -45,6 +45,9 @@ export class FalosneR2 implements CitacR2 {
   }
 }
 
+/** Prísľub, ktorý sa nikdy nesplní. / A promise that never settles. */
+export const NIKDY = new Promise<never>(() => undefined);
+
 interface Zaznam {
   readonly bajty: Uint8Array;
   readonly hlavicky: [string, string][];
@@ -61,14 +64,20 @@ export class FalosnaKes implements KesTlace {
   putov = 0;
   deletov = 0;
   vypadok = false;
+  /** operácie, ktoré nikdy neodpovedia (uviaznutá Cache API) / operations that never answer */
+  readonly visi = new Set<'otvorenie' | 'match' | 'telo' | 'put' | 'delete'>();
   readonly hodiny: Hodiny;
 
   constructor(hodiny: Hodiny) {
     this.hodiny = hodiny;
   }
 
+  /** `caches.open` – vráti túto cache, alebo uviazne. / Opens this cache, or hangs. */
+  readonly otvor = (): Promise<KesTlace> => (this.visi.has('otvorenie') ? NIKDY : Promise.resolve(this));
+
   async match(kluc: string): Promise<Response | undefined> {
     this.matchov += 1;
+    if (this.visi.has('match')) return NIKDY;
     if (this.vypadok) throw new Error('cache down');
     const zaznam = this.zaznamy.get(kluc);
     if (!zaznam) return undefined;
@@ -81,8 +90,10 @@ export class FalosnaKes implements KesTlace {
     const telo = new ReadableStream<Uint8Array>({
       pull: (ovladac) => {
         this.citaniTiel.set(kluc, (this.citaniTiel.get(kluc) ?? 0) + 1);
+        if (this.visi.has('telo')) return NIKDY;
         if (bajty.length > 0) ovladac.enqueue(bajty);
         ovladac.close();
+        return undefined;
       },
     }, { highWaterMark: 0 });
     return new Response(telo, { headers: zaznam.hlavicky });
@@ -90,6 +101,7 @@ export class FalosnaKes implements KesTlace {
 
   async put(kluc: string, odpoved: Response): Promise<void> {
     this.putov += 1;
+    if (this.visi.has('put')) return NIKDY;
     if (this.vypadok) throw new Error('cache down');
     const maxAge = Number(/max-age=(\d+)/.exec(odpoved.headers.get('Cache-Control') ?? '')?.[1] ?? 0);
     this.zaznamy.set(kluc, { bajty: new Uint8Array(await odpoved.arrayBuffer()), hlavicky: [...odpoved.headers], ulozene: this.hodiny.teraz(), maxAge });
@@ -97,6 +109,7 @@ export class FalosnaKes implements KesTlace {
 
   async delete(kluc: string): Promise<boolean> {
     this.deletov += 1;
+    if (this.visi.has('delete')) return NIKDY;
     if (this.vypadok) throw new Error('cache down');
     return this.zaznamy.delete(kluc);
   }
