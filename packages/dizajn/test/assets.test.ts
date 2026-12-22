@@ -76,7 +76,7 @@ describe('site/assets', () => {
   // Text 200 % pri 390 px (WCAG 1.4.4): pretečenie sa meria v prehliadači, tu sú poistky jeho príčin.
   it('keeps the rules that stop enlarged text from overflowing on phones', () => {
     const css = bezKomentarov(portalCss);
-    const telo = (selektor: string): string => new RegExp(`\\n  ${selektor.replaceAll('.', '\\.')} \\{([^}]*)\\}`).exec(css)?.[1] ?? '';
+    const telo = (selektor: string): string => [...css.matchAll(new RegExp(`\\n  ${selektor.replaceAll('.', '\\.')} \\{([^}]*)\\}`, 'g'))].map(([, t = '']) => t).join('');
     assert.match(telo('.kontakt'), /grid-template-columns: minmax\(0, 1fr\)/);
     assert.match(telo('.logo'), /flex-wrap: wrap/);
     assert.match(telo('.tlacidlo'), /max-inline-size: 100%;[^}]*overflow-wrap: anywhere/);
