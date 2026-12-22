@@ -21,7 +21,7 @@ it('the Worker bundle contains serving code only, not the page model, rendering 
     assert.equal(run.status, 0, run.stderr);
     const bundle = await readFile(join(out, 'index.js'), 'utf8');
     for (const used of ['routeRequest', 'parseRegistry', 'parseManifest', 'resolvePath', 'renderPage', 'ROBOTS_TXT']) assert.match(bundle, new RegExp(`\\b${used}\\b`), used);
-    for (const unused of ['SECTIONS', 'parsePage', 'renderPortalPage', 'checkOutput', 'tokenizeHtml', 'parsePolozky', 'checkStaticHtml', 'PAGE_ISSUE_CODES']) {
+    for (const unused of ['SECTIONS', 'parsePage', 'renderPortalPage', 'checkOutput', 'tokenizeHtml', 'parsePolozky', 'checkStaticHtml', 'PAGE_ISSUE_CODES', 'parseDnes', 'vyberDna', 'DAILY_CATALOGS', 'dailyMessage', 'udajLicencie']) {
       assert.doesNotMatch(bundle, new RegExp(`\\b${unused}\\b`), unused);
     }
     // Pred „sideEffects: false“ 118,5 KiB, po ňom 91,2 KiB – strážime, aby sa nepoužitý kód nevrátil. / Size guard.

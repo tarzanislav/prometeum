@@ -32,10 +32,11 @@ describe('triedy variantov / variant classes', () => {
     assert.deepEqual(triedy.filter((trieda) => !PREDVOLENE.has(trieda) && !maPravidlo(trieda)), []);
   });
 
-  it('cover every class the added sections write', async () => {
-    const zdroj = await readFile(new URL('../../jadro/src/portal/obsahove-sekcie.ts', import.meta.url), 'utf8');
+  it('cover every class the added sections and the daily content write', async () => {
+    const subory = ['obsahove-sekcie.ts', 'dnes.ts'].map((meno) => readFile(new URL(`../../jadro/src/portal/${meno}`, import.meta.url), 'utf8'));
+    const zdroj = (await Promise.all(subory)).join('\n');
     const triedy = new Set([...zdroj.matchAll(/cls\(([^\n]*?)\)[\],]/g)].flatMap(([, casti = '']) => [...casti.matchAll(/'([a-z][a-z0-9-]*)'/g)].map(([, trieda = '']) => trieda)));
-    assert.ok(triedy.size > 25, String(triedy.size));
+    assert.ok(triedy.size > 55, String(triedy.size));
     // Bez vlastného pravidla: figúra a autor dedia vzhľad figure a figcaption. / These inherit their look.
     const BEZ_VZHLADU = new Set(['galeria-figura', 'galeria-autor']);
     assert.deepEqual([...triedy].filter((trieda) => !BEZ_VZHLADU.has(trieda) && !maPravidlo(trieda)), []);
