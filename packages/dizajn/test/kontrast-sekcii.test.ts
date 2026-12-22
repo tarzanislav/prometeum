@@ -23,6 +23,29 @@ function tokeny(vlastnost: RegExp): FarebnyToken[] {
   return [...new Set(mena)] as FarebnyToken[];
 }
 
+// Strážca N1, N2, N4: pretečenie vidno len v prehliadači (meranie pri revízii), tu sú poistky jeho príčin v CSS.
+// Overflow shows only in a browser; these guards cover its causes in the stylesheet.
+describe('nové sekcie nepretečú / the added sections do not overflow', () => {
+  const telo = (selektor: string): string => pravidla.filter(([s]) => s === selektor).map(([, t]) => t).join('\n');
+
+  it('gives every grid columns that may shrink below the longest word', () => {
+    const mriezky = pravidla.filter(([, t]) => /display:\s*grid/.test(t));
+    assert.ok(mriezky.length >= 5, String(mriezky.length));
+    for (const [selektor, t] of mriezky) assert.match(t, /grid-template-columns:[^;]*(?:minmax\(0,|min\(100%,|minmax\(13rem, 1fr\))/, selektor);
+  });
+
+  it('never lays out a value as a flex row, limits big type by its container and lets long words wrap', () => {
+    for (const [selektor, t] of pravidla) if (selektor.includes('.fakt-hodnota')) assert.doesNotMatch(t, /display:\s*flex/, selektor);
+    assert.match(telo('.fakt-hodnota'), /overflow-wrap:\s*anywhere/);
+    assert.match(telo('.fakty-cisla .fakt'), /container-type:\s*inline-size/);
+    for (const selektor of ['.uvod-typograficky h1', '.uvod-typograficky.dlhe-slovo h1', '.uvod-typograficky.dlhy-nadpis.dlhe-slovo h1', '.fakty-cisla .fakt-hodnota.dlha', '.fakty-cisla .fakt-hodnota.najdlhsia']) {
+      assert.match(telo(selektor), /font-size:\s*min\([^;]*cqi\)/, selektor);
+    }
+    assert.match(telo('.fakty-cisla .fakt-hodnota'), /--cislo:\s*min\([^;]*cqi\)/);
+    assert.match(telo('.moznost > :last-child'), /min-inline-size:\s*0/);
+  });
+});
+
 describe('kontrast nových sekcií / contrast of the added sections', () => {
   const texty = new Set<FarebnyToken>(['text', ...tokeny(/(?:^|[\s;])color:\s*var\(--farba-([a-z-]+)\)/g)]);
   const pozadia = new Set<FarebnyToken>(['pozadie', ...tokeny(/background(?:-color)?:\s*var\(--farba-([a-z-]+)\)/g)]);

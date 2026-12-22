@@ -40,7 +40,7 @@ import { fakty, galeria, kviz, rozvrh } from './obsahove-sekcie.ts';
 import { checkItems, checkNavigation } from './overenie.ts';
 import { cls } from './stav.ts';
 import type { Attrs, Heading, Stav, Tag } from './stav.ts';
-import { daysInMonth, formatMonth, formatShortDate, formatSize, isoDate, list, parseDate, parseMonth, weekday } from './texty.ts';
+import { daysInMonth, formatMonth, formatShortDate, formatSize, isoDate, list, parseDate, parseMonth, typesetText, weekday } from './texty.ts';
 
 /** Miesto sekcie: na stránke alebo v skupine (bez vlastného rámu). / Where a section sits. */
 type Place = 'page' | 'group';
@@ -179,14 +179,21 @@ export const KROKY = Object.freeze({
   rebricek: { trieda: 'kroky-rebricek', ikona: false },
 } satisfies Record<StepsVariant, { readonly trieda: string; readonly ikona: boolean }>);
 
-/** Dlhý nadpis typografického úvodu dostane menší stupeň písma. / A long typographic title gets a smaller size. */
+/** Dlhý nadpis alebo slovo typografického úvodu dostane menšie písmo. / Long titles or words get a smaller size. */
 const LONG_TITLE = 32;
+const LONG_WORD = 8;
+
+/** Triedy veľkosti podľa textu, ktorý sa naozaj zobrazí; slovo delí len medzera a spojovník. / Size classes by text. */
+function titleSize(s: Stav, section: IntroSection): (string | false)[] {
+  const { value, lang } = s.pick(section.nadpis);
+  const words = typesetText(lang ?? s.jazyk, value).split(/[ -]/);
+  return [value.length > LONG_TITLE && 'dlhy-nadpis', words.some((word) => word.length > LONG_WORD) && 'dlhe-slovo'];
+}
 
 function uvod(s: Stav, section: IntroSection, path: string): void {
   const { out } = s;
   const variant = section.variant;
-  const long = variant === 'typograficky' && s.pick(section.nadpis).value.length > LONG_TITLE;
-  out.open('div', [cls('uvod', UVODY[variant].trieda, section.obrazokStrana === 'vlavo' && 'obrazok-vlavo', section.pomer === '3:2' && 'pomer-3-2', long && 'dlhy-nadpis')]);
+  out.open('div', [cls('uvod', UVODY[variant].trieda, section.obrazokStrana === 'vlavo' && 'obrazok-vlavo', section.pomer === '3:2' && 'pomer-3-2', ...(variant === 'typograficky' ? titleSize(s, section) : []))]);
   introText(s, section, path, [cls('uvod-text')]);
   if (section.obrazok !== undefined) s.pageImage(section.obrazok, 'uvod-obrazok', `${path}/obrazok`);
   out.close('div');

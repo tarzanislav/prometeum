@@ -9,23 +9,35 @@ import type { Attrs, Heading, Stav } from './stav.ts';
 /** Úplná tabuľka variantov faktov (audit S8). / Exhaustive facts variants. */
 export const FAKTY = Object.freeze({
   // Čísla: názov je popis hodnoty, nie nadpis. / Numbers: the label describes the value, it is not a heading.
-  cisla: { trieda: 'fakty-cisla', poradie: false },
+  cisla: { trieda: 'fakty-cisla', poradie: false, dlha: 6, najdlhsia: 10 },
   // Časová os: poradie nesie význam (<ol>) a udalosti sú nadpisy. / Timeline: ordered, events are headings.
-  'casova-os': { trieda: 'fakty-os', poradie: true },
-} satisfies Record<FactsVariant, { readonly trieda: string; readonly poradie: boolean }>);
+  'casova-os': { trieda: 'fakty-os', poradie: true, dlha: 9, najdlhsia: 9 },
+} satisfies Record<FactsVariant, FactLook>);
 
-/** Dlhá hodnota (napr. „4. st. pred n. l.“) dostane menšie písmo. / Longer values get a smaller size. */
-const LONG_FACT = 9;
+interface FactLook {
+  readonly trieda: string;
+  readonly poradie: boolean;
+  /** dlhšia hodnota než toľkoto znakov dostane menšie písmo / longer values get a smaller size */
+  readonly dlha: number;
+  readonly najdlhsia: number;
+}
+
+/** Stupeň písma podľa dĺžky hodnoty (napr. „4. st. pred n. l.“). / The size step of a value by its length. */
+function factSize(length: number, look: FactLook): string | false {
+  if (length <= look.dlha) return false;
+  return length > look.najdlhsia ? 'dlha najdlhsia' : 'dlha';
+}
 
 export function fakty(s: Stav, section: FactsSection, path: string, heading: Heading): void {
   const { out } = s;
-  const { trieda, poradie } = FAKTY[section.variant];
+  const look: FactLook = FAKTY[section.variant];
+  const { trieda, poradie } = look;
   const list = poradie ? 'ol' : 'ul';
   out.open(list, [cls('fakty', trieda)]);
   section.polozky.forEach((item, index) => {
     out.open('li', [cls('fakt')]);
     const value = s.pick(item.hodnota);
-    s.textIn('p', value.value, value.lang, [cls('fakt-hodnota', value.value.length > LONG_FACT && 'dlha')]);
+    s.textIn('p', value.value, value.lang, [cls('fakt-hodnota', factSize(value.value.length, look))]);
     s.localized(poradie ? heading : 'p', item.nazov, [cls('fakt-nazov')]);
     if (item.popis !== undefined) s.content('p', item.popis, [cls('fakt-popis')], `${path}/polozky/${index}/popis`);
     out.close('li');

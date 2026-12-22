@@ -1617,6 +1617,8 @@
 
   .uvod-typograficky .uvod-text {
     display: grid;
+    /* Bez minmax(0, …) by stĺpec narástol podľa najdlhšieho slova. / Keeps a long word from widening the column. */
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--medzera-4) var(--medzera-8);
     padding-block-end: var(--medzera-5);
     border-block-end: var(--tema-okraj, 1px) solid var(--farba-text);
@@ -1634,7 +1636,7 @@
   }
 
   .uvod-typograficky h1 {
-    font-size: var(--tema-displej, var(--typo-6));
+    font-size: min(var(--tema-displej, var(--typo-6)), 22cqi);
     font-weight: 800;
     line-height: 1;
     letter-spacing: -0.03em;
@@ -1646,6 +1648,15 @@
     font-size: var(--typo-6);
     line-height: 1.05;
     letter-spacing: -0.02em;
+  }
+
+  /* Dlhé slovo sa na mobile zmestí celé (do 15 znakov), v širokom kontajneri sa nič nemení. / Long words fit phones. */
+  .uvod-typograficky.dlhe-slovo h1 {
+    font-size: min(var(--tema-displej, var(--typo-6)), 12cqi);
+  }
+
+  .uvod-typograficky.dlhy-nadpis.dlhe-slovo h1 {
+    font-size: min(var(--typo-6), 12cqi);
   }
 
   .uvod-typograficky .perex,
@@ -2764,11 +2775,9 @@
     letter-spacing: -0.02em;
     color: var(--farba-odkaz);
     hyphens: manual;
+    overflow-wrap: anywhere;
   }
 
-  .fakt-hodnota.dlha {
-    font-size: var(--typo-3);
-  }
 
   .fakt-nazov {
     margin: var(--medzera-1) 0 0;
@@ -2792,15 +2801,26 @@
   }
 
   .fakty-cisla .fakt {
+    container-type: inline-size;
     padding-block-start: var(--medzera-3);
     border-block-start: 0.1875rem solid var(--farba-text);
   }
 
-  /* Dlhá hodnota je menšia, názvy pod číslami však ostanú v jednej línii. / Labels stay on one line. */
+  /* Číslo sa zmestí do svojho stĺpca: do 6, 10 a 13 znakov (cqi = šírka faktu), dlhšie sa zalomí. Názvy pod číslami
+     ostanú v jednej línii. / A value fits its own column by length; labels stay on one line. */
   .fakty-cisla .fakt-hodnota {
-    display: flex;
-    align-items: flex-end;
-    min-block-size: calc(1.1 * var(--typo-5));
+    --cislo: min(var(--typo-5), 26cqi);
+    min-block-size: calc(1.1 * var(--cislo));
+    align-content: end;
+    font-size: var(--cislo);
+  }
+
+  .fakty-cisla .fakt-hodnota.dlha {
+    font-size: min(var(--typo-4), 16cqi);
+  }
+
+  .fakty-cisla .fakt-hodnota.najdlhsia {
+    font-size: min(var(--typo-3), 13cqi);
   }
 
   @container (min-width: 40rem) {
@@ -2938,6 +2958,7 @@
   /* ——— Kvíz ——— možnosti sú text, nie tlačidlá; správna odpoveď má slová, písmeno a značku, nielen farbu. */
   .kviz {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--medzera-5);
     margin: 0;
     padding: 0;
@@ -2946,6 +2967,7 @@
 
   .otazka {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--medzera-3) var(--medzera-5);
     padding: clamp(1.25rem, 4cqi, 2.25rem);
     border: var(--tema-okraj, 1px) solid var(--tema-okraj-farba, var(--farba-okraj));
@@ -2990,6 +3012,11 @@
     display: flex;
     align-items: baseline;
     gap: var(--medzera-3);
+  }
+
+  /* Dlhé slovo sa zalomí v možnosti. / A long word wraps inside its option. */
+  .moznost > :last-child {
+    min-inline-size: 0;
   }
 
   .pismeno {

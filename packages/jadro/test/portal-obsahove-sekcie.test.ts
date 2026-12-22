@@ -63,6 +63,13 @@ describe('uvod typograficky / typographic intro', () => {
     assert.ok(kratky.html.includes('<div class="uvod uvod-typograficky"><div class="uvod-text"><h1>Svetlo a\u00A0tma</h1><p class="perex">Perex</p><div class="tlacidla">'));
     assert.equal(count(kratky.tags, 'img'), 0);
     assert.ok(vykresli([{ typ: 'uvod', variant: 'typograficky', nadpis: sk('Slovo '.repeat(7).trim()) }]).html.includes('<div class="uvod uvod-typograficky dlhy-nadpis">'));
+    // Strážca N1: dlhé slovo pretieklo na mobile; triedu dostane slovo nad 8 znakov, spojovník a medzera ho delia.
+    const trieda = (nadpis: string): string => /<div class="uvod (uvod-typograficky[^"]*)">/.exec(vykresli([{ typ: 'uvod', variant: 'typograficky', nadpis: sk(nadpis) }]).html)?.[1] ?? '';
+    assert.equal(trieda('Vydavateľstvo'), 'uvod-typograficky dlhe-slovo');
+    assert.equal(trieda('Najobľúbenejšie knihy'), 'uvod-typograficky dlhe-slovo');
+    assert.equal(trieda('Kniha-kniha a rukopisy'), 'uvod-typograficky dlhe-slovo', 'a tied preposition belongs to the word');
+    assert.equal(trieda('Knižnica – svet'), 'uvod-typograficky');
+    assert.equal(trieda('Najpozoruhodnejšie medzinárodné podujatie'), 'uvod-typograficky dlhy-nadpis dlhe-slovo');
     // Dĺžka sa berie z textu, ktorý sa naozaj zobrazí. / The length of the text actually shown decides.
     const preklad = { typ: 'uvod', variant: 'typograficky', nadpis: { sk: 'Slovo '.repeat(7).trim(), en: 'Light' } };
     assert.ok(vykresli([preklad], {}, 'en').html.includes('<div class="uvod uvod-typograficky">'));
@@ -86,8 +93,14 @@ describe('fakty / facts', () => {
 
   it('numbers are an unordered list of paragraphs, longer values get a smaller size', () => {
     const { html, tags } = vykresli([{ typ: 'fakty', variant: 'cisla', nadpis: sk('Čísla'), polozky }]);
-    assert.ok(html.includes('<ul class="fakty fakty-cisla"><li class="fakt"><p class="fakt-hodnota">120</p><p class="fakt-nazov">lampášov</p><p class="fakt-popis">Každá trieda jeden.</p></li><li class="fakt"><p class="fakt-hodnota dlha">'));
+    assert.ok(html.includes('<ul class="fakty fakty-cisla"><li class="fakt"><p class="fakt-hodnota">120</p><p class="fakt-nazov">lampášov</p><p class="fakt-popis">Každá trieda jeden.</p></li><li class="fakt"><p class="fakt-hodnota dlha najdlhsia">'));
     assert.equal(count(tags, 'h3'), 0, 'labels of numbers are no headings');
+    // Strážca N2: stupeň podľa dĺžky, aby hodnota nevošla do susedného stĺpca. / The size step keeps a value in its column.
+    const trieda = (variant: string, hodnota: string): string => /<p class="(fakt-hodnota[^"]*)">/.exec(vykresli([{ typ: 'fakty', variant, polozky: [{ hodnota: sk(hodnota), nazov: sk('x') }, { hodnota: sk('1'), nazov: sk('y') }] }]).html)?.[1] ?? '';
+    for (const [hodnota, ocakavana] of [['10\u00A0000', ''], ['999999', ''], ['120\u00A0000', ' dlha'], ['1848/1849', ' dlha'], ['2\u00A0500\u00A0000', ' dlha'], ['10\u00A0000\u00A0000\u00A0€', ' dlha najdlhsia']] as const) {
+      assert.equal(trieda('cisla', hodnota), `fakt-hodnota${ocakavana}`, hodnota);
+    }
+    assert.equal(trieda('casova-os', 'September'), 'fakt-hodnota', 'the timeline keeps its size for month names');
   });
 
   it('a timeline is an ordered list whose events are headings below the section heading', () => {
