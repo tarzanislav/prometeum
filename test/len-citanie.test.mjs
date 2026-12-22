@@ -142,7 +142,9 @@ describe('verejný Worker z R2 len číta / read-only R2 (T34)', () => {
       "import { NAZOV_KESE } from '../../verejna/src/podavanie.ts';", "const nerozlozitelne = 'prometeum-tlac-v1", 'const x = "neuzavrete; NAZOV_KESE',
     ]) {
       assert.ok(v('packages/sprava/src/x.ts', text).some((e) => /^packages\/sprava\/src\/x\.ts: cache „prometeum-tlac-…“/.test(e)), text);
-      assert.deepEqual(v(VEREJNA_KES, text), [], `verejna: ${text}`);
+      // Kdekoľvek vo verejna/src – meno sa smie presunúť do vlastného súboru; mimo src už nie. / Anywhere in its src.
+      for (const cesta of [VEREJNA_KES, 'packages/verejna/src/nazov-kese.ts']) assert.deepEqual(v(cesta, text), [], `${cesta}: ${text}`);
+      assert.equal(v('packages/verejna/ine/x.ts', text).length, 1, `mimo src: ${text}`);
     }
     assert.ok(v('packages/laboratorium/worker/vstup.mjs', "caches.open('prometeum-tlac-v1');").length === 1);
     // Komentár, meno bucketu a testy v poriadku. / Comments, the bucket name and tests are fine.

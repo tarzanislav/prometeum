@@ -1008,6 +1008,49 @@ describe('scripts/check-policy.mjs volá nové kontroly / wiring', () => {
     }
   });
 
+  // --staticke beží v CI pred pnpm/action-setup; cudzí packageManager (K3-N5) by pnpm stiahol a spustil hneď pri štarte.
+  // Falošné pnpm v PATH zapíše značku, keď ho niekto zavolá. / A fake pnpm on PATH leaves a marker when started.
+  it('--staticke pnpm nespustí a statická chyba skončí skôr než pnpm', { timeout: 120_000 }, async () => {
+    const tmp = await mkdtemp(join(tmpdir(), 'prometeum-staticke-'));
+    const repo = join(tmp, 'repo');
+    const znacka = join(tmp, 'ZNACKA.txt');
+    const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')));
+    env.PATH = `${join(tmp, 'bin')}:${env.PATH}`;
+    const run = (...args) => spawnSync(process.execPath, [join(repo, 'scripts', 'check-policy.mjs'), ...args], { cwd: repo, env, encoding: 'utf8' });
+    const bezalo = () => readFile(znacka, 'utf8').then(() => true, () => false);
+    try {
+      await mkdir(join(tmp, 'bin'));
+      await writeFile(join(tmp, 'bin', 'pnpm'), `#!/bin/sh\necho bezal >> '${znacka}'\necho '{}'\n`, { mode: 0o755 });
+      for (const f of execFileSync('git', ['ls-files', '-z'], { cwd: root, env, encoding: 'utf8' }).split('\0').filter(Boolean)) {
+        await mkdir(dirname(join(repo, f)), { recursive: true });
+        await copyFile(join(root, f), join(repo, f));
+      }
+      execFileSync('git', ['init', '-q'], { cwd: repo, env });
+      execFileSync('git', ['add', '-A'], { cwd: repo, env });
+      const staticka = run('--staticke');
+      assert.equal(staticka.status, 0, staticka.stderr);
+      assert.match(staticka.stdout, /pnpm sa nespustil/);
+      assert.equal(await bezalo(), false);
+
+      const manifest = await readFile(join(repo, 'package.json'), 'utf8');
+      await writeFile(join(repo, 'package.json'), replace(manifest, 'pnpm@12.23.0', 'pnpm@9.0.0'));
+      for (const args of [['--staticke'], []]) {
+        const zla = run(...args);
+        assert.equal(zla.status, 1, zla.stdout);
+        assert.match(zla.stderr, /package\.json \(pracovná kópia\): packageManager musí byť presne „pnpm@12\.23\.0“/);
+        assert.equal(await bezalo(), false, `pnpm sa spustil: ${args.join(' ')}`);
+      }
+
+      // Bez voľby a bez chyby sa pnpm naozaj volá – značka teda niečo meria. / The full run does start pnpm.
+      await writeFile(join(repo, 'package.json'), manifest);
+      const cela = run();
+      assert.equal(await bezalo(), true);
+      assert.match(cela.stderr, /pnpm: ignoreScripts je „undefined“/);
+    } finally {
+      await rm(tmp, { recursive: true, force: true });
+    }
+  });
+
   // V1 (Strážca krok 3): pnpm spúšťa pnpmfile a pluginy už pri čítaní konfigurácie. Každý variant zapíše značku,
   // ak by jeho kód bežal: check-policy musí zlyhať (alebo pri skrytom súbore prejsť) a značka nesmie vzniknúť.
   // V1: every variant writes a marker if its code ran – the policy fails (or passes) and the marker never appears.
