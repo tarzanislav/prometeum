@@ -198,8 +198,20 @@ describe('site/ – presný zoznam súborov / file allowlist (K3-N6)', () => {
         await copyFile(join(root, f), join(tmp, f));
       }
       const run = () => spawnSync(process.execPath, [join(tmp, 'scripts', 'check-site.mjs')], { cwd: tmp, encoding: 'utf8' });
+      // Údaje, ktoré ešte len doplní vlastník, sa v kópii vyplnia. / Fill the owner's placeholders in the copy.
+      for (const f of files.filter((x) => x.endsWith('.html'))) {
+        await writeFile(join(tmp, f), (await readFile(join(tmp, f), 'utf8')).replace(/\[[^[\]]*\]/g, 'Vyplnené'));
+      }
       const ok = run();
       assert.equal(ok.status, 0, ok.stderr);
+      // Zástupný text a chýbajúca stránka z päty portálov (audit V2). / A placeholder and a missing footer page.
+      const ochrana = join(tmp, 'site', 'ochrana-udajov', 'index.html');
+      await writeFile(ochrana, (await readFile(ochrana, 'utf8')).replace('Vyplnené', '[PREVÁDZKOVATEĽ]').replace('</main>', '<p>[PREVÁDZKOVATEĽ]</p></main>'));
+      await rm(join(tmp, 'site', 'en', 'nahlasit-chybu', 'index.html'));
+      const nevyplnene = run();
+      assert.equal(nevyplnene.status, 1);
+      assert.match(nevyplnene.stderr, /ochrana-udajov\/index\.html: zástupný text \[PREVÁDZKOVATEĽ\]/);
+      assert.match(nevyplnene.stderr, /Chýba jazyková verzia en: site\/en\/nahlasit-chybu\/index\.html/);
       await writeFile(join(tmp, 'site', 'zaznam.log'), 'x\n');
       await writeFile(join(tmp, 'site', '_redirects'), '/* https://evil.example/:splat 302\n');
       const bad = run();

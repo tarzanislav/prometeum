@@ -246,6 +246,16 @@ export function checkStaticHtml(rel: string, html: string, assets?: ReadonlySet<
   return [...errors];
 }
 
+/**
+ * Zástupný text v hranatých zátvorkách (napr. „[PREVÁDZKOVATEĽ]“), ktorý má pred zverejnením nahradiť údaj vlastníka.
+ * Chybou je každá hranatá zátvorka, aj osamotená – v súboroch site/ (okrem assets/) nemá čo robiť.
+ * A bracketed placeholder must never be published; any square bracket, even an unpaired one, is an error.
+ */
+export function checkPlaceholders(rel: string, text: string): string[] {
+  const found = new Set(text.match(/\[[^[\]\n]{0,80}\]?|\]/g) ?? []);
+  return [...found].map((item) => `${rel}: zástupný text ${item} – pred zverejnením ho nahraď skutočným údajom`);
+}
+
 function titleText(tokens: readonly HtmlToken[], index: number): boolean {
   const text = tokens[index + 1];
   const close = tokens[index + 2];

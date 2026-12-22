@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { LINEARNE, pomerRastu } from './support/cas.ts';
 import {
-  ROBOTS_TXT, checkAssetName, checkCsp, checkHeadersFile, checkSecurityTxt, checkStaticCss, checkStaticHtml, forbiddenCspSource,
+  ROBOTS_TXT, checkAssetName, checkCsp, checkHeadersFile, checkPlaceholders, checkSecurityTxt, checkStaticCss, checkStaticHtml, forbiddenCspSource,
   hasHreflang, parseDocument, parseHeadersFile, renderPage, structureSignature,
 } from '../src/index.ts';
 
@@ -180,6 +180,15 @@ describe('static HTML', () => {
       ['<img src="/a.png" longdesc="//e.x/" alt="" width="1" height="1">', 'cudzí zdroj'],
     ];
     for (const [body, message] of cases) assert.ok(errors(page(body)).some((e) => e.includes(message)), `${body} → ${message}: ${JSON.stringify(errors(page(body)))}`);
+  });
+
+  it('reports every bracketed placeholder once, even unpaired or in an attribute', () => {
+    assert.deepEqual(checkPlaceholders('x.html', page('<p>Text (v zátvorke) {x}</p>')), []);
+    const chyby = checkPlaceholders('x.html', page('<a href="mailto:[E-MAIL]">[E-MAIL]</a> [PREVÁDZKOVATEĽ]'));
+    assert.deepEqual(chyby.map((e) => /\[[^\]]+\]/.exec(e)?.[0]), ['[E-MAIL]', '[PREVÁDZKOVATEĽ]']);
+    assert.ok(checkPlaceholders('x.html', 'a [bez konca\nb').some((e) => e.includes('[bez konca')));
+    assert.equal(checkPlaceholders('x.html', 'a ] b').length, 1);
+    assert.ok(pomerRastu((n) => '['.repeat(n), (t) => checkPlaceholders('x.html', t), 20_000) < LINEARNE);
   });
 
   it('requires a known lang and a non-empty title', () => {
