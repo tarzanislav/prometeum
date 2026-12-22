@@ -238,7 +238,7 @@ describe('handle() – portals and the generic 404', () => {
     const unknown = await get('https://neznamy.prometeum.app/nic', {}, context(assets));
     assert.equal(await missing.text(), await unknown.text());
     const cached = fakeAssets(() => new Response(null, { status: 304, headers: { ETag: '"1"' } }));
-    const notModified = await get('https://kniznica.prometeum.app/assets/pripravujeme.17618b48be397c0c.css', {}, context(cached));
+    const notModified = await get('https://kniznica.prometeum.app/assets/pripravujeme.8cd65e44aa038371.css', {}, context(cached));
     assert.equal(notModified.status, 304);
     assertSecurityHeaders(notModified);
   });

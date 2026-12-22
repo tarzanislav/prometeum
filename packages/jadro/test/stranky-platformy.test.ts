@@ -71,6 +71,19 @@ describe('stránky platformy / platform pages (audit V2)', () => {
     }
   });
 
+  it('names one operator, not empty and the same in sk, cs and en, next to the contact address', async () => {
+    const prevadzkovatelia = new Set<string>();
+    for (const jazyk of JAZYKY) {
+      const cesta = cestaStranky(PLATFORM_PAGES.privacy, jazyk);
+      const udaje = /<dl class="udaje">([\s\S]*?)<\/dl>/.exec(await readFile(subor(cesta), 'utf8'))?.[1] ?? '';
+      const hodnoty = [...udaje.matchAll(/<dd>([\s\S]*?)<\/dd>/g)].map(([, hodnota = '']) => hodnota.replace(/<[^>]*>|&nbsp;/g, ' ').trim());
+      assert.equal(hodnoty.length, 2, `${cesta}: prevádzkovateľ a e-mail`);
+      for (const hodnota of hodnoty) assert.notEqual(hodnota, '', `${cesta}: prázdny údaj`);
+      prevadzkovatelia.add(hodnoty[0] ?? '');
+    }
+    assert.equal(prevadzkovatelia.size, 1, [...prevadzkovatelia].join(' | '));
+  });
+
   it('gives one contact address, visible as text and as a mailto: link, on the privacy and report pages', async () => {
     const adresy = new Set<string>();
     for (const slug of [PLATFORM_PAGES.privacy, PLATFORM_PAGES.report]) {

@@ -183,12 +183,20 @@ describe('static HTML', () => {
   });
 
   it('reports every bracketed placeholder once, even unpaired or in an attribute', () => {
-    assert.deepEqual(checkPlaceholders('x.html', page('<p>Text (v zátvorke) {x}</p>')), []);
+    assert.deepEqual(checkPlaceholders('x.html', page('<p>Text (v zátvorke)</p>')), []);
     const chyby = checkPlaceholders('x.html', page('<a href="mailto:[E-MAIL]">[E-MAIL]</a> [PREVÁDZKOVATEĽ]'));
     assert.deepEqual(chyby.map((e) => /\[[^\]]+\]/.exec(e)?.[0]), ['[E-MAIL]', '[PREVÁDZKOVATEĽ]']);
     assert.ok(checkPlaceholders('x.html', 'a [bez konca\nb').some((e) => e.includes('[bez konca')));
     assert.equal(checkPlaceholders('x.html', 'a ] b').length, 1);
-    assert.ok(pomerRastu((n) => '['.repeat(n), (t) => checkPlaceholders('x.html', t), 20_000) < LINEARNE);
+    // Entity, iné zátvorky a meno údaja bez zátvoriek (Strážca P-8). / References, other brackets, bare item names.
+    for (const text of [
+      '&#91;LEHOTA&#93;', '&#x5b;LEHOTA&#X5D;', '&#0091LEHOTA&#93', '&lsqb;LEHOTA&rsqb;', '&lbrack;x&rbrack;', '&lcub;x&rcub;', '［LEHOTA］', '{LEHOTA}', '｛x｝', '⟦x⟧', '【x】',
+      'do LEHOTA od', '<dd>PREVÁDZKOVATEĽ</dd>', '<dd>PREVÁDZKOVATEĽ</dd>'.normalize('NFD'), '&#76;EHOTA',
+    ]) assert.equal(checkPlaceholders('x.html', page(`<p>${text}</p>`)).length, 1, text);
+    assert.deepEqual(checkPlaceholders('x.html', page('<p>„Citát“ ‚x‘ (čl.&nbsp;6), Lehota a prevádzkovateľ &#40;x&#41; &#99999999;</p>')), []);
+    for (const znak of ['[', '&#', '&#9', '&lsqb', '[a']) {
+      assert.ok(pomerRastu((n) => znak.repeat(n), (t) => checkPlaceholders('x.html', t), 20_000) < LINEARNE, znak);
+    }
   });
 
   it('requires a known lang and a non-empty title', () => {
