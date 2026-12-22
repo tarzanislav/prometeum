@@ -1,6 +1,7 @@
 // Kalendárne výpočty „Dnes v Prometeu“ (ADR-0019, body 1, 3 a 4): juliánsky a gregoriánsky kalendár cez číslo
 // juliánskeho dňa (JDN), Veľká noc (Meeus/Jones/Butcher), advent, ISO týždeň, bratislavský deň bez Intl a fnv1a.
-// Čisté celočíselné výpočty – rovnaký výsledok v každom prostredí, aj pre roky pred Kr. (Date by roky 0 – 99 posunul).
+// Čisté celočíselné výpočty – rovnaký výsledok v každom prostredí, aj pre roky pred Kr. (Date by roky 0 – 99 posunul);
+// len bratislavský deň (od roku 1996) počíta s Date v UTC.
 // Calendar arithmetic via Julian day numbers, Easter, Advent, ISO weeks, the Bratislava day without Intl, and FNV-1a.
 import type { Kalendar, MesiacDen } from './model.ts';
 
@@ -156,28 +157,31 @@ const HODINA = 3_600_000;
 /** Pravidlo EÚ platí v Bratislave od roku 1996. / The EU rule applies in Bratislava since 1996. */
 const PRVY_ROK_EU = 1996;
 
-function poslednaNedela(rok: number, mesiac: number): number {
-  const koniec = jdn(rok, mesiac, dniMesiaca(rok, mesiac));
-  return koniec - mod(denTyzdna(koniec) - 7, 7);
+/** Zmena času: 01:00 UTC poslednej nedele marca alebo októbra (oba majú 31 dní). / The EU clock change, 01:00 UTC. */
+function zmenaCasu(rok: number, mesiac: 3 | 10): number {
+  const koniec = Date.UTC(rok, mesiac - 1, 31, 1);
+  return koniec - new Date(koniec).getUTCDay() * 24 * HODINA;
 }
 
-/** Milisekundy UTC začiatku dňa s daným JDN. / UTC milliseconds at 00:00 of a Julian day number. */
-const msDna = (cislo: number): number => (cislo - 2_440_588) * 86_400_000;
-
 /**
- * Bratislavský deň (Europe/Bratislava) z času UTC v ms bez Intl (bod 3): letný čas (UTC+2) od poslednej nedele
- * v marci do poslednej nedele v októbri, oboje o 01:00 UTC, inak UTC+1. Čas pred rokom 1996 (aj čas 0) alebo
- * po roku 9999 a nečíselný vstup → undefined (volajúci podá základný variant).
- * The Bratislava calendar day of a UTC instant by the EU rule; undefined before 1996, after 9999 or for bad input.
+ * Najviac `pocet` po sebe idúcich dní `YYYY-MM-DD` od bratislavského dňa (Europe/Bratislava) času UTC v ms, bez Intl
+ * (ADR-0019, bod 3): letný čas UTC+2 podľa pravidla EÚ, inak UTC+1. Čas pred rokom 1996 (aj čas 0), dni po roku 9999
+ * a nečíselný vstup nedajú nič – volajúci podá základný variant. Beží aj vo verejnom Workeri, preto len malý Date v UTC.
+ * Up to `pocet` consecutive days starting with the Bratislava day of a UTC instant, by the EU rule; none before 1996,
+ * after 9999 or for bad input. Also part of the public Worker, hence plain UTC dates and no other calendar code.
  */
+export function bratislavskeDni(ms: unknown, pocet: number): string[] {
+  if (typeof ms !== 'number') return [];
+  const rok = new Date(ms).getUTCFullYear();
+  if (!(rok >= PRVY_ROK_EU && rok <= ROKY_DNA.do)) return [];
+  const miestny = ms + (ms >= zmenaCasu(rok, 3) && ms < zmenaCasu(rok, 10) ? 2 : 1) * HODINA;
+  const dni = Array.from({ length: pocet }, (_, i) => new Date(miestny + i * 24 * HODINA));
+  return dni.filter((den) => den.getUTCFullYear() <= ROKY_DNA.do).map((den) => den.toISOString().slice(0, 10));
+}
+
+/** Bratislavský deň `YYYY-MM-DD` z času UTC v ms, inak undefined (I2). / The Bratislava day of a UTC instant. */
 export function bratislavskyDen(ms: unknown): string | undefined {
-  if (typeof ms !== 'number' || !Number.isFinite(ms)) return undefined;
-  const dni = div(ms, 86_400_000);
-  const rok = zJdn(dni + 2_440_588).rok;
-  if (rok < PRVY_ROK_EU || rok > ROKY_DNA.do) return undefined;
-  const leto = ms >= msDna(poslednaNedela(rok, 3)) + HODINA && ms < msDna(poslednaNedela(rok, 10)) + HODINA;
-  const miestny = zJdn(div(ms + (leto ? 2 : 1) * HODINA, 86_400_000) + 2_440_588);
-  return miestny.rok > ROKY_DNA.do ? undefined : iso(miestny);
+  return bratislavskeDni(ms, 1)[0];
 }
 
 /**

@@ -147,7 +147,9 @@ export function zhodaEtag(hlavicka: string | null, hash: string): boolean {
 
 /**
  * Podá publikovaný portál. Hostiteľ v kľúčoch cache je kanonický `<slug>.<doména>` z registra, nie text požiadavky.
- * Serves a published portal; the cache host is the canonical registry host, never the request text.
+ * Varianty dňa (`dni` v manifeste v2) zatiaľ nečíta – podáva základný variant (ADR-0019, bod 3, nasadenie, krok 1).
+ * Serves a published portal; the cache host is the canonical registry host, never the request text. Day variants of a
+ * v2 manifest are accepted but not used yet: the base pages are served (rollout step 1).
  */
 export async function podajPublikovany(request: Request, portal: Portal, domena: string, zdroje: ZdrojeTlace, nahrady: Nahrady): Promise<Response> {
   const hostitel = `${portal.slug}.${domena}`;

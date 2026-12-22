@@ -5,7 +5,7 @@
 // Manifest of a printed portal: canonical paths → content-addressed objects; strictly validated like ADR-0011.
 // Version 2 adds the mandatory `dni` field: a day of the print window → a page path → its variant for that day.
 import { record } from '../blocks/model.ts';
-import { bratislavskyDen, citajDen, iso, jdn, zJdn } from '../dnes/kalendar.ts';
+import { bratislavskeDni } from '../dnes/kalendar.ts';
 import { LANGUAGES, isLanguage } from '../languages.ts';
 import type { Language } from '../languages.ts';
 import { jeSlugPortalu } from '../portals/registry.ts';
@@ -48,9 +48,9 @@ export const LIMITY_TLACE = record({
   manifest: 256 * KIB,
   /** cesty v manifeste / paths in a manifest */
   cesty: 1000,
-  /** dni v okne manifestu v2: deň tlače + 14 / days in a v2 manifest: the print day + 14 */
+  /** okno dní: deň tlače + 14 / the day window */
   dni: 15,
-  /** položky všetkých dní spolu / entries of all days together */
+  /** položky všetkých dní / entries of all days */
   polozkyDni: 2000,
   /** najväčší objekt podľa typu / largest object by type */
   html: MIB,
@@ -138,7 +138,6 @@ export const MANIFEST_ISSUE_CODES = Object.freeze([
   'manifest.homeMissing',
   'manifest.tooManyDays',
   'manifest.tooManyDayEntries',
-  'manifest.dayInvalid',
   'manifest.dayOutOfWindow',
   'manifest.dayPageUnknown',
 ] as const);
@@ -190,11 +189,7 @@ export function klucManifestu(slug: string): string {
  * rozsahu hodín (pred rokom 1996, po roku 9999) nemá žiadny. / The days a print made at this time may carry variants for.
  */
 export function oknoTlace(vytlacene: string): readonly string[] {
-  const d0 = citajDen(bratislavskyDen(Date.parse(vytlacene)));
-  if (d0 === undefined) return Object.freeze([]);
-  const zaciatok = jdn(d0.rok, d0.mesiac, d0.den);
-  const dni = Array.from({ length: LIMITY_TLACE.dni }, (_, posun) => iso(zJdn(zaciatok + posun)));
-  return Object.freeze(dni.filter((den) => citajDen(den) !== undefined));
+  return Object.freeze(bratislavskeDni(Date.parse(vytlacene), LIMITY_TLACE.dni));
 }
 
 const OBJEKT = /^([0-9a-f]{64})\.([a-z]+)$/;
@@ -318,7 +313,7 @@ function read(issues: Issues, text: unknown, kontext: KontextManifestu): Manifes
   else if (predvoleny !== portal.defaultLanguage) issues.report('/predvolenyJazyk', 'manifest.defaultLanguageMismatch');
   const subory = readFiles(issues, f.get('subory'), portal);
   const nenajdene = readNotFound(issues, f.get('nenajdene'), portal);
-  const dni = sDnami ? readDays(issues, f.get('dni'), vytlacene, subory) : undefined;
+  const dni = sDnami && vytlacene !== undefined && subory !== undefined ? readDays(issues, f.get('dni'), vytlacene, subory) : undefined;
   if (issues.list.length > 0 || vytlacene === undefined || jazyky === undefined || subory === undefined || nenajdene === undefined) return undefined;
   const zaklad = { portal: portal.slug, domena, vytlacene, jazyky, predvolenyJazyk: portal.defaultLanguage, subory, nenajdene };
   if (!sDnami) return record({ schema: MANIFEST_SCHEMA_VERSION, ...zaklad });
@@ -404,35 +399,30 @@ function readNotFound(issues: Issues, value: unknown, portal: Portal): Manifest[
 
 /**
  * Varianty dní: najprv počty (dni aj všetky položky spolu), až potom prechod. Deň musí byť v okne tlače a cesta musí byť
- * stránka zo `subory` – nie 404 ani objekt. Ak `vytlacene` alebo `subory` samy neplatia, ich chyba stačí.
+ * stránka zo `subory` – nie 404 ani objekt. Volá sa, len keď platí čas tlače aj `subory`.
  * Day variants: counts first, then every entry; a day must lie in the print window and a path must be a page of `subory`.
  */
-function readDays(issues: Issues, value: unknown, vytlacene: string | undefined, subory: ManifestV2['subory'] | undefined): ManifestV2['dni'] | undefined {
+function readDays(issues: Issues, value: unknown, vytlacene: string, subory: ManifestV2['subory']): ManifestV2['dni'] | undefined {
   const input = asObject(issues, value, '/dni');
   if (!input) return undefined;
-  const dni = Object.keys(input);
+  const dni = Object.entries(input);
   if (dni.length > LIMITY_TLACE.dni) return issues.report('/dni', 'manifest.tooManyDays');
-  const before = issues.list.length;
-  const polozkyDni = dni.map((den) => [den, asObject(issues, input[den], pointer('/dni', den))] as const);
-  if (polozkyDni.reduce((spolu, [, polozky]) => spolu + (polozky ? Object.keys(polozky).length : 0), 0) > LIMITY_TLACE.polozkyDni) {
-    return issues.report('/dni', 'manifest.tooManyDayEntries');
-  }
-  const okno = vytlacene === undefined ? undefined : oknoTlace(vytlacene);
+  const poloziek = dni.reduce((spolu, [, polozky]) => spolu + Object.keys(Object(polozky) as object).length, 0);
+  if (poloziek > LIMITY_TLACE.polozkyDni) return issues.report('/dni', 'manifest.tooManyDayEntries');
+  const okno = oknoTlace(vytlacene);
   const out = Object.create(null) as Record<string, Readonly<Record<string, PolozkaManifestu>>>;
-  for (const [den, polozky] of polozkyDni) {
+  for (const [den, polozky] of dni) {
     const path = pointer('/dni', den);
-    if (citajDen(den) === undefined) issues.report(path, 'manifest.dayInvalid');
-    else if (okno?.includes(den) === false) issues.report(path, 'manifest.dayOutOfWindow');
-    if (!polozky) continue;
+    if (!okno.includes(den)) issues.report(path, 'manifest.dayOutOfWindow');
     const varianty = Object.create(null) as Record<string, PolozkaManifestu>;
-    for (const cesta of Object.keys(polozky)) {
-      const cestaPolozky = pointer(path, cesta);
-      const entry = readEntry(issues, polozky[cesta], cestaPolozky);
-      if (subory !== undefined && subory[cesta]?.typ !== 'html') issues.report(cestaPolozky, 'manifest.dayPageUnknown');
-      else if (entry && entry.typ !== 'html') issues.report(`${cestaPolozky}/typ`, 'manifest.typeInvalid');
+    for (const [cesta, polozka] of Object.entries(asObject(issues, polozky, path) ?? {})) {
+      const miesto = pointer(path, cesta);
+      const entry = readEntry(issues, polozka, miesto);
+      if (subory[cesta]?.typ !== 'html') issues.report(miesto, 'manifest.dayPageUnknown');
+      else if (entry && entry.typ !== 'html') issues.report(`${miesto}/typ`, 'manifest.typeInvalid');
       if (entry) varianty[cesta] = entry;
     }
     out[den] = Object.freeze(varianty);
   }
-  return issues.list.length > before ? undefined : Object.freeze(out);
+  return Object.freeze(out);
 }

@@ -366,6 +366,78 @@ describe('manifest freshness: L1, L2 and L3', () => {
   });
 });
 
+describe('manifest v2 with day variants (ADR-0019, rollout step 1)', () => {
+  const VARIANT = '<!doctype html><title>variant dňa</title>';
+  /** Manifest knižnice s variantom úvodu pre dnešok falošných hodín a zajtrajšok. / The library with day variants. */
+  function sDnami(zmena: (dni: Record<string, unknown>) => void = () => undefined): { text: string; kluc: string } {
+    const bajty = new TextEncoder().encode(VARIANT);
+    const hash = createHash('sha256').update(bajty).digest('hex');
+    const kluc = `kniznica/o/${hash}.html`;
+    p.r2.objekty.set(kluc, bajty);
+    const variant = { '/': { hash, typ: 'html', velkost: bajty.length }, '/cs/': { hash, typ: 'html', velkost: bajty.length } };
+    const dni: Record<string, unknown> = { '2026-12-04': variant, '2026-12-05': variant };
+    zmena(dni);
+    return { text: JSON.stringify({ ...JSON.parse(p.kniznica.manifest), schema: 2, dni }), kluc };
+  }
+  const uloz = (text: string): unknown => p.r2.objekty.set(klucManifestu('kniznica'), new TextEncoder().encode(text));
+  const CESTY = ['/', '/cs/', '/en/', '/novinky/', '/nic/', '/cs/nic/', '/SK/Novinky', '/2026-12-04/', '/.prometeum/den/2026-12-04/', p0Css()];
+
+  /** Cesta CSS je v každom prostredí rovnaká. / The stylesheet path is the same in every environment. */
+  function p0Css(): string {
+    return prostredie().kniznica.css;
+  }
+
+  it('answers exactly as with v1 and never reads a variant, today or at midnight', async () => {
+    const odpovede = async (): Promise<unknown[]> => {
+      const vysledky: unknown[] = [];
+      for (const kolo of [0, 1]) {
+        for (const cesta of CESTY) {
+          const odpoved = await p.get(`${KNIZNICA}${cesta}`);
+          vysledky.push([kolo, cesta, odpoved.status, [...odpoved.headers], await odpoved.text()]);
+        }
+        p.hodiny.cas = Date.parse('2026-12-04T23:00:00Z');
+      }
+      return vysledky;
+    };
+    const v1 = await odpovede();
+    const citaniaV1 = p.r2.celkom;
+    p = prostredie();
+    const { text, kluc } = sDnami();
+    uloz(text);
+    assert.deepEqual(await odpovede(), v1);
+    assert.equal(p.r2.celkom, citaniaV1);
+    assert.equal(p.r2.pocty.get(kluc), undefined);
+    for (const zaznam of p.kes.zaznamy.values()) assert.notEqual(new TextDecoder().decode(zaznam.bajty), VARIANT);
+  });
+
+  it('serves the same base pages after the emergency switch and after going back to v1', async () => {
+    const { text } = sDnami();
+    const etag = `"${hashOf(p.kniznica, '/')}"`;
+    for (const manifest of [text, sDnami((dni) => { for (const den of Object.keys(dni)) delete dni[den]; }).text, p.kniznica.manifest, text]) {
+      uloz(manifest);
+      p.hodiny.posun(CERSTVOST_MS);
+      const odpoved = await p.get(`${KNIZNICA}/`);
+      assert.deepEqual([odpoved.status, odpoved.headers.get('ETag')], [200, etag]);
+      assert.equal(p.pamat.manifesty.get('kniznica')?.manifest.schema, JSON.parse(manifest).schema);
+    }
+  });
+
+  it('refuses a manifest with a bad day as a whole: the last good one stays, without it 503', async () => {
+    const zle = [(dni: Record<string, unknown>) => { dni['2026-12-24'] = {}; }, (dni: Record<string, unknown>) => { dni['2026-12-06'] = { '/neznama/': {} }; }];
+    for (const zmena of zle) {
+      p = prostredie();
+      uloz(sDnami(zmena).text);
+      assert.equal((await p.get(`${KNIZNICA}/`)).status, 503);
+      p = prostredie();
+      assert.equal((await p.get(`${KNIZNICA}/`)).status, 200);
+      uloz(sDnami(zmena).text);
+      p.hodiny.posun(CERSTVOST_MS);
+      assert.equal((await p.get(`${KNIZNICA}/`)).status, 200);
+      assert.equal(p.pamat.manifesty.get('kniznica')?.manifest.schema, 1);
+    }
+  });
+});
+
 describe('T20 and T15 – R2 outage, delay and bad content', () => {
   it('serves the last copy of the address (no-store, no ETag) when R2 fails after a new print', async () => {
     await p.get(`${KNIZNICA}/novinky/`);

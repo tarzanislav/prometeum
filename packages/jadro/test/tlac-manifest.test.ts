@@ -257,8 +257,8 @@ describe('parseManifest() – day variants, schema 2 (ADR-0019)', () => {
       if (vytlacene !== undefined) v['vytlacene'] = vytlacene;
     }));
     for (const kluc of ['2026-12-03', '2026-12-19', '2025-12-04', '2027-12-04']) assert.deepEqual(den(kluc), [`/dni/${kluc} manifest.dayOutOfWindow`]);
-    for (const kluc of ['2026-02-30', '2026-12-4', '20261204', 'dnes', '', 'constructor', '0000-00-00']) assert.deepEqual(den(kluc), [`/dni/${kluc} manifest.dayInvalid`]);
-    assert.deepEqual(chyby(d(() => undefined).replace('"dni":{', '"dni":{"__proto__":{},')), ['/dni/__proto__ manifest.dayInvalid']);
+    for (const kluc of ['2026-02-30', '2026-12-4', '20261204', 'dnes', '', 'constructor', '0000-00-00']) assert.deepEqual(den(kluc), [`/dni/${kluc} manifest.dayOutOfWindow`]);
+    assert.deepEqual(chyby(d(() => undefined).replace('"dni":{', '"dni":{"__proto__":{},')), ['/dni/__proto__ manifest.dayOutOfWindow']);
     // D0 je bratislavský deň: 23:00 UTC je v zime už zajtra, v lete už 22:00. / Late UTC evening is tomorrow.
     assert.deepEqual(den('2026-12-04', '2026-12-04T23:00:00Z'), ['/dni/2026-12-04 manifest.dayOutOfWindow']);
     assert.deepEqual(den('2026-12-20', '2026-12-04T23:00:00Z'), ['/dni/2026-12-20 manifest.dayOutOfWindow']);
