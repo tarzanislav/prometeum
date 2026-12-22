@@ -31,7 +31,7 @@ Záznamy AAAA majú v Cloudflare komentár „ADR-0017“. Presný záznam má p
 | `prometeum-citac` | žiadne – bez adresy, volá ho len iný Worker cez väzbu služby | `packages/citac/wrangler.jsonc` – `limits.cpu_ms` 50, väzba R2 `ZVEREJNENE` |
 
 - Všetky bez `workers.dev` a náhľadových adries, nasadenie len z `main`.
-- **Inštalácia vo Workers Builds** (V1): závislosti nainštaluje Workers Builds samo, Build command je prázdny (None). Premenná buildu `npm_config_ignore_pnpmfile` = `true` (typ Text, **Settings → Build → Variables and secrets**) zaručí, že pnpm nespustí žiadny pnpmfile ani plugin. Musí byť nastavená pred prvým buildom. Takto je nastavený `prometeum-verejna` (build používa token `prometeum-builds`), čítač rovnako.
+- **Inštalácia vo Workers Builds** (V1): závislosti nainštaluje Workers Builds samo, Build command je prázdny (None). Premenná buildu `npm_config_ignore_pnpmfile` = `true` (typ Variable, **Settings → Builds → Variables and secrets**) zaručí, že pnpm nespustí žiadny pnpmfile ani plugin. Musí byť nastavená pred prvým buildom. Takto je nastavený `prometeum-verejna` (build používa token `prometeum-builds`), čítač rovnako.
 - **Koreňový priečinok buildu** každého Workera je koreň repozitára, nie `packages/verejna` či `packages/citac` – pnpm spustený vo vnorenom priečinku by si vzal konfiguráciu odtiaľ (K3-N3). Overiť v nastaveniach buildu.
 - **Záznamy (Workers Logs):** `prometeum-verejna` a `prometeum-citac` majú v konfigurácii `observability` – ukladajú sa len hlásenia kódu (`tlac: <kód chyby>`, `citac: <kód chyby>`), záznam o každej požiadavke (`invocation_logs`) a trasovanie sú vypnuté a z adries sa odstraňuje dotaz (`redact_query_string`). Brána je bez kódu a záznamy nemá. **Overiť po nasadení:** či záznam hlásenia predsa nenesie adresu alebo IP návštevníka v údajoch, ktoré pridáva Cloudflare (ak áno, rozhodne vlastník), ako dlho sa záznamy držia a koľko je ich v cene Workers Paid. Výsledok do denníka.
 - Route nezahŕňa samotné `prometeum.app` a platí len pre mená so záznamom DNS – nový portál nepotrebuje nasadenie.
@@ -68,20 +68,20 @@ Záznamy AAAA majú v Cloudflare komentár „ADR-0017“. Presný záznam má p
    | API token | `prometeum-builds` – vyber ho zo zoznamu, nový nevytváraj |
    | Náhľady (buildy ostatných vetiev) | **vypnuté** |
 
-9. Pridaj premennú buildu: typ **Text**, meno `npm_config_ignore_pnpmfile`, hodnota `true`. Ak ju formulár neponúka, pokračuj, doplníš ju v kroku 11.
+9. Pridaj premennú buildu: typ **Variable** (nie Secret; niekde sa volá Text), meno `npm_config_ignore_pnpmfile`, hodnota `true`. Ak ju formulár neponúka, pokračuj, doplníš ju v kroku 11.
 10. Potvrď vytvorenie. Prvý build sa spustí sám.
-11. Len ak krok 9 nešiel: otvor **Settings → Build → Variables and secrets** a premennú pridaj tam.
+11. Len ak krok 9 nešiel: otvor **Settings → Builds → Variables and secrets** a premennú pridaj tam.
 12. Len ak krok 9 nešiel: spusti build znova.
 
 **Kontrola**
 
 13. Otvor **Deployments** a počkaj na koniec buildu. Bežne trvá asi 1 minútu a má skončiť úspešne.
 14. Len ak fáza **Installing** trvá nad 5 minút: build zruš.
-15. Len po kroku 14: v nastaveniach buildu klikni na **Clear build cache**.
+15. Len po kroku 14: v **Settings → Builds** klikni na **Clear Cache**.
 16. Len po kroku 15: spusti build znova.
 17. Otvor **Settings → Domains & Routes**. Nesmie tam byť žiadna doména ani route; `workers.dev` aj **Preview URLs** sú vypnuté. Čítač nesmie mať žiadnu adresu.
 18. Otvor **Bindings**. Je tam jediná väzba: R2 bucket `ZVEREJNENE` → `prometeum-tlac`.
-19. Otvor **Settings → Build → Variables and secrets**. Je tam `npm_config_ignore_pnpmfile` s hodnotou `true`.
+19. Otvor **Settings → Builds → Variables and secrets**. Je tam `npm_config_ignore_pnpmfile` s hodnotou `true`.
 20. Napíš koordinátorovi, že všetko sedí. Pripraví riadok do denníka (kap. 10) a druhý PR.
 21. Až potom zlúč druhý PR, ktorý na čítač prepne verejnú časť.
 
