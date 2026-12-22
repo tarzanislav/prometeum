@@ -44,11 +44,16 @@ describe('docs/prevadzka/zona.md (ADR-0017, bod 9)', () => {
     for (const route of VEREJNA.routes) assert.ok(k2.includes(`route \`${route.pattern}\`, zóna \`${route.zone_name}\``), route.pattern);
     for (const worker of [BRANA.name, VEREJNA.name, CITAC.name]) assert.ok(k2.includes(`| \`${worker}\` |`), worker);
     const riadok = (worker) => k2.split('\n').find((r) => r.startsWith(`| \`${worker.name}\` |`));
-    // Väzba R2 a limit v riadku každého Workera, ktorý ich má (Strážca N4). / Each Worker's own row.
+    // Väzba R2 a limit v riadku každého Workera (Strážca N4): R2 má len čítač, verejná časť len jeho službu.
+    // Each Worker's own row: the reader holds the R2 binding, the public Worker only its service.
     for (const worker of [VEREJNA, CITAC]) {
       assert.deepEqual(riadok(worker).match(/väzba R2 `(\w+)`/)?.[1], worker.r2_buckets?.[0]?.binding, worker.name);
       assert.ok(riadok(worker).includes(`\`limits.cpu_ms\` ${worker.limits.cpu_ms}`), worker.name);
     }
+    const [sluzba] = VEREJNA.services;
+    assert.equal(sluzba.service, CITAC.name);
+    assert.ok(riadok(VEREJNA).includes(`služba \`${sluzba.binding}\` → \`${sluzba.service}\`; väzbu R2 nemá`));
+    assert.match(k2, /\*\*Poradie nasadenia:\*\* `prometeum-citac` musí byť nasadený skôr než `prometeum-verejna`/);
     assert.ok(riadok(CITAC).includes('bez adresy') && CITAC.routes === undefined && CITAC.workers_dev === false && CITAC.preview_urls === false);
     const [r2] = CITAC.r2_buckets;
     assert.ok(k2.includes(`bucket \`${r2.bucket_name}\`, jurisdikcia ${r2.jurisdiction.toUpperCase()}`));

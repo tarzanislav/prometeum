@@ -27,8 +27,8 @@ Záznamy AAAA majú v Cloudflare komentár „ADR-0017“. Presný záznam má p
 | Worker | Pripojenie | Konfigurácia |
 |---|---|---|
 | `prometeum-pripravujeme` | Custom Domain `prometeum.app` | `wrangler.jsonc` – len statické súbory, bez kódu |
-| `prometeum-verejna` | route `*.prometeum.app/*`, zóna `prometeum.app` | `packages/verejna/wrangler.jsonc` – `limits.cpu_ms` 50, väzba R2 `ZVEREJNENE` |
-| `prometeum-citac` | žiadne – bez adresy, volá ho len iný Worker cez väzbu služby | `packages/citac/wrangler.jsonc` – `limits.cpu_ms` 50, väzba R2 `ZVEREJNENE` |
+| `prometeum-verejna` | route `*.prometeum.app/*`, zóna `prometeum.app` | `packages/verejna/wrangler.jsonc` – `limits.cpu_ms` 50, služba `CITAC` → `prometeum-citac`; väzbu R2 nemá |
+| `prometeum-citac` | žiadne – bez adresy, volá ho len `prometeum-verejna` cez väzbu služby | `packages/citac/wrangler.jsonc` – `limits.cpu_ms` 50, väzba R2 `ZVEREJNENE` |
 
 - Všetky bez `workers.dev` a náhľadových adries, nasadenie len z `main`.
 - **Inštalácia vo Workers Builds** (V1): závislosti nainštaluje Workers Builds samo, Build command je prázdny (None). Premenná buildu `npm_config_ignore_pnpmfile` = `true` (typ Variable, **Settings → Builds → Variables and secrets**) zaručí, že pnpm nespustí žiadny pnpmfile ani plugin. Musí byť nastavená pred prvým buildom. Takto je nastavený `prometeum-verejna` (build používa token `prometeum-builds`), čítač rovnako.
@@ -36,7 +36,8 @@ Záznamy AAAA majú v Cloudflare komentár „ADR-0017“. Presný záznam má p
 - **Záznamy (Workers Logs):** `prometeum-verejna` a `prometeum-citac` majú v konfigurácii `observability` – ukladajú sa len hlásenia kódu (`tlac: <kód chyby>`, `citac: <kód chyby>`), záznam o každej požiadavke (`invocation_logs`) a trasovanie sú vypnuté a z adries sa odstraňuje dotaz (`redact_query_string`). Brána je bez kódu a záznamy nemá. **Overiť po nasadení:** či záznam hlásenia predsa nenesie adresu alebo IP návštevníka v údajoch, ktoré pridáva Cloudflare (ak áno, rozhodne vlastník), ako dlho sa záznamy držia a koľko je ich v cene Workers Paid. Výsledok do denníka.
 - Route nezahŕňa samotné `prometeum.app` a platí len pre mená so záznamom DNS – nový portál nepotrebuje nasadenie.
 - Modul s vlastným Workerom (M1-6, napr. `sprava.`) dostane konkrétnejšiu route, nikdy Custom Domain.
-- **R2:** bucket `prometeum-tlac`, jurisdikcia EU, súkromný (bez verejného prístupu a bez `r2.dev`). Vytvára ho vlastník vopred. Verejný Worker z neho len číta (`get`), zapisuje len tlač ([ADR-0016](../adr/0016-tlac-do-r2-a-verejne-citanie.md)).
+- **R2:** bucket `prometeum-tlac`, jurisdikcia EU, súkromný (bez verejného prístupu a bez `r2.dev`). Vytvára ho vlastník vopred. Číta z neho jediný Worker, `prometeum-citac` (`get`), zapisuje len tlač ([ADR-0016](../adr/0016-tlac-do-r2-a-verejne-citanie.md)).
+- **Poradie nasadenia:** `prometeum-citac` musí byť nasadený skôr než `prometeum-verejna`, inak build verejnej časti skončí chybou a ostane predchádzajúca verzia. Čítač potom **nemaž, nepremenúvaj ani nevypínaj** – portály by išli len z uložených kópií (najviac 24 hodín) a potom by hlásili nedostupnosť. Brána a zástupné stránky „pripravujeme“ čítač nepotrebujú.
 
 ### Nový Worker `prometeum-citac` (vlastník, asi 15 minút)
 
@@ -84,6 +85,9 @@ Záznamy AAAA majú v Cloudflare komentár „ADR-0017“. Presný záznam má p
 19. Otvor **Settings → Builds → Variables and secrets**. Je tam `npm_config_ignore_pnpmfile` s hodnotou `true`.
 20. Napíš koordinátorovi, že všetko sedí. Pripraví riadok do denníka (kap. 10) a druhý PR.
 21. Až potom zlúč druhý PR, ktorý na čítač prepne verejnú časť.
+22. Počkaj, kým build `prometeum-verejna` skončí úspešne.
+23. Otvor `prometeum-verejna` → **Bindings**. Má tam byť služba `CITAC` → `prometeum-citac` a **žiadny R2 bucket**.
+24. Otvor `https://kniznica.prometeum.app/`. Má vyzerať rovnako ako predtým.
 
 **Keď niečo nesedí** (v ktoromkoľvek kroku): nič neopravuj ani nemaž, pošli koordinátorovi snímku obrazovky a druhý PR nezlučuj. Web beží ďalej.
 
