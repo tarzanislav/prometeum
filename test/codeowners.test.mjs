@@ -7,6 +7,8 @@ import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { citlive } from '../scripts/citlive-cesty.mjs';
+
 const root = fileURLToPath(new URL('..', import.meta.url));
 const riadky = (await readFile(join(root, '.github/CODEOWNERS'), 'utf8'))
   .split('\n')
@@ -23,15 +25,36 @@ const regex = (vzor) => {
 };
 
 describe('CODEOWNERS (N9)', () => {
-  it('uvádza citlivé súbory R3 / lists the sensitive R3 files', () => {
-    for (const vzor of [
-      '/portaly/', '/packages/verejna/src/headers.ts', '/packages/jadro/src/html.ts', '/packages/jadro/src/tlac/brana.ts',
-      // Strážca I8: tokenizér, cesta, manifest, podávanie a vstupný bod Workera. / Finding I8.
-      '/packages/jadro/src/tlac/tokenizer.ts', '/packages/jadro/src/tlac/cesta.ts', '/packages/jadro/src/tlac/manifest.ts',
-      '/packages/verejna/src/podavanie.ts', '/packages/verejna/src/index.ts',
-    ]) {
-      assert.ok(vzory.includes(vzor), vzor);
-    }
+  // Trieda R3 z CLAUDE.md, kap. 3: ku každej položke tabuľky konkrétne súbory (K3-N13). Prihlásenie, oprávnenia,
+  // nahrávanie, skóre a zálohy zatiaľ v repozitári nie sú. / The R3 row of CLAUDE.md, item by item.
+  const R3 = {
+    'renderer a escaping': ['packages/jadro/src/html.ts', 'packages/jadro/src/page.ts', 'packages/jadro/src/blocks/inline.ts', 'packages/jadro/src/blocks/url.ts', 'packages/jadro/src/portal/kostra.ts'],
+    úložisko: ['packages/verejna/src/podavanie.ts', 'packages/verejna/src/index.ts', 'packages/tlac/src/tlac.ts', 'packages/jadro/src/tlac/manifest.ts', 'packages/jadro/src/tlac/cesta.ts'],
+    'CSP a hlavičky': ['packages/verejna/src/headers.ts', 'packages/jadro/src/tlac/staticke.ts', 'packages/jadro/src/tlac/brana.ts', 'packages/jadro/src/tlac/tokenizer.ts', 'site/_headers'],
+    'závislosti a package.json': ['pnpm-workspace.yaml', 'pnpm-lock.yaml', 'package.json', 'packages/jadro/package.json'],
+    'tsconfig*.json': ['tsconfig.base.json', 'packages/jadro/tsconfig.json', 'packages/jadro/tsconfig.test.json'],
+    'scripts/ a testy kontrol': ['scripts/retazec.mjs', 'packages/dizajn/scripts/generuj.ts', 'test/check-policy.test.mjs'],
+    '.github/': ['.github/workflows/ci.yml', '.github/CODEOWNERS', '.github/dependabot.yml'],
+    'wrangler.jsonc': ['wrangler.jsonc', 'packages/verejna/wrangler.jsonc', 'packages/verejna/worker-configuration.d.ts'],
+    'CLAUDE.md, ADR a prevádzka': ['CLAUDE.md', 'docs/adr/0018-dodavatelsky-retazec-v2.md', 'docs/prevadzka/zona.md'],
+    'konfigurácie nástrojov': ['.gitattributes', '.gitignore', '.editorconfig'],
+    'smerovanie a register': ['portaly/register.json', 'packages/jadro/src/portals/reserved.ts', 'packages/jadro/src/portals/route.ts', 'packages/verejna/src/handler.ts'],
+  };
+  const vlastne = riadky.filter(([vzor]) => vzor !== '*').map(([vzor]) => regex(vzor));
+  for (const [oblast, cesty] of Object.entries(R3)) {
+    it(`R3 – ${oblast}: každý súbor má vlastný vzor / its own pattern`, () => {
+      for (const cesta of cesty) {
+        assert.ok(subory.includes(cesta), `${cesta}: v repozitári nie je`);
+        assert.ok(vlastne.some((vzor) => vzor.test(cesta)), `${cesta}: chýba v CODEOWNERS`);
+      }
+    });
+  }
+
+  // Čo CI hlási ako citlivú cestu, má aj vlastníka – zoznamy sa nerozídu. / Both lists stay in step.
+  it('každá citlivá cesta z upozornenia CI je aj v CODEOWNERS', () => {
+    const citliveSubory = citlive(subory.map((path) => ({ stav: 'M', path }))).map(({ path }) => path);
+    assert.ok(citliveSubory.length > 50);
+    for (const cesta of citliveSubory) assert.ok(vlastne.some((vzor) => vzor.test(cesta)), cesta);
   });
 
   it('každý vzor má vlastníka a zodpovedá súboru v repozitári / every pattern has an owner and matches a file', () => {

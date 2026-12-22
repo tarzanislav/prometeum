@@ -31,6 +31,8 @@ Záznamy AAAA majú v Cloudflare komentár „ADR-0017“. Presný záznam má p
 
 - Oba bez `workers.dev` a náhľadových adries, nasadenie len z `main`.
 - **Inštalácia vo Workers Builds** (V1): závislosti sa inštalujú s voľbou `--config.ignore-pnpmfile=true`, aby pnpm nespustil žiadny pnpmfile ani plugin – napr. `pnpm install --frozen-lockfile --config.ignore-pnpmfile=true` v nastavení buildu (Build command/Install). Ak rozhranie príkaz inštalácie zmeniť nedovolí, rovnaký účinok má premenná prostredia buildu `npm_config_ignore_pnpmfile=true`. Overiť v zázname buildu.
+- **Koreňový priečinok buildu** oboch Workerov je koreň repozitára, nie `packages/verejna` – pnpm spustený vo vnorenom priečinku by si vzal konfiguráciu odtiaľ (K3-N3). Overiť v nastaveniach buildu.
+- **Záznamy (Workers Logs):** `prometeum-verejna` má v konfigurácii `observability` – ukladajú sa len hlásenia kódu (`tlac: <kód chyby>`), záznam o každej požiadavke (`invocation_logs`) a trasovanie sú vypnuté a z adries sa odstraňuje dotaz (`redact_query_string`). Brána je bez kódu a záznamy nemá. **Overiť po nasadení:** či záznam hlásenia predsa nenesie adresu alebo IP návštevníka v údajoch, ktoré pridáva Cloudflare (ak áno, rozhodne vlastník), ako dlho sa záznamy držia a koľko je ich v cene Workers Paid. Výsledok do denníka.
 - Route nezahŕňa samotné `prometeum.app` a platí len pre mená so záznamom DNS – nový portál nepotrebuje nasadenie.
 - Modul s vlastným Workerom (M1-6, napr. `sprava.`) dostane konkrétnejšiu route, nikdy Custom Domain.
 - **R2:** bucket `prometeum-tlac`, jurisdikcia EU, súkromný (bez verejného prístupu a bez `r2.dev`). Vytvára ho vlastník vopred. Verejný Worker z neho len číta (`get`), zapisuje len tlač ([ADR-0016](../adr/0016-tlac-do-r2-a-verejne-citanie.md)).
@@ -114,3 +116,4 @@ Poradie podľa ADR-0017, bod 11. Každý krok končí riadkom v denníku.
 | Dátum | Čo | Prečo | PR |
 |---|---|---|---|
 | 2026-12-04 | Súbor založený – želaný stav podľa ADR-0017; v dashboarde sa ním nič nemení | ADR-0017, bod 9 | – |
+| 2026-12-22 | Workers Logs pre `prometeum-verejna` v konfigurácii (kap. 2) – zapne ich nasadenie, v dashboarde sa nemení nič | revízia Fable, K1-N6 | – |

@@ -86,7 +86,7 @@ describe('checkCss() and checkStaticCss() read CSS the same way', () => {
   for (const [nazov, css] of PODVRHY) {
     it(`refuse: ${nazov}`, () => {
       const prehliadac = citajAkoPrehliadac(css);
-      if (!css.includes('<!--')) assert.ok(prehliadac.adresy.includes('https://evil.example/x'), 'podvrh má byť pre prehliadač živý');
+      if (!css.includes('<!--')) assert.ok(prehliadac.adresy.some((adresa) => adresa === 'https://evil.example/x'), 'podvrh má byť pre prehliadač živý');
       assert.notDeepEqual(checkCss(css), []);
       assert.notDeepEqual(staticke(css), []);
     });
