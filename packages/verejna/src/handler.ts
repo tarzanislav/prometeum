@@ -1,9 +1,9 @@
 // Tenká vrstva verejného Workera (ADR-0013, ADR-0016): z požiadavky urobí vstup pre routeRequest() z jadra a z
 // rozhodnutia odpoveď. Jazyk určuje len cesta (bez Accept-Language a Vary). Vytlačený portál podáva podavanie.ts.
 // Každá odpoveď – aj statický súbor, presmerovanie, 304, 404, 503 a záloha – prejde cez secure(). Pri akejkoľvek
-// výnimke platí bezpečný stav: všeobecná chyba 500 bez technických detailov (OWASP A10).
+// výnimke platí bezpečný stav: všeobecná chyba 500 bez technických detailov (OWASP A10); do záznamov ide len kód (V-2).
 // Thin layer of the public Worker: request → routeRequest() → response; the language comes from the path only.
-// Every response goes through secure(); any exception becomes a generic 500 without technical details.
+// Every response goes through secure(); any exception becomes a generic 500 without technical details, logged as a code.
 import { ALLOWED_METHODS, EMPTY_REGISTRY, ROBOTS_TXT, ROBOTS_TXT_CONTENT_TYPE, SECURITY_TXT_PATH, parseRegistry, routeRequest } from '@prometeum/jadro';
 import type { Language, PortalRegistry } from '@prometeum/jadro';
 import { SECURITY_TXT_CONTENT_TYPE, secure } from './headers.ts';
@@ -43,6 +43,8 @@ export async function handle(request: Request, context: Context): Promise<Respon
   try {
     return await respond(request, context);
   } catch {
+    // Len kód: text výnimky, adresa ani hlavičky do záznamov nepatria (OWASP A09, V-2). / A code only, never details.
+    console.error('verejna: 500');
     const body = request.method === 'HEAD' ? null : serverErrorText();
     return secure(new Response(body, { status: 500, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } }));
   }

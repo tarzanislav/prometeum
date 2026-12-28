@@ -46,6 +46,12 @@ export function typeset(language: Language, content: InlineContent): InlineConte
   });
 }
 
+/** Typografia krátkeho textu (nezlomiteľné medzery v sk a cs). / Typography of a plain short text. */
+export function typesetText(language: Language, text: string): string {
+  const [node] = typeset(language, [record({ type: 'text' as const, text })]);
+  return node !== undefined && node.type === 'text' ? node.text : text;
+}
+
 function startsWord(previous: string): boolean {
   return previous === '' || WHITESPACE.test(previous) || OPENING.has(previous);
 }

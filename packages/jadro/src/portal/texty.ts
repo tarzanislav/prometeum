@@ -1,13 +1,11 @@
 // Texty stránky portálu: výber jazyka (náhrada predvoleným jazykom s atribútom lang), typografia krátkych textov,
 // dátumy a veľkosti súborov z katalógov sk/cs/en. Bez Intl – výstup je rovnaký v každom prostredí (deterministický).
 // Portal page texts: language fallback, typography of short texts, dates and file sizes from the catalogs, without Intl.
-import { record } from '../blocks/model.ts';
 import type { InlineContent } from '../blocks/model.ts';
 import type { Language } from '../languages.ts';
 import { message } from '../messages.ts';
 import type { MessageKey } from '../messages.ts';
 import type { Localized } from '../stranky/model.ts';
-import { typeset } from '../typography.ts';
 
 /** Text vo zvolenom jazyku; `lang` je vyplnený, ak ide o náhradu iným jazykom. / A value and its fallback language. */
 export interface Picked<T> {
@@ -27,11 +25,7 @@ export function pick<T>(value: Localized<T>, language: Language, fallback: Langu
   return { value: other, lang: fallback };
 }
 
-/** Typografia krátkeho textu (nezlomiteľné medzery v sk a cs). / Typography of a plain short text. */
-export function typesetText(language: Language, text: string): string {
-  const [node] = typeset(language, [record({ type: 'text' as const, text })]);
-  return node !== undefined && node.type === 'text' ? node.text : text;
-}
+export { typesetText } from '../typography.ts';
 
 /** Obyčajný text vnútorného textu (pre meta description). / The plain text of inline content. */
 export function plainText(content: InlineContent): string {

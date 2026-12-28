@@ -10,7 +10,7 @@ import { createHash } from 'node:crypto';
 import { LINEARNE, pomerRastu } from './support/cas.ts';
 import {
   ROBOTS_TXT, checkAssetName, checkCsp, checkHeadersFile, checkSecurityTxt, checkStaticCss, checkStaticHtml, forbiddenCspSource,
-  hasHreflang, parseDocument, parseHeadersFile, renderPage, structureSignature,
+  hasHreflang, parseHeadersFile, renderPage, structureSignature,
 } from '../src/index.ts';
 
 const site = fileURLToPath(new URL('../../../site/', import.meta.url));
@@ -252,9 +252,7 @@ describe('site/assets/ – hashed names and static CSS (ADR-0016, bod 9)', () =>
     const dir = join(site, 'assets');
     const names = await readdir(dir);
     const assets = new Set(names.map((name) => `/assets/${name}`));
-    const parsed = parseDocument({ schema: 1, language: 'sk', blocks: [{ id: 'a', type: 'paragraph', content: [{ type: 'text', text: 'x' }] }] });
-    assert.ok(parsed.ok);
-    const html = renderPage({ content: parsed.document, title: 'x', heading: 'x', domain: 'prometeum.app', noindex: true });
+    const html = renderPage({ language: 'sk', text: 'x', title: 'x', heading: 'x', domain: 'prometeum.app', noindex: true });
     assert.deepEqual(checkStaticHtml('renderPage', html, assets), []);
     const links = [...html.matchAll(/href="(\/assets\/[^"]+)"/g)].map((match) => match[1] ?? '');
     assert.ok(links.length > 0);

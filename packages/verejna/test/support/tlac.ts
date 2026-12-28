@@ -64,6 +64,8 @@ export class FalosnaKes implements KesTlace {
   putov = 0;
   deletov = 0;
   vypadok = false;
+  /** o koľko ms sa oneskorí otvorenie a vyhľadanie záznamu / delay of open and match in ms */
+  oneskorenie = 0;
   /** operácie, ktoré nikdy neodpovedia (uviaznutá Cache API) / operations that never answer */
   readonly visi = new Set<'otvorenie' | 'match' | 'telo' | 'put' | 'delete'>();
   readonly hodiny: Hodiny;
@@ -73,11 +75,16 @@ export class FalosnaKes implements KesTlace {
   }
 
   /** `caches.open` – vráti túto cache, alebo uviazne. / Opens this cache, or hangs. */
-  readonly otvor = (): Promise<KesTlace> => (this.visi.has('otvorenie') ? NIKDY : Promise.resolve(this));
+  readonly otvor = async (): Promise<KesTlace> => {
+    if (this.visi.has('otvorenie')) return NIKDY;
+    if (this.oneskorenie > 0) await new Promise((resolve) => setTimeout(resolve, this.oneskorenie));
+    return this;
+  };
 
   async match(kluc: string): Promise<Response | undefined> {
     this.matchov += 1;
     if (this.visi.has('match')) return NIKDY;
+    if (this.oneskorenie > 0) await new Promise((resolve) => setTimeout(resolve, this.oneskorenie));
     if (this.vypadok) throw new Error('cache down');
     const zaznam = this.zaznamy.get(kluc);
     if (!zaznam) return undefined;

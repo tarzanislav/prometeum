@@ -54,6 +54,12 @@ before(async () => {
     assert.ok(result.ok, JSON.stringify(result));
     for (const key of await subory(vystup)) await env.ZVEREJNENE.put(key, new Uint8Array(await readFile(join(vystup, key))));
     manifesty[slug] = JSON.parse(await readFile(join(vystup, slug, 'manifest.json'), 'utf8'));
+    if (slug !== 'kniznica') continue;
+    // Portál „odchod“: kópia knižnice, ktorú pred testom odchodu nikto nečítal. / An unread copy for the V-1 test.
+    for (const key of await subory(join(vystup, slug))) {
+      const bajty = await readFile(join(vystup, slug, key));
+      await env.ZVEREJNENE.put(`odchod/${key}`, new Uint8Array(key === 'manifest.json' ? Buffer.from(bajty.toString('utf8').replace('"portal":"kniznica"', '"portal":"odchod"')) : bajty));
+    }
   }
 });
 
@@ -152,6 +158,20 @@ describe('printed portals in workerd (Miniflare R2 filled by the print driver)',
       }
     }
     assert.equal((await get(`https://galeria.prometeum.app${cestaTypu('kniznica', 'css')}`)).status, 404);
+  });
+
+  it('V-1: a visitor whose request ends during the R2 read affects nobody else, on the manifest and on the page', async () => {
+    // Najprv zanikne čítanie manifestu, potom stránky; ďalší návštevník dostane vždy čerstvý obsah, nie 503.
+    // First the manifest read dies, then a page read; the next visitor always gets the fresh content, not a 503.
+    for (const [cesta, kluc] of [['/novinky/', 'odchod/manifest.json'], ['/en/', `odchod/o/${hash('kniznica', '/en/')}.html`]] as const) {
+      const prvy = await get(`https://odchod.prometeum.app${cesta}`, { headers: { 'X-Test-Odide': '1' } });
+      assert.equal(prvy.body, kluc, 'odišiel počas tohto čítania');
+      for (const druhy of await Promise.all([1, 2, 3].map(() => get(`https://odchod.prometeum.app${cesta}`)))) {
+        assert.equal(druhy.status, 200, cesta);
+        assert.equal(druhy.headers.get('ETag'), `"${hash('kniznica', cesta)}"`);
+        assert.equal(druhy.headers.get('Cache-Control'), 'public, max-age=60', 'nie je to záloha');
+      }
+    }
   });
 
   it('keeps preparing portals on the coming-soon page and fails closed without a manifest', async () => {

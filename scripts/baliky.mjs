@@ -2,6 +2,7 @@
 // pre scripts/check-policy.mjs. Všetko je statické a beží skôr než pnpm: pole packageManager totiž pnpm číta ako prvé
 // a pri inej verzii ju stiahne a spustí. Nová závislosť či verzia = zmena zoznamu nižšie, teda trieda R3 so Strážcom.
 // The root manifest, the lockfile and every tsconfig, checked statically before pnpm starts. Risk class R3.
+import { createHash } from 'node:crypto';
 import { asText, badCharacter, own, parseJsonc, same } from './retazec.mjs';
 
 /** Presný správca balíkov a presné priame závislosti (kruh 3, ADR-0003). / The exact toolchain. */
@@ -37,6 +38,39 @@ export function checkManifest(input, label) {
     if (value && Object.hasOwn(value, field)) errors.push(`${label}: pole „${field}“ je zakázané – ${reason}`);
   }
   return { value, errors };
+}
+
+// Presné texty skriptov: súbor → meno → príkaz (O-1). Mená nestačia – CI volá `pnpm run test`, takže iný text pod tým
+// istým menom by spustil čokoľvek a workflow by ostal bez zmeny. Nový balík či skript = zmena tohto zoznamu (R3).
+// Exact script texts per manifest: CI runs scripts by name, so the text behind the name is pinned as well.
+const TYPECHECK = 'tsc -p tsconfig.json && tsc -p tsconfig.test.json';
+export const SCRIPTS = new Map([
+  ['package.json', {
+    check: 'node scripts/check-site.mjs && node scripts/check-policy.mjs',
+    typecheck: 'pnpm --recursive --workspace-concurrency=1 run typecheck',
+    test: "node --test --experimental-test-coverage --test-coverage-include='packages/*/src/**' --test-coverage-lines=90 --test-coverage-branches=85 --test-coverage-functions=90 'packages/*/test/**/*.test.ts' 'test/**/*.test.mjs'",
+    dev: 'wrangler dev',
+  }],
+  ['packages/dizajn/package.json', { typecheck: TYPECHECK, generuj: 'node scripts/generuj.ts' }],
+  ['packages/jadro/package.json', { typecheck: TYPECHECK }],
+  ['packages/laboratorium/package.json', { typecheck: 'tsc -p tsconfig.json', lab: 'node scripts/lab.ts' }],
+  ['packages/tlac/package.json', { typecheck: TYPECHECK }],
+  ['packages/verejna/package.json', { typecheck: TYPECHECK }],
+]);
+
+/** Skripty jedného package.json: presne schválené mená aj texty, nič nechýba. / Names and texts, nothing missing. */
+export function checkScripts(pkg, path) {
+  const expected = SCRIPTS.get(path);
+  if (!expected) return [`${path}: package.json nie je v zozname schválených (SCRIPTS v scripts/baliky.mjs)`];
+  const scripts = own(pkg, 'scripts', {});
+  if (!isObject(scripts)) return [`${path}: scripts musí byť objekt`];
+  const errors = [];
+  for (const [name, text] of Object.entries(scripts)) {
+    if (!Object.hasOwn(expected, name)) errors.push(`${path}: skript „${name}“ nie je v zozname povolených pre tento balík (SCRIPTS v scripts/baliky.mjs)`);
+    else if (text !== expected[name]) errors.push(`${path}: skript „${name}“ sa líši od schváleného textu (SCRIPTS v scripts/baliky.mjs)`);
+  }
+  for (const name of Object.keys(expected)) if (!Object.hasOwn(scripts, name)) errors.push(`${path}: chýba skript „${name}“`);
+  return errors;
 }
 
 /** Koreňový package.json: biely zoznam polí, presný packageManager, engines a závislosti. / The root manifest. */
@@ -105,6 +139,18 @@ export function checkLockfile(input, label = 'pnpm-lock.yaml') {
     else if (line.includes('link:') && !LOCK_LINK.test(line)) fail('link: smie ukazovať len na balík workspace (link:../<balík>)');
   }
   return errors;
+}
+
+// Odtlačok celého pnpm-lock.yaml (O-2). Tvar riadkov vyššie nepovie, či balík z registra v lockfile naozaj má byť, a pnpm
+// s --frozen-lockfile lockfilu verí; takto je každá jeho zmena aj zmenou tohto súboru, teda trieda R3 so Strážcom.
+// The fingerprint of the whole lockfile: any change of it is also a change of this file, reviewed as risk class R3.
+export const LOCKFILE_SHA256 = '52589637c8ca0ec4e9616c29c4c75392f0b3621dba72e0b89246b57b24e91d40';
+
+/** Lockfile je presne ten schválený; chyba povie, čo s tým. / The lockfile is exactly the approved one. */
+export function checkLockfileHash(input, label = 'pnpm-lock.yaml', expected = LOCKFILE_SHA256) {
+  const actual = createHash('sha256').update(input).digest('hex');
+  if (actual === expected) return [];
+  return [`${label}: súbor sa líši od schváleného. Ak závislosti meniť nemal, vráť ho: git checkout origin/main -- pnpm-lock.yaml. Ak áno (ADR-0003, trieda R3): skontroluj v rozdiele každý pridaný a zmenený balík a do LOCKFILE_SHA256 v scripts/baliky.mjs zapíš ${actual}`];
 }
 
 // tsconfig: `extends` len na koreňový základ, kľúče len zo zoznamu. „exclude“, „files“ či iné „extends“ by súbory

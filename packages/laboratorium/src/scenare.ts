@@ -135,8 +135,11 @@ function portal(prostredie: Prostredie, slug: string): PortalLabu {
   return najdeny;
 }
 
-/** Stropy čítaní manifestu: jedno na portál a 60 s (+ 1). / Manifest-read ceiling: one per portal per 60 s. */
-const stropManifestu = (portalov: number, trvanieMs: number): number => portalov * (Math.ceil(trvanieMs / 60_000) + 1);
+/**
+ * Strop čítaní manifestu: raz za 60 s (+ 1) ho každá práve rozbehnutá požiadavka prečíta sama (V-1).
+ * Manifest-read ceiling: once per 60 s (+ 1), by every request in flight at that moment.
+ */
+const stropManifestu = (portalov: number, volby: VolbyBehu): number => portalov * (Math.ceil(volby.trvanieMs / 60_000) + 1) * volby.subeznost;
 
 async function zahrej(prostredie: Prostredie, poziadavky: readonly Poziadavka[]): Promise<void> {
   for (const poziadavka of poziadavky) await posli(prostredie.ciel, poziadavka);
@@ -162,7 +165,7 @@ export const t01: Scenar = async (prostredie, volby, predosle) => {
   const kriteria = [
     ...kriteriaZataze(metriky),
     k('0 čítaní objektov z R2 (teplá Cache API)', metriky.r2.objekty === 0, metriky.r2.objekty),
-    k('manifest z R2 ≤ 1 na portál a 60 s', metriky.r2.manifest <= stropManifestu(2, volby.trvanieMs), metriky.r2.manifest),
+    k('manifest z R2 raz za 60 s, ≤ 1 na súbežnú požiadavku', metriky.r2.manifest <= stropManifestu(2, volby), metriky.r2.manifest),
   ];
   // Latencia je lokálne len informatívna: chvost určuje Miniflare (GC, pamäť), nie náš kód – aj prázdna požiadavka T00
   // ho má. Výkon stráži index CPU. / Local latency is informative only: the Miniflare stack sets the tail, even for T00.
@@ -201,7 +204,7 @@ export const t01b: Scenar = async (prostredie, volby, predosle) => {
     k('studená požiadavka: manifest z R2 raz', merStudena.r2.manifest === 1, merStudena.r2.manifest),
     ...kriteriaZataze(metriky),
     k('0 čítaní objektov z R2 (teplá Cache API)', metriky.r2.objekty === 0, metriky.r2.objekty),
-    k('manifest z R2 ≤ 1 na 60 s', metriky.r2.manifest <= stropManifestu(1, volby.trvanieMs), metriky.r2.manifest),
+    k('manifest z R2 raz za 60 s, ≤ 1 na súbežnú požiadavku', metriky.r2.manifest <= stropManifestu(1, volby), metriky.r2.manifest),
   ];
   // CPU len v skripte lab (rýchla sada CPU neposudzuje – audit S9). / CPU only in the lab script.
   const cpuStudena = merStudena.cpuWorkeraNaPoziadavkuMs;
@@ -416,31 +419,48 @@ export const t09: Scenar = async (prostredie, volby) => {
   };
 };
 
-/** T13 (R4) – zlúčenie čítaní R2: 200 súbežných GET studenej stránky = 1 čítanie; tisíc neznámych ciest = 0. / Coalescing. */
+/**
+ * T13 (R4) – súbežné čítania R2: 200 súbežných GET studenej stránky odpovie správne a každý číta najviac raz (V-1, žiadne
+ * zlučovanie); druhá vlna = 0 čítaní; tisíc neznámych ciest = 0. / Concurrent cold reads, then no reads at all.
+ */
 export const t13: Scenar = async (prostredie, volby) => {
-  const p = portal(prostredie, 'zlucenie');
+  const p = portal(prostredie, 'subeh');
   const cesta = '/novinky/';
   const naraz = volby.rychla ? 100 : 200;
   const neznamych = volby.rychla ? 300 : 1000;
+  const davkou = 50;
   const zle: string[] = [];
+  let druhaVlna = 0;
   const metriky = await meraj(prostredie, async () => {
-    const odpovede = await Promise.all(Array.from({ length: naraz }, () => posli(prostredie.ciel, get(p, cesta))));
-    for (const odpoved of odpovede) if (odpoved.status !== 200 || hashTela(odpoved) !== p.hash.get(cesta)) zle.push(`status ${odpoved.status}`);
-    for (let i = 0; i < neznamych; i += 50) {
-      const davka = await Promise.all(Array.from({ length: Math.min(50, neznamych - i) }, (_, j) => posli(prostredie.ciel, get(p, `/x${i + j}-${nahodne(6)}/`))));
+    const vlna = async (): Promise<number> => {
+      const pred = (await prostredie.stav()).get;
+      const odpovede = await Promise.all(Array.from({ length: naraz }, () => posli(prostredie.ciel, get(p, cesta))));
+      for (const odpoved of odpovede) if (odpoved.status !== 200 || hashTela(odpoved) !== p.hash.get(cesta)) zle.push(`status ${odpoved.status}`);
+      return (await prostredie.stav()).get - pred;
+    };
+    // Oneskorené R2, aby sa čítania naozaj prekryli. / A delayed R2, so that the reads really overlap.
+    try {
+      await prostredie.nastav({ oneskorenieR2Ms: 300 });
+      await vlna();
+    } finally {
+      await prostredie.nastav({});
+    }
+    druhaVlna = await vlna();
+    for (let i = 0; i < neznamych; i += davkou) {
+      const davka = await Promise.all(Array.from({ length: Math.min(davkou, neznamych - i) }, (_, j) => posli(prostredie.ciel, get(p, `/x${i + j}-${nahodne(6)}/`))));
       for (const odpoved of davka) if (odpoved.status !== 404) zle.push(`neznáma ${odpoved.status}`);
     }
-    return { zataz: null, poziadavky: naraz + neznamych };
+    return { zataz: null, poziadavky: 2 * naraz + neznamych };
   });
   const kluc = p.kluce.get(cesta) ?? '';
   const objektov = metriky.r2.kluce[kluc] ?? 0;
   const ine = Object.entries(metriky.r2.kluce).filter(([x]) => x !== kluc && !x.endsWith('/manifest.json')).reduce((a, [, n]) => a + n, 0);
-  return vysledok('T13', `R2: ${naraz} súbežných GET studenej stránky a ${neznamych} neznámych ciest (R4 T13)`, metriky, [
-    k('všetky odpovede správne', zle.length === 0, zle.length === 0 ? `${naraz + neznamych} odpovedí` : zle.slice(0, 5).join('; ')),
-    // ≤ 2: medzi koncom čítania a uložením do Cache API (waitUntil) je krátke okno. / A short window before the cache put.
-    k('studená stránka: ≤ 2 čítania R2 pre všetky súbežné (zlúčenie)', objektov >= 1 && objektov <= 2, objektov),
-    k('studený manifest: ≤ 2 čítania R2', metriky.r2.manifest >= 1 && metriky.r2.manifest <= 2, metriky.r2.manifest),
-    k('neznáme cesty: ≤ 1 čítanie (404 portálu raz)', ine <= 1, ine),
+  return vysledok('T13', `R2: 2 × ${naraz} súbežných GET studenej stránky a ${neznamych} neznámych ciest (R4 T13)`, metriky, [
+    k('všetky odpovede správne', zle.length === 0, zle.length === 0 ? `${2 * naraz + neznamych} odpovedí` : zle.slice(0, 5).join('; ')),
+    k('studená stránka: najviac 1 čítanie R2 na súbežnú požiadavku', objektov >= 1 && objektov <= naraz, objektov),
+    k('studený manifest: najviac 1 čítanie R2 na súbežnú požiadavku', metriky.r2.manifest >= 1 && metriky.r2.manifest <= naraz, metriky.r2.manifest),
+    k('druhá vlna: 0 čítaní R2', druhaVlna === 0, druhaVlna),
+    k(`neznáme cesty: 404 portálu číta z R2 len prvá dávka (≤ ${davkou})`, ine <= davkou, ine),
   ]);
 };
 
