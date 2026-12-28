@@ -1,6 +1,6 @@
 # ADR-0003: Tri kruhy originality a rozpočet závislostí
 *English: Own code first, web platform second, a small locked budget of vetted dependencies third, enforced by pnpm policy.*
-- Stav: prijaté · Dátum: 2026-12-01 · Schválil: vlastník
+- Stav: prijaté, čiastočne nahradené [ADR-0021](0021-sprava-a-prihlasenie.md) (overenie WebAuthn vlastným kódom) · Dátum: 2026-12-01 · Schválil: vlastník
 
 ## Kontext
 Vlastník chce originálny kód. Útoky na dodávateľský reťazec v roku 2025 (napr. Shai-Hulud, stovky npm balíkov) a nová kategória OWASP A03:2025 ukazujú, že každá knižnica je riziko.
