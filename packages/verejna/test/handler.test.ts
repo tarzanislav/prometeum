@@ -10,7 +10,7 @@ import { handle, loadRegistry } from '../src/handler.ts';
 import type { Assets, Context } from '../src/handler.ts';
 import { SECURITY_HEADERS, SECURITY_TXT_CONTENT_TYPE, secure } from '../src/headers.ts';
 import { VSEOBECNE_404, notFoundPage, portalPage, serverErrorText } from '../src/pages.ts';
-import { vytlac } from './support/tlac.ts';
+import { objektR2, vytlac } from './support/tlac.ts';
 
 const DOMAIN = 'prometeum.app';
 const registry = loadRegistry(registerData);
@@ -375,8 +375,7 @@ describe('Worker entry point', () => {
     const entry = String(new URL('../src/index.ts', import.meta.url));
     const worker = (await import(entry)) as { default: { fetch(request: Request, env: unknown): Promise<Response> } };
     const worker2 = worker as unknown as { default: { fetch(request: Request, env: unknown, ctx: unknown): Promise<Response> } };
-    const r2 = { get: () => Promise.reject(new Error('not used')), put: () => assert.fail('the Worker must never write') };
-    const env = { ASSETS: fakeAssets(), PLATFORM_DOMAIN: DOMAIN, ZVEREJNENE: r2 };
+    const env = { ASSETS: fakeAssets(), PLATFORM_DOMAIN: DOMAIN, CITAC: { get: () => Promise.reject(new Error('not used')) } };
     const ctx = { waitUntil: () => undefined };
     const portal = await worker2.default.fetch(new Request('https://kniznica.prometeum.app/'), env, ctx);
     assert.equal(portal.status, 200);
@@ -384,24 +383,22 @@ describe('Worker entry point', () => {
     assert.equal(await gateway.text(), 'asset');
   });
 
-  it('reads a published portal through the get-only wrapper of the R2 binding, never writing', async () => {
+  it('reads a published portal through the reader service, only with get()', async () => {
     const entry = String(new URL('../src/index.ts', import.meta.url));
     const { vytvorWorker } = (await import(entry)) as { vytvorWorker(data: unknown): { fetch(request: Request, env: unknown, ctx: unknown): Promise<Response> } };
     const printed = vytlac('kniznica', ['sk', 'cs', 'en']);
     const seen: string[] = [];
-    const bucket = {
+    const citac = {
       get(key: string) {
         seen.push(key);
         const bajty = printed.objekty.get(key);
-        return Promise.resolve(bajty ? { size: bajty.length, arrayBuffer: () => Promise.resolve(bajty.slice().buffer) } : null);
+        return Promise.resolve(bajty ? objektR2(bajty) : null);
       },
-      put: () => assert.fail('the Worker must never write'),
-      delete: () => assert.fail('the Worker must never delete'),
-      list: () => assert.fail('the Worker must never list'),
+      fetch: () => assert.fail('the reader answers nothing over HTTP'),
     };
     const worker = vytvorWorker({ schema: 1, portals: [{ ...registerData.portals[0], status: 'published' }] });
     const waits: Promise<unknown>[] = [];
-    const response = await worker.fetch(new Request('https://kniznica.prometeum.app/cs/'), { ASSETS: fakeAssets(), PLATFORM_DOMAIN: DOMAIN, ZVEREJNENE: bucket }, { waitUntil: (p: Promise<unknown>) => waits.push(p) });
+    const response = await worker.fetch(new Request('https://kniznica.prometeum.app/cs/'), { ASSETS: fakeAssets(), PLATFORM_DOMAIN: DOMAIN, CITAC: citac }, { waitUntil: (p: Promise<unknown>) => waits.push(p) });
     assert.equal(response.status, 200);
     assert.equal(await response.text(), printed.tela.get('/cs/'));
     await Promise.all(waits);

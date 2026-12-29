@@ -37,7 +37,7 @@ it('a failed or stuck caches.open() affects only its own read – cache and back
   const env = {
     ASSETS: { fetch: () => Promise.resolve(new Response('404', { status: 404 })) },
     PLATFORM_DOMAIN: DOMAIN,
-    ZVEREJNENE: r2,
+    CITAC: r2,
   };
   const ctx = { waitUntil: () => undefined, passThroughOnException: () => undefined, props: {} };
   const get = () => worker.fetch(new Request('https://kniznica.prometeum.app/novinky/'), env, ctx);

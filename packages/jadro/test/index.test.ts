@@ -76,6 +76,7 @@ it('exposes the public API', () => {
     'isReservedName',
     'jeCestaStranky',
     'jeDatum',
+    'jeKlucTlace',
     'klucManifestu',
     'klucObjektu',
     'languageFromPath',

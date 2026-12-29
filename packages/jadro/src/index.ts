@@ -131,6 +131,7 @@ export {
   TYPY_SUBOROV,
   cestaObjektu,
   jeCestaStranky,
+  jeKlucTlace,
   klucManifestu,
   klucObjektu,
   limitTypu,

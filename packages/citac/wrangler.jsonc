@@ -1,0 +1,28 @@
+// Worker „prometeum-citac“ (ADR-0016, bod 8): číta bucket vytlačených portálov za iné Workery. Nemá adresu – žiadna
+// route, *.workers.dev ani náhľady – a volá ho len iný Worker cez väzbu služby. Vie jediné: get(kluc) (src/index.ts).
+// Bez premenných, statických súborov a tajomstiev. Zmena tohto súboru je trieda R3.
+// The reader Worker: reads the bucket for other Workers, has no address of its own, called over a service binding only.
+// Po zmene väzieb znova vygeneruj typy (pozri CLAUDE.md, kap. 6).
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "prometeum-citac",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-23",
+  // Bez telemetrie Wrangleru (súkromie).
+  "send_metrics": false,
+  // Vytlačené portály (ADR-0016): súkromný bucket v EÚ. / Printed portals: a private EU bucket.
+  "r2_buckets": [{ "binding": "ZVEREJNENE", "bucket_name": "prometeum-tlac", "jurisdiction": "eu" }],
+  // Strop CPU na volanie, rovnaký ako vo verejnej časti (P0-11). / The same CPU cap as the public Worker.
+  "limits": { "cpu_ms": 50 },
+  // Workers Logs: len kódy chýb z kódu; záznam o každom volaní a trasovanie sú vypnuté (ako vo verejnej časti).
+  // Error codes only; per-invocation logs and traces are off, as in the public Worker.
+  "observability": {
+    "enabled": true,
+    "redact_query_string": true,
+    "logs": { "enabled": true, "invocation_logs": false },
+    "traces": { "enabled": false }
+  },
+  // Žiadna adresa: volá ho len Worker s výslovnou väzbou služby. / No address: service bindings only.
+  "workers_dev": false,
+  "preview_urls": false
+}
