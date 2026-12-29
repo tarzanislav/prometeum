@@ -34,7 +34,7 @@ Prometeum is an open, multilingual educational and cultural portal with its own 
 
 | Path | Purpose |
 |---|---|
-| `site/` | the gateway’s coming-soon page (Slovak, Czech, English), `security.txt`, security headers |
+| `site/` | the gateway’s coming-soon page and the accessibility, privacy and report-a-problem pages (Slovak, Czech, English), `security.txt`, security headers |
 | `packages/jadro/` | the core (“jadro”): languages, UI messages, content blocks and the renderer, the portal registry and routing. Runs on Workers and Node.js, no dependencies |
 | `packages/dizajn/` | design tokens and themes (OKLCH with contrast checks), base styles and fonts; generates `site/assets/` (`pnpm --filter @prometeum/dizajn run generuj`) ([ADR-0012](docs/adr/0012-dizajnove-tokeny-v1.md), [ADR-0014](docs/adr/0014-tema-sablony.md)) |
 | `packages/tlac/` | the printer: validated portal data → pages that passed the print gate, written as content-addressed objects plus one manifest per portal (the layout of the R2 bucket); `scripts/tlac.ts` prints folder → folder, without network or tokens ([ADR-0016](docs/adr/0016-tlac-do-r2-a-verejne-citanie.md)) |

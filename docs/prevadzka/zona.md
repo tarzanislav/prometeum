@@ -33,7 +33,7 @@ Záznamy AAAA majú v Cloudflare komentár „ADR-0017“. Presný záznam má p
 - Všetky bez `workers.dev` a náhľadových adries, nasadenie len z `main`.
 - **Inštalácia vo Workers Builds** (V1): závislosti nainštaluje Workers Builds samo, Build command je prázdny (None). Premenná buildu `npm_config_ignore_pnpmfile` = `true` (typ Variable, **Settings → Builds → Variables and secrets**) zaručí, že pnpm nespustí žiadny pnpmfile ani plugin. Musí byť nastavená pred prvým buildom. Takto je nastavený `prometeum-verejna` (build používa token `prometeum-builds`), čítač rovnako.
 - **Koreňový priečinok buildu** každého Workera je koreň repozitára, nie `packages/verejna` či `packages/citac` – pnpm spustený vo vnorenom priečinku by si vzal konfiguráciu odtiaľ (K3-N3). Overiť v nastaveniach buildu.
-- **Záznamy (Workers Logs):** `prometeum-verejna` a `prometeum-citac` majú v konfigurácii `observability` – ukladajú sa len hlásenia kódu (`tlac: <kód chyby>`, `citac: <kód chyby>`), záznam o každej požiadavke (`invocation_logs`) a trasovanie sú vypnuté a z adries sa odstraňuje dotaz (`redact_query_string`). Brána je bez kódu a záznamy nemá. **Overiť po nasadení:** či záznam hlásenia predsa nenesie adresu alebo IP návštevníka v údajoch, ktoré pridáva Cloudflare (ak áno, rozhodne vlastník), ako dlho sa záznamy držia a koľko je ich v cene Workers Paid. Výsledok do denníka.
+- **Záznamy (Workers Logs):** `prometeum-verejna` a `prometeum-citac` majú v konfigurácii `observability` – ukladajú sa len hlásenia kódu (`tlac: <kód chyby>`, `citac: <kód chyby>`), záznam o každej požiadavke (`invocation_logs`) a trasovanie sú vypnuté a z adries sa odstraňuje dotaz (`redact_query_string`). Brána je bez kódu a záznamy nemá. **Overiť po nasadení:** či záznam hlásenia predsa nenesie adresu alebo IP návštevníka v údajoch, ktoré pridáva Cloudflare (ak áno, rozhodne vlastník), a koľko záznamov je v cene Workers Paid. Výsledok do denníka. **Zistené doby** (dokumentácia Cloudflare, 22. 12. 2026): hlásenia kódu (Workers Logs) sa mažú po 7 dňoch, bezpečnostné záznamy a čísla o návštevnosti zóny po 31 dňoch. Tie isté doby uvádza stránka `/ochrana-udajov/` – pri zmene uprav obe.
 - Route nezahŕňa samotné `prometeum.app` a platí len pre mená so záznamom DNS – nový portál nepotrebuje nasadenie.
 - Modul s vlastným Workerom (M1-6, napr. `sprava.`) dostane konkrétnejšiu route, nikdy Custom Domain.
 - **R2:** bucket `prometeum-tlac`, jurisdikcia EU, súkromný (bez verejného prístupu a bez `r2.dev`). Vytvára ho vlastník vopred. Číta z neho jediný Worker, `prometeum-citac` (`get`), zapisuje len tlač ([ADR-0016](../adr/0016-tlac-do-r2-a-verejne-citanie.md)).
@@ -136,6 +136,7 @@ Pravidlo 1 platí pre celú zónu; modul so zápisom dostane výnimku hostiteľa
 |---|---|---|
 | Bot Fight Mode | vypnutý | vkladá skript, ktorý sa nedá vypnúť ani obísť pravidlom |
 | Rocket Loader, Email Obfuscation, automatické Web Analytics | vypnuté | vkladajú do HTML skripty Cloudflaru (ADR-0003) |
+| Network Error Logging (NEL) | vypnuté | prehliadač by pri chybe spojenia poslal hlásenie Cloudflaru |
 | Turnstile | nepoužíva sa | skript tretej strany |
 | Under Attack Mode | vypnutý | len ručne počas útoku, potom vypnúť a zapísať do denníka |
 
@@ -182,3 +183,4 @@ Poradie podľa ADR-0017, bod 11. Každý krok končí riadkom v denníku.
 |---|---|---|---|
 | 2026-12-04 | Súbor založený – želaný stav podľa ADR-0017; v dashboarde sa ním nič nemení | ADR-0017, bod 9 | – |
 | 2026-12-22 | Workers Logs pre `prometeum-verejna` v konfigurácii (kap. 2) – zapne ich nasadenie, v dashboarde sa nemení nič | revízia Fable, K1-N6 | – |
+| 2026-12-29 | Worker `prometeum-citac` pripojený vo Workers Builds (kap. 2): bez domény, route a `workers.dev`, jediná väzba R2 `ZVEREJNENE` → `prometeum-tlac`, náhľady vypnuté, premenná buildu nastavená. Verejná časť číta cez neho (väzba služby `CITAC`) a vlastnú väzbu na R2 už nemá | ADR-0016, bod 8; ADR-0022, bod 4 | 20, 23 |

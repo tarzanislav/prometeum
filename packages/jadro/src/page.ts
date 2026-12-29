@@ -13,7 +13,7 @@ import { normalizeHost } from './portals/host.ts';
 import { typesetText } from './typography.ts';
 
 /** Štýl a ikona stránky „pripravujeme“ (site/). / Stylesheet and icon of the coming-soon page. */
-const STYLESHEET = '/assets/pripravujeme.17618b48be397c0c.css';
+const STYLESHEET = '/assets/pripravujeme.8cd65e44aa038371.css';
 const ICON = '/favicon.svg';
 
 export interface PageOptions {

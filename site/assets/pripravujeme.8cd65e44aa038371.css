@@ -56,7 +56,7 @@ a {
 }
 
 a:focus-visible {
-  outline: 3px solid var(--jantar);
+  outline: 3px solid var(--zeravy);
   outline-offset: 3px;
   border-radius: 2px;
 }

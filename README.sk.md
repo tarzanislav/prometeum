@@ -34,7 +34,7 @@ Prometeum je otvorený, viacjazyčný vzdelávací a kultúrny portál s vlastn�
 
 | Cesta | Účel |
 |---|---|
-| `site/` | stránka „pripravujeme“ brány (SK, CS, EN), `security.txt`, bezpečnostné hlavičky |
+| `site/` | stránka „pripravujeme“ brány, vyhlásenie o prístupnosti, ochrana údajov a nahlásenie chyby (SK, CS, EN), `security.txt`, bezpečnostné hlavičky |
 | `packages/jadro/` | jadro: jazyky a texty rozhrania, bloky obsahu a renderer, register portálov a smerovanie. Beží vo Workers aj v Node.js, bez závislostí |
 | `packages/dizajn/` | dizajnové tokeny a témy (OKLCH s kontrolou kontrastu), základné štýly a písma; generuje `site/assets/` (`pnpm --filter @prometeum/dizajn run generuj`) ([ADR-0012](docs/adr/0012-dizajnove-tokeny-v1.md), [ADR-0014](docs/adr/0014-tema-sablony.md)) |
 | `packages/tlac/` | tlač: overené údaje portálu → stránky, ktoré prešli bránou tlače, zapísané ako objekty podľa hashu a jeden manifest portálu (rozloženie bucketu R2); `scripts/tlac.ts` tlačí z priečinka do priečinka, bez siete a tokenov ([ADR-0016](docs/adr/0016-tlac-do-r2-a-verejne-citanie.md)) |

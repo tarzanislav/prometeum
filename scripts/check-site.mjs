@@ -1,13 +1,14 @@
 // Kontroly statických stránok (site/) – spúšťa sa v CI aj lokálne: pnpm run check. Pravidlá sú čisté funkcie v jadre
 // (packages/jadro/src/tlac/staticke.ts, ADR-0016), tie isté používa brána tlače; tu sa len čítajú súbory.
-// Checks for the static site: security headers, CSP, security.txt, robots.txt, language versions, no scripts.
+// Checks for the static site: security headers, CSP, security.txt, robots.txt, language versions, no scripts, no placeholders.
 // The rules live in the core (shared with the print gate); this script only reads files. Node.js runs .ts directly.
 import { createHash } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  ROBOTS_TXT, checkAssetName, checkHeadersFile, checkSecurityTxt, checkStaticCss, checkStaticHtml, hasHreflang, structureSignature,
+  PLATFORM_PAGES, ROBOTS_TXT, checkAssetName, checkHeadersFile, checkPlaceholders, checkSecurityTxt, checkStaticCss, checkStaticHtml, hasHreflang,
+  structureSignature,
 } from '../packages/jadro/src/index.ts';
 // Hlavičky, ktoré nastavuje Worker (ADR-0013) – jediný zdroj pravdy; _headers sa mu musí rovnať.
 import { SECURITY_HEADERS as WORKER_HEADERS, SECURITY_TXT_CONTENT_TYPE } from '../packages/verejna/src/headers.ts';
@@ -58,8 +59,7 @@ for (const file of files.filter((f) => !relative(assetsDir, f).startsWith('..'))
   if (rel.endsWith('.css')) errors.push(...checkStaticCss(`assets/${rel}`, bytes.toString('utf8'), assets));
 }
 
-// 4) HTML: jazykové verzie, žiadne skripty ani cudzie zdroje, rovnaká štruktúra prekladov, odkazy /assets/ existujú.
-const pages = { sk: 'index.html', cs: join('cs', 'index.html'), en: join('en', 'index.html') };
+// 4) HTML: žiadne skripty ani cudzie zdroje, odkazy /assets/ existujú. / HTML rules for every page.
 const signatures = {};
 const texts = {};
 for (const file of files.filter((f) => f.endsWith('.html'))) {
@@ -69,17 +69,27 @@ for (const file of files.filter((f) => f.endsWith('.html'))) {
   errors.push(...checkStaticHtml(rel, html, assets));
   signatures[rel] = structureSignature(html);
 }
-for (const [lang, rel] of Object.entries(pages)) {
-  if (!(rel in signatures)) errors.push(`Chýba jazyková verzia ${lang}: site/${rel}`);
-}
-const base = signatures[pages.sk];
-for (const [lang, rel] of Object.entries(pages)) {
-  if (rel in signatures && signatures[rel] !== base) errors.push(`Preklad ${lang} (${rel}) má inú štruktúru ako slovenská verzia`);
-}
-for (const rel of Object.values(pages)) {
-  for (const lang of [...Object.keys(pages), 'x-default']) {
-    if (!hasHreflang(texts[rel] ?? '', lang)) errors.push(`${rel}: chýba odkaz hreflang="${lang}"`);
+
+// 5) Jazykové verzie úvodu a stránok platformy, na ktoré vedie päta každého portálu (PLATFORM_PAGES – audit V2):
+//    existujú, majú rovnakú štruktúru a hreflang. / Home and the pages every portal footer links to, in sk, cs and en.
+for (const page of ['', ...Object.values(PLATFORM_PAGES)]) {
+  const pages = { sk: join(page, 'index.html'), cs: join('cs', page, 'index.html'), en: join('en', page, 'index.html') };
+  for (const [lang, rel] of Object.entries(pages)) {
+    if (!(rel in signatures)) {
+      errors.push(`Chýba jazyková verzia ${lang}: site/${rel}`);
+      continue;
+    }
+    if (signatures[rel] !== signatures[pages.sk]) errors.push(`Preklad ${lang} (${rel}) má inú štruktúru ako slovenská verzia`);
+    for (const other of [...Object.keys(pages), 'x-default']) {
+      if (!hasHreflang(texts[rel], other)) errors.push(`${rel}: chýba odkaz hreflang="${other}"`);
+    }
   }
+}
+
+// 6) Zástupné texty „[…]“: údaj, ktorý má doplniť vlastník, sa nesmie zverejniť nevyplnený (site/assets/ sa nečíta –
+//    CSS má zátvorky v selektoroch). / Unfilled bracketed placeholders must not be published.
+for (const file of files.filter((f) => relative(assetsDir, f).startsWith('..'))) {
+  errors.push(...checkPlaceholders(relative(site, file), await readFile(file, 'utf8')));
 }
 
 if (errors.length) {

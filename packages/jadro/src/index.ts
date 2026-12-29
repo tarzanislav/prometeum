@@ -110,6 +110,7 @@ export type {
   WebResult,
 } from './stranky/model.ts';
 export { parsePage, parseWeb } from './stranky/parse.ts';
+export { PLATFORM_PAGES } from './portal/kostra.ts';
 export { renderPortalNotFound, renderPortalPage } from './portal/kontext.ts';
 export type {
   FilterZoznamu,
@@ -159,6 +160,7 @@ export {
   checkAssetName,
   checkCsp,
   checkHeadersFile,
+  checkPlaceholders,
   checkSecurityTxt,
   checkStaticCss,
   checkStaticHtml,
