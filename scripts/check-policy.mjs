@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkLockfile, checkLockfileHash, checkManifest, checkPackageDirs, checkRootPackage, checkScripts, checkTsconfig, isTsconfig } from './baliky.mjs';
 import { zakazaneApi } from './kod.mjs';
-import { VEREJNA_SRC, checkLenCitanie, checkMenoKese, jeMimoVerejnej } from './len-citanie.mjs';
+import { CITAC_SRC, VEREJNA_SRC, checkCitac, checkLenCitanie, checkMenoKese, jeMimoVerejnej } from './len-citanie.mjs';
 import {
   WRANGLER_FILES, checkDependabot, checkGitattributes, checkModes, checkPaths, checkPnpmWorkspace, checkSiteFiles, checkWorkflow, checkWrangler,
   parseStage, printable,
@@ -129,20 +129,21 @@ for (const f of files.filter((x) => /^packages\/[^/]+\/src\/.+\.[cm]?[jt]sx?$/.t
 // Každý tsconfig: čítač JSONC a biely zoznam kľúčov vrátane extends (K3-N10); „l\u0069b“ ani iný základ neprejde.
 for (const f of files.filter(isTsconfig)) await checkFile(f, (bytes, label) => checkTsconfig(bytes, f, label));
 
-// 6) Dodávateľský reťazec v2 (ADR-0018): oba wrangler.jsonc, GitHub workflowy, dependabot.yml a .gitattributes.
+// 6) Dodávateľský reťazec v2 (ADR-0018): každý wrangler.jsonc, GitHub workflowy, dependabot.yml a .gitattributes.
 for (const f of WRANGLER_FILES) await checkFile(f, (bytes, label) => checkWrangler(bytes, f, label));
 const workflows = files.filter((f) => /^\.github\/workflows\/[^/]+\.ya?ml$/i.test(f));
 for (const f of workflows) await checkFile(f, checkWorkflow);
 await checkFile('.github/dependabot.yml', checkDependabot);
 await checkFile('.gitattributes', checkGitattributes);
 
-// 7) Verejný Worker z R2 len číta (ADR-0016, bod 8; T34) – poistka proti omylu, nie bezpečnostná hranica; meno jeho
-//    cache nepoužije iný balík (K1-N8).
-const verejna = [];
-for (const f of files.filter((x) => x.startsWith(VEREJNA_SRC) && /\.[cm]?[jt]sx?$/.test(x))) {
-  verejna.push({ path: f, text: await readFile(join(root, f), 'utf8') });
-}
-for (const msg of checkLenCitanie(verejna, parsed.get('packages/verejna/package.json'))) fail(msg);
+// 7) Verejný Worker z R2 len číta (ADR-0016, bod 8; T34) – poistka proti omylu, nie bezpečnostná hranica; čítač R2 má
+//    jediné použitie väzby a jedinú metódu; meno cache verejného Workera nepoužije iný balík (K1-N8).
+const zdrojove = async (src) => {
+  const subory = files.filter((x) => x.startsWith(src) && /\.[cm]?[jt]sx?$/.test(x));
+  return Promise.all(subory.map(async (path) => ({ path, text: await readFile(join(root, path), 'utf8') })));
+};
+for (const msg of checkLenCitanie(await zdrojove(VEREJNA_SRC), parsed.get('packages/verejna/package.json'))) fail(msg);
+for (const msg of checkCitac(await zdrojove(CITAC_SRC))) fail(msg);
 const ostatne = [];
 for (const f of files.filter((x) => jeMimoVerejnej(x) && regular.has(x))) ostatne.push({ path: f, text: await readFile(join(root, f), 'utf8') });
 for (const msg of checkMenoKese(ostatne)) fail(msg);

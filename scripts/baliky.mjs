@@ -51,6 +51,7 @@ export const SCRIPTS = new Map([
     test: "node --test --experimental-test-coverage --test-coverage-include='packages/*/src/**' --test-coverage-lines=90 --test-coverage-branches=85 --test-coverage-functions=90 'packages/*/test/**/*.test.ts' 'test/**/*.test.mjs'",
     dev: 'wrangler dev',
   }],
+  ['packages/citac/package.json', { typecheck: TYPECHECK }],
   ['packages/dizajn/package.json', { typecheck: TYPECHECK, generuj: 'node scripts/generuj.ts' }],
   ['packages/jadro/package.json', { typecheck: TYPECHECK }],
   ['packages/laboratorium/package.json', { typecheck: 'tsc -p tsconfig.json', lab: 'node scripts/lab.ts' }],
@@ -144,7 +145,7 @@ export function checkLockfile(input, label = 'pnpm-lock.yaml') {
 // Odtlačok celého pnpm-lock.yaml (O-2). Tvar riadkov vyššie nepovie, či balík z registra v lockfile naozaj má byť, a pnpm
 // s --frozen-lockfile lockfilu verí; takto je každá jeho zmena aj zmenou tohto súboru, teda trieda R3 so Strážcom.
 // The fingerprint of the whole lockfile: any change of it is also a change of this file, reviewed as risk class R3.
-export const LOCKFILE_SHA256 = '52589637c8ca0ec4e9616c29c4c75392f0b3621dba72e0b89246b57b24e91d40';
+export const LOCKFILE_SHA256 = 'a6129cb8a2bad6e746a723d2f122a91cb8ce2acf2fabed28f62ba2f075b9b195';
 
 /** Lockfile je presne ten schválený; chyba povie, čo s tým. / The lockfile is exactly the approved one. */
 export function checkLockfileHash(input, label = 'pnpm-lock.yaml', expected = LOCKFILE_SHA256) {

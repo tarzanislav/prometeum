@@ -29,13 +29,13 @@ describe('CODEOWNERS (N9)', () => {
   // nahrávanie, skóre a zálohy zatiaľ v repozitári nie sú. / The R3 row of CLAUDE.md, item by item.
   const R3 = {
     'renderer a escaping': ['packages/jadro/src/html.ts', 'packages/jadro/src/page.ts', 'packages/jadro/src/blocks/inline.ts', 'packages/jadro/src/blocks/url.ts', 'packages/jadro/src/portal/kostra.ts'],
-    úložisko: ['packages/verejna/src/podavanie.ts', 'packages/verejna/src/index.ts', 'packages/tlac/src/tlac.ts', 'packages/jadro/src/tlac/manifest.ts', 'packages/jadro/src/tlac/cesta.ts'],
+    úložisko: ['packages/verejna/src/podavanie.ts', 'packages/verejna/src/index.ts', 'packages/citac/src/index.ts', 'packages/tlac/src/tlac.ts', 'packages/jadro/src/tlac/manifest.ts', 'packages/jadro/src/tlac/cesta.ts'],
     'CSP a hlavičky': ['packages/verejna/src/headers.ts', 'packages/jadro/src/tlac/staticke.ts', 'packages/jadro/src/tlac/brana.ts', 'packages/jadro/src/tlac/tokenizer.ts', 'site/_headers'],
     'závislosti a package.json': ['pnpm-workspace.yaml', 'pnpm-lock.yaml', 'package.json', 'packages/jadro/package.json'],
     'tsconfig*.json': ['tsconfig.base.json', 'packages/jadro/tsconfig.json', 'packages/jadro/tsconfig.test.json'],
     'scripts/ a testy kontrol': ['scripts/retazec.mjs', 'packages/dizajn/scripts/generuj.ts', 'test/check-policy.test.mjs'],
     '.github/': ['.github/workflows/ci.yml', '.github/CODEOWNERS', '.github/dependabot.yml'],
-    'wrangler.jsonc': ['wrangler.jsonc', 'packages/verejna/wrangler.jsonc', 'packages/verejna/worker-configuration.d.ts'],
+    'wrangler.jsonc': ['wrangler.jsonc', 'packages/verejna/wrangler.jsonc', 'packages/verejna/worker-configuration.d.ts', 'packages/citac/wrangler.jsonc', 'packages/citac/worker-configuration.d.ts'],
     'CLAUDE.md, ADR a prevádzka': ['CLAUDE.md', 'docs/adr/0018-dodavatelsky-retazec-v2.md', 'docs/prevadzka/zona.md'],
     'konfigurácie nástrojov': ['.gitattributes', '.gitignore', '.editorconfig'],
     'smerovanie a register': ['portaly/register.json', 'packages/jadro/src/portals/reserved.ts', 'packages/jadro/src/portals/route.ts', 'packages/verejna/src/handler.ts'],

@@ -3,9 +3,17 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { readdir } from 'node:fs/promises';
+import { registerHooks } from 'node:module';
 import { join } from 'node:path';
 import { it } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+
+// Modul cloudflare:workers je len vo workerd (packages/citac); tu stačí prázdna trieda – správanie čítača overuje
+// packages/citac/test/citac.test.ts. / cloudflare:workers exists in workerd only; an empty class is enough to load it.
+registerHooks({
+  resolve: (meno, kontext, dalej) =>
+    meno === 'cloudflare:workers' ? { url: 'data:text/javascript,export class WorkerEntrypoint {}', shortCircuit: true } : dalej(meno, kontext),
+});
 
 const packagesDir = fileURLToPath(new URL('../packages/', import.meta.url));
 
