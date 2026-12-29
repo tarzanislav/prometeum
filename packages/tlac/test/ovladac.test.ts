@@ -2,13 +2,16 @@
 // mená, žiadne odkazy ani nezverejnené súbory, zapisuje len do prázdneho priečinka. Dočasné súbory cez mkdtemp.
 // The print driver: folder to folder, reads only known names, writes only into an empty folder.
 import assert from 'node:assert/strict';
-import { readFile, readdir, rename, rm, symlink, writeFile, mkdir } from 'node:fs/promises';
+import { copyFile, cp, mkdtemp, open, readFile, readdir, rename, rm, symlink, writeFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { ASSETS } from '@prometeum/dizajn';
+import { STROPY_DNES } from '@prometeum/jadro';
 import { spustiOvladac } from '../scripts/tlac.ts';
 import type { ZadanieOvladaca } from '../scripts/tlac.ts';
 import { tlacPortal } from '../src/index.ts';
+import { DEN_UKAZKY, dnesUkazky, vytlacOkno } from './support/dnes.ts';
 import { cssTemy, moznosti, testovaciRegister, vstup, vykresli404, vykresliStranku, vzhlad } from './support/portal.ts';
 import { docasnyPriecinok } from './support/priecinok.ts';
 
@@ -134,5 +137,92 @@ describe('print driver', () => {
     } finally {
       await rm(vlastny, { recursive: true, force: true });
     }
+  });
+});
+
+describe('print driver with --dnes (ADR-0019)', () => {
+  const UKAZKY = fileURLToPath(new URL('../../../ukazky/', import.meta.url));
+  const ukazka = (dnes?: string): ZadanieOvladaca => {
+    const { cssTemy: _c, vzhlad: _v, vykresliStranku: _s, vykresli404: _n, ...bez } = zadanie({ vstup: join(UKAZKY, 'kniznica'), datum: DEN_UKAZKY });
+    return dnes === undefined ? bez : { ...bez, dnes };
+  };
+  const chyba = async (dnes: string): Promise<string> => {
+    const z = ukazka(dnes);
+    const vysledok = await spustiOvladac(z);
+    assert.ok(!vysledok.ok, dnes);
+    assert.equal(await readdir(z.vystup).catch(() => null), null, 'nothing is written');
+    return vysledok.chyby.map(({ subor, code }) => `${subor} ${code}`).join();
+  };
+  const priecinok = (): Promise<string> => mkdtemp(join(koren, 'dnes-'));
+
+  it('prints the same output as tlacPortal() with the sample data', async () => {
+    const z = ukazka(join(UKAZKY, 'dnes'));
+    const vysledok = await spustiOvladac(z);
+    assert.ok(vysledok.ok, JSON.stringify(vysledok));
+    assert.deepEqual([vysledok.dni.length, vysledok.dni[0], vysledok.upozornenia], [15, DEN_UKAZKY, []]);
+    const ocakavane = await vytlacOkno(DEN_UKAZKY, await dnesUkazky());
+    assert.equal(await readFile(join(z.vystup, 'kniznica/manifest.json'), 'utf8'), ocakavane.manifest);
+    assert.deepEqual(await subory(z.vystup), [...ocakavane.objekty.keys()].sort());
+    const bez = await spustiOvladac(ukazka());
+    assert.ok(bez.ok);
+    assert.deepEqual([bez.dni, bez.upozornenia], [[], []]);
+  });
+
+  it('merges batches and reports an invalid record with its batch, place and code', async () => {
+    const dir = await priecinok();
+    const { zaznamy } = JSON.parse(await readFile(join(UKAZKY, 'dnes/zaznamy.json'), 'utf8')) as { zaznamy: Record<string, unknown>[] };
+    const davka = (cast: unknown[]): string => JSON.stringify({ zaznamy: cast, rozpis: [] });
+    await writeFile(join(dir, '01-prva.json'), davka(zaznamy.slice(0, 5)));
+    await writeFile(join(dir, '02-druha.json'), davka([zaznamy[5], { ...zaznamy[6], vaha: 9 }, ...zaznamy.slice(7)]));
+    await cp(join(UKAZKY, 'dnes/subory'), join(dir, 'subory'), { recursive: true });
+    const vysledok = await spustiOvladac(ukazka(dir));
+    assert.ok(vysledok.ok, JSON.stringify(vysledok));
+    assert.equal(vysledok.dni.length, 15);
+    assert.deepEqual(vysledok.upozornenia.map(({ subor, path, code }) => `${subor} ${path} ${code}`), ['dnes/02-druha.json /zaznamy/1/vaha option.invalid']);
+  });
+
+  it('refuses unreadable or unknown batches, links and too much data before printing', async () => {
+    assert.equal(await chyba(''), 'zadanie input.folderMissing');
+    assert.equal(await chyba(join(koren, 'nie-je')), 'dnes input.fileMissing');
+    const dir = await priecinok();
+    assert.equal(await chyba(dir), 'dnes input.fileMissing');
+    const davka = join(dir, 'davka.json');
+    for (const [obsah, kod] of [['{', 'input.unreadable'], ['null', 'input.unreadable'], ['[]', 'input.unreadable'], ['{"zaznamy":[]}', 'input.unreadable'], ['{"zaznamy":[],"rozpis":[],"x":1}', 'input.unreadable']] as const) {
+      await writeFile(davka, obsah);
+      assert.equal(await chyba(dir), `dnes/davka.json ${kod}`, obsah);
+    }
+    await writeFile(davka, JSON.stringify({ zaznamy: Array.from({ length: STROPY_DNES.tlac.zaznamy + 1 }, () => 0), rozpis: [] }));
+    assert.equal(await chyba(dir), 'dnes daily.tooManyRecords');
+    // Strop platí pre všetky dávky spolu. / The limit covers all batches together.
+    const velka = await open(davka, 'w');
+    await velka.truncate(STROPY_DNES.tlac.bajty);
+    await velka.close();
+    await writeFile(join(dir, 'a.json'), '{"zaznamy":[],"rozpis":[]}');
+    assert.equal(await chyba(dir), 'dnes/davka.json input.fileTooLarge');
+    await rm(davka);
+    await symlink(join(UKAZKY, 'dnes/zaznamy.json'), davka);
+    assert.equal(await chyba(dir), 'dnes/davka.json input.notRegularFile');
+    await rm(davka);
+    await copyFile(join(UKAZKY, 'README.md'), join(dir, 'README.md'));
+    assert.equal(await chyba(dir), 'dnes/README.md input.sourceUnknown');
+  });
+
+  it('opens only images of picked published records; an unusable one costs only the days that show it', async () => {
+    const dir = await priecinok();
+    const vstupDnes = JSON.parse(await readFile(join(UKAZKY, 'dnes/zaznamy.json'), 'utf8')) as { zaznamy: Record<string, unknown>[] };
+    await mkdir(join(dir, 'subory'));
+    // Odkaz namiesto súboru: otvorenie by zlyhalo. / A link instead of the file: opening it would fail.
+    await symlink('/etc/hostname', join(dir, 'subory/silueta.webp'));
+    await writeFile(join(dir, 'davka.json'), JSON.stringify(vstupDnes));
+    const sObrazkom = await spustiOvladac(ukazka(dir));
+    assert.ok(sObrazkom.ok, JSON.stringify(sObrazkom));
+    assert.equal(sObrazkom.dni.length, 11);
+    assert.ok(sObrazkom.upozornenia.some(({ subor, path, code }) => subor === `dni/${DEN_UKAZKY}` && path === 'silueta' && code === 'input.fileUnreadable'));
+    for (const zaznam of vstupDnes.zaznamy) if (zaznam['typ'] === 'obrazok') zaznam['stav'] = 'navrh';
+    await writeFile(join(dir, 'davka.json'), JSON.stringify(vstupDnes));
+    const bezObrazka = await spustiOvladac(ukazka(dir));
+    assert.ok(bezObrazka.ok, JSON.stringify(bezObrazka));
+    assert.equal(bezObrazka.dni.length, 15);
+    assert.deepEqual(bezObrazka.upozornenia.map(({ subor, code }) => `${subor} ${code}`), ['dnes odkaz.chyba']);
   });
 });

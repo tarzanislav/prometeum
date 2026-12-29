@@ -66,6 +66,7 @@ export type {
   ColumnsSection,
   Contact,
   ContactSection,
+  DailySection,
   Fact,
   FactsSection,
   FeatureSection,
@@ -125,6 +126,7 @@ export type {
 export {
   LIMITY_TLACE,
   MANIFEST_ISSUE_CODES,
+  MANIFEST_SCHEMA_DNI,
   MANIFEST_SCHEMA_VERSION,
   TYPY_OBRAZKOV,
   TYPY_OBSAHU,
@@ -135,6 +137,7 @@ export {
   klucManifestu,
   klucObjektu,
   limitTypu,
+  oknoTlace,
   parseManifest,
   uvodJazyka,
 } from './tlac/manifest.ts';
@@ -144,6 +147,8 @@ export type {
   ManifestIssue,
   ManifestIssueCode,
   ManifestResult,
+  ManifestV1,
+  ManifestV2,
   PolozkaManifestu,
   TypObrazka,
   TypSuboru,

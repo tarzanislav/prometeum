@@ -59,6 +59,23 @@ prečíta „parse, don't trust“ – neznáme polia odmietne, nič nedopĺňa.
 **SVG nikdy.** `subor` je meno v priečinku `subory/` (`[a-z0-9-]+\.(jpg|png|webp|avif)`), nie cesta. Tlač ho zapíše
 ako `/o/<sha256>.<typ>`; `resolveFile(id)` vyhodí chybu pre neznámy alebo nezverejnený súbor.
 
+## Denné údaje `ukazky/dnes/` (ADR-0019)
+
+Záznamy „Dnes v Prometeu“ sú spoločné pre všetky portály, preto nie sú v priečinku portálu:
+
+- `zaznamy.json` – `{ "zaznamy": [...], "rozpis": [] }` vo formáte `parseDnes()`, pre deň **2026-12-04**, v každom zdroji
+  aspoň jedna položka. Všetko je **vymyslené a zjavne ukážkové** (mená, meniny, sviatok, pranostiky, citát aj „zdroje“) –
+  skutočné záznamy do repozitára nikdy nepatria.
+- `subory/silueta.webp` – vlastná kresba, nikoho nezobrazuje; odkaz na zbierku v jej popise nikam nevedie.
+
+Je to zároveň vzor priečinka pre prepínač ovládača `--dnes <priečinok>`: jedna alebo viac dávok `*.json`
+(`{ "zaznamy", "rozpis" }`, spolu ≤ 10 000 záznamov a 16 MiB; iný súbor je chyba) a obrázky `subory/<subor>.<typ>` podľa
+poľa `subor` záznamu. Dávky overí naraz `parseDnes()`: neplatný záznam sa vynechá a ovládač ho ohlási, na stránku idú len
+publikované záznamy. **Skutočné dávky sú vždy mimo repozitára.** S prepínačom dostanú stránky so sekciou `dnes` alebo
+`pas-dnes` varianty pre deň tlače a 14 ďalších dní (manifest v2, ADR-0019); bez neho sa tlačí len základ.
+
+`node packages/tlac/scripts/tlac.ts ukazky/kniznica <výstup> --datum 2026-12-04 --dnes ukazky/dnes`
+
 ## Kontext vykreslenia (čo z toho tlač odvodí)
 
 `renderPortalPage(stranka, kontext)` a `renderPortalNotFound(jazyk, kontext)` (jadro, `src/portal/`) dostanú
@@ -80,5 +97,9 @@ ako `/o/<sha256>.<typ>`; `resolveFile(id)` vyhodí chybu pre neznámy alebo nezv
   prvý filter „všetko“ vedie na samotnú stránku, rubrika na `/<cesta>/rubrika-<id>/`), pre `strankovanie` strany
   po `pocet` položkách (`/<cesta>/strana-2/`, ADR-0016), pre `kalendar` mesiac; inak `null`. Varianty sú
   samostatné vytlačené stránky (rovnaká stránka, iný výber položiek).
-- `denne: null` (M1-5) – sekcia `pas-dnes` sa nevykreslí a dátum ani meniny sa nevymýšľajú.
+- `denne: null` – základný variant: sekcie `dnes` a `pas-dnes` sa nevykreslia (kotva ostane) a dátum ani meniny sa
+  nevymýšľajú. `odkazDnes` – prvá stránka v poradí `stranky.json` so sekciou `dnes` (s kotvou `#s-<id>`, ak ju sekcia
+  má); lišta na ňu odkazuje, ak to téma chce (`hlavicka.lista.den`).
+- Variant dňa: `datum` je jeho deň (aj pre dotazy a kalendár), `denne` výsledok `vyberDna()` pre deň a jazyk a
+  `suborDna(id)` obrázok „Dnes“ ako objekt portálu `/o/<sha256>.<typ>`.
 - `vzhlad` z `vzhladTemy(tema)` (dizajn).

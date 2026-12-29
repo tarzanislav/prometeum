@@ -7,6 +7,7 @@ import { RenderError } from '../blocks/issues.ts';
 import { LIMITS } from '../blocks/model.ts';
 import { parseHref, parseImageSource } from '../blocks/url.ts';
 import { isIdentifier } from '../blocks/validator.ts';
+import { jeDenneUdaje } from '../dnes/vyber.ts';
 import { LANGUAGES, isLanguage } from '../languages.ts';
 import type { Language } from '../languages.ts';
 import { normalizeHost } from '../portals/host.ts';
@@ -47,6 +48,14 @@ export function checkHref(value: unknown, path: string): string {
 /** Kanonická cesta stránky portálu. / A canonical portal page path. */
 export function isPagePath(value: unknown): value is string {
   return typeof value === 'string' && PAGE_PATH.test(value);
+}
+
+/** Cesta stránky, prípadne s kotvou sekcie `#s-<id>`. / A page path, optionally with a section anchor. */
+function isDailyLink(value: unknown): boolean {
+  if (typeof value !== 'string') return false;
+  const hash = value.indexOf('#');
+  if (hash === -1) return isPagePath(value);
+  return isPagePath(value.slice(0, hash)) && value.startsWith('#s-', hash) && isIdentifier(value.slice(hash + 3));
 }
 
 /** Obrázok: overená adresa (`/…` alebo `https://`) a celé rozmery. / A validated image source and size. */
@@ -103,11 +112,16 @@ export function checkContext(k: PortalRenderContext): void {
   if (typeof assets !== 'object' || assets === null || !Array.isArray(assets.css) || !Array.isArray(assets.pisma)) fail('/assets');
   if (assets.css.length === 0 || !assets.css.every((href) => typeof href === 'string' && ASSET.test(href) && href.endsWith('.css'))) fail('/assets/css');
   if (!assets.pisma.every((href) => typeof href === 'string' && ASSET.test(href) && href.endsWith('.woff2'))) fail('/assets/pisma');
-  if (k.denne !== null) fail('/denne');
+  // Len výsledok vyberDna() pre tento deň a jazyk – nikdy iný deň ani ručne zložený objekt (ADR-0019, bod 5).
+  // Only vyberDna() output for this very day and language, never another day or a hand-made object.
+  if (k.denne !== null && !jeDenneUdaje(k.denne, k.datum, k.jazyk)) fail('/denne');
+  if (k.suborDna !== undefined && typeof k.suborDna !== 'function') fail('/suborDna');
+  if (k.odkazDnes !== undefined && k.odkazDnes !== null && !isDailyLink(k.odkazDnes)) fail('/odkazDnes');
   const v = k.vzhlad;
   if (typeof v !== 'object' || v === null || !isInteger(v.kategorie, 0, MAX_CATEGORIES)) fail('/vzhlad');
   if (!isSurface(v.hlavicka, v.kategorie) || !isSurface(v.pata, v.kategorie)) fail('/vzhlad');
   if (v.lista !== null && !isSurface(v.lista, v.kategorie)) fail('/vzhlad/lista');
+  if (v.den !== undefined && typeof v.den !== 'boolean') fail('/vzhlad/den');
 }
 
 /** Index kategórie témy, ak je platný. / A valid theme category index. */

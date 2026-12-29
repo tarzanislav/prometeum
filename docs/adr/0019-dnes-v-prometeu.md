@@ -26,7 +26,7 @@ Každý záznam: trvalé `id`, QID, zdroje (dielo a strana, adresa, článok arc
 
 Verejný Worker po `resolvePath` vezme `dni[dnes][cesta]`, inak základný variant – **nikdy iný deň**. `dnes` počíta jadro z hodín Workera (nie z požiadavky) pre `Europe/Bratislava` bez `Intl` (ako `packages/jadro/src/portal/texty.ts`) pravidlom EÚ: letný čas od poslednej nedele v marci do poslednej nedele v októbri, 01:00 UTC. Variant dňa má `max-age` ≤ 60 s a najviac do polnoci, 304 podľa vybranej položky a **vlastný kľúč Cache API** `https://<hostiteľ>/.prometeum/den/<YYYY-MM-DD><cesta>` (segment s bodkou nie je cesta stránky); základný variant ostáva na kľúči ADR-0016. Záloha je tak vždy ten istý variant (staršia verzia toho istého dňa smie), inak 503. Kľúč R2 vzniká len z položky manifestu.
 
-**Nasadenie v troch krokoch:** (1) Worker prijme v1 aj v2 a `dni` ignoruje; (2) po overení na ostrom webe vlastník v správe povolí tlač v2; (3) Worker vyberá z `dni`. Návrat z (3) do (1) je bezpečný, pod (1) len po pretlači portálov na v1 (postup v `docs/prevadzka/`).
+**Nasadenie v troch krokoch:** (1) Worker prijme v1 aj v2 a `dni` ignoruje; (2) po overení na ostrom webe vlastník v správe povolí tlač v2; (3) Worker vyberá z `dni`. Návrat z (3) do (1) je bezpečný, pod (1) len po pretlači portálov na v1 (postup: [dnes-nasadenie.md](../prevadzka/dnes-nasadenie.md)).
 
 **Chyba pri variante dňa D** (výber, vykreslenie, brána) vyradí len `dni[D]` – deň ostane v základnom variante – a zapíše kód chyby; tlač základných stránok nikdy nezastaví (výnimka z ADR-0016, bod 7). Vyradia sa všetky dni, ktorých varianty chybný objekt používajú, a objekty, ktoré potom nepoužíva nič; výsledný výstup prejde bránou znova celý, chyba mimo variantov dňa = žiadny výstup (ADR-0016). **Núdzové vypnutie:** správa smie zapísať manifest, ktorý z aktuálneho len odoberie položky `dni` (ostane `dni: {}`; nový objekt nevznikne). Manifest vytvorí funkcia `@prometeum/tlac`, overí ho `parseManifest` a zapíše sa s `onlyIf`. Vypnutie spustí vlastník alebo redaktor Dnes (interaktívne) a platí, kým ho nevypne; plánovač ani pretlač dovtedy `dni` nepridajú. **Plánovač správy** (Cron denne) dotlačí nový deň okna a odoberie minulé; pri okne pod 7 dní upozorní vlastníka. **Oprava či vyradenie** záznamu „Dnes“ pretlačí všetky portály, ktoré ho majú v okne, dnešok prvý; platí do ≈ 2 min (manifest 60 s + HTML 60 s). Pohyblivé sviatky a okrúhlosť sa počítajú pre dátum s rokom. T35 sa nemení.
 
@@ -77,16 +77,16 @@ Verejný Worker po `resolvePath` vezme `dni[dnes][cesta]`, inak základný varia
 
 ## Na neskôr
 Ostatné nálezy Strážcu – nízke vyriešiť pred kódom príslušnej časti, info zvážiť:
-- **N2** – Variant dňa ponesie `<time class="den-variantu">` zhodný s kľúčom v `dni` a brána to overí.
-- **N3** – Čas raz na požiadavku, `max-age` aj pre 304 a HEAD, polnoc so skutočným posunom, `datum` základu = bratislavský deň.
+- **N2** – Variant dňa ponesie `<time class="den-variantu">` zhodný s kľúčom v `dni` a brána to overí. *(hotové)*
+- **N3** – Čas raz na požiadavku, `max-age` aj pre 304 a HEAD, polnoc so skutočným posunom, `datum` základu = bratislavský deň. *(`datum` základu hotový, ostatné krok 3)*
 - **N5** – Osoby, ktoré nie sú verejne známe (prekladatelia, autori zbierok, účastníci udalostí): ich dátumy narodenia neimportovať; pri nepresnom roku narodenia žijúcej osoby vek nezobrazovať.
 - **N6** – `rozpis` jeden pre platformu (druh, jazyk, deň), zmrazené D a D + 1, potvrdenie až po zápise manifestov.
 - **N7** – Prísnejšie skryté znaky v dlhých textoch, písma sprava doľava až s `<bdi>`.
 - **N8** – Kanál upozornení (ADR v M1-6), upozornenie po dvoch zlyhaniach plánovača, pretlač portálov cez frontu.
 - **N10** – Import počíta prijaté bajty, zapíše jednou dávkou `batch()`, limituje počty polí; pamäť zmeria Laboratórium.
 - **N11** – `datetime` so štvorciferným rokom a juliánsky dátum prepočítaný na gregoriánsky.
-- **I1** – Pásmo v rýchlej sade husto okolo prechodov, celý rozsah týždenne.
-- **I2** – Čas 0 vedie k základnému variantu; zalogovať.
+- **I1** – Pásmo v rýchlej sade husto okolo prechodov, celý rozsah týždenne. *(hotové, celý rozsah zatiaľ v každom behu)*
+- **I2** – Čas 0 vedie k základnému variantu; zalogovať. *(jadro hotové, záznam krok 3)*
 - **I3** – Jurisdikcia D1 len pri vytvorení; export s auditom obsahuje osobné údaje.
 - **I4** – Náklady potvrdené, T35 bez vplyvu.
 - **I5** – `id` generuje server, len ASCII.
@@ -94,5 +94,18 @@ Ostatné nálezy Strážcu – nízke vyriešiť pred kódom príslušnej časti
 - **I7** – Obsahová politika pri totalitných zločinoch a nedávnych úmrtiach – rozhodne vlastník.
 - **I8** – `alt` vlastný, nie popis z Commons (CC BY-SA).
 - **I9** – Pracovné súbory fázy 0 s osobnými údajmi zmazať po fáze 1.
-- **I10** – Bez variantu dňa aj zálohy podať pred 503 základný variant.
-- **I11** – Laboratórium aj pre podvrh dňa, Worker v kroku 1 s manifestom v2 a variant so zlým dňom.
+- **I10** – Bez variantu dňa aj zálohy podať pred 503 základný variant. *(krok 3)*
+- **I11** – Laboratórium aj pre podvrh dňa, Worker v kroku 1 s manifestom v2 a variant so zlým dňom. *(krok 1 v T01c, zlý deň v manifeste v T22; podvrh dňa krok 3)*
+
+**Spresnenie (22. 12. 2026).** Riadok osoby (bod 8) ukazuje namiesto povolaní najviac tri kategórie záznamu z katalógu jadra; povolania ostávajú v dátach ako QID. Menovaný prekladateľ (bod 6) sa uvádza rodovo neutrálne: „Preklad z latinčiny pre Prometeum: X.“, „Voľný preklad z latinčiny pre Prometeum: X.“, starší voľný preklad „Preklad: X (rok).“ Pri názvoch dní, sviatkov a udalostí sa redakčný preklad neuvádza, menovaný prekladateľ vždy. `pamatny-den` má nepovinnú `vaha` 1 – 3, bez nej 1 (3 = štátny sviatok a deň pracovného pokoja, 2 = pamätný deň podľa zákona, 1 = ostatné); významné dni sa radia podľa váhy zostupne, potom krajina jazyka stránky, potom zhody podľa bodu 4.
+
+**Spresnenie (22. 12. 2026, varianty dňa a manifest v2 – bod 3).**
+- **Stav krokov nasadenia:** (1) je v kóde – `parseManifest()` prijme v1 aj v2, verejný Worker `dni` ignoruje a podáva základ; (2) tlač vie varianty vytvoriť (`tlacPortal()` so vstupom `dnes`, ovládač `--dnes <priečinok>`), na ostrý web čaká na správu; (3) výber dňa vo Workeri je ďalší PR.
+- **Verzia manifestu:** v2 vznikne, len keď má variant aspoň jeden deň; inak je manifest v1 a bajtovo rovnaký ako bez „Dnes“. Prázdne `dni: {}` ostáva len po núdzovom vypnutí (`vypniDni()` v `@prometeum/tlac`).
+- **Deň mimo okna, neplatný dátum či iný kľúč** v `dni` má jeden kód `manifest.dayOutOfWindow`; ďalšie sú `manifest.tooManyDays`, `manifest.tooManyDayEntries` a `manifest.dayPageUnknown`. Chyba v `dni` zneplatní celý manifest – Worker drží posledný dobrý.
+- **Brána (N2):** značka `den-variantu` musí byť `<time>` s dňom kľúča a variant má aspoň jednu; základná stránka a 404 ju mať nesmú (`html.dayMismatch`).
+- **Stránka, ktorá v daný deň nemá nič denné** (prázdny pás a lišta bez dňa), variant nedostane a ostáva základná – nie je to chyba dňa.
+- **Limity:** ak sa nezmestia všetky dni, ostanú najbližšie; menej než tri = v1. Vyradený deň sa ohlási ako `dni/<deň>` s kódom. Chyba, ktorá sa nedá priradiť dňu, vyradí všetky dni; ak potom neprejde ani základ, výstup nie je.
+- **Výber:** ak zlyhá celé okno, dni sa vyberú po jednom a chýba len chybný. Rovnaké príslovia či citáty pri opakovanej tlači zaručí až `rozpis` zo správy (N6) – musí byť pred krokom 2.
+- **Obrázok „Dnes“** (veľkosť, podpis, rozmery podľa záznamu) overí tlač už pri načítaní; chybný vyradí dni, ktoré ho ukazujú. Po vypnutí dní ostáva v `subory` a na svojej adrese do ďalšej tlače.
+- **Merané** (ukážka knižnice so súkromnými dátami, 3 240 záznamov, Node.js): 15 dní × 6 stránok = 90 variantov, tlač 0,7 s oproti 0,2 s bez dní, 144 objektov oproti 54, 1,7 MB oproti 0,6 MB, manifest 18 kB oproti 8 kB. Dva roky dní (735) prešli bránou bez vyradenia.

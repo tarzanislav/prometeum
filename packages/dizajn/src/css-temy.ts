@@ -20,6 +20,8 @@ export const PORADIE_VRSTIEV_PORTALU = '@layer tokeny, tema, zaklad, rozlozenie,
 export interface VzhladTemy {
   readonly hlavicka: Povrch;
   readonly lista: Povrch | null;
+  /** ukázať v lište deň (dátum a meniny, inak odkaz „Dnes v Prometeu“) / show the day in the bar */
+  readonly den: boolean;
   readonly pata: Povrch;
   readonly kategorie: number;
 }
@@ -33,6 +35,7 @@ export function vzhladTemy(tema: TemaSablony): VzhladTemy {
   return Object.freeze({
     hlavicka: tema.hlavicka.povrch,
     lista: tema.hlavicka.lista === null ? null : tema.hlavicka.lista.povrch,
+    den: tema.hlavicka.lista?.den === true,
     pata: tema.pata.povrch,
     kategorie: tema.kategorie.odtiene.length,
   });

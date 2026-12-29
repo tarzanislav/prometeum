@@ -7,7 +7,8 @@ import { record } from '../blocks/model.ts';
 import { FORBIDDEN_TEXT, isInvisible } from '../blocks/unicode.ts';
 import { parseHref } from '../blocks/url.ts';
 import { HTML_ALLOWLIST } from '../html.ts';
-import { LANGUAGES } from '../languages.ts';
+import { JAZYKY_TEXTOV } from '../dnes/model.ts';
+import { isLanguage } from '../languages.ts';
 import type { Language } from '../languages.ts';
 import { SURFACES } from '../stranky/model.ts';
 import { resolvePath } from './cesta.ts';
@@ -52,6 +53,7 @@ export const OUTPUT_ISSUE_CODES = Object.freeze([
   'html.language',
   'html.title',
   'html.noindex',
+  'html.dayMismatch',
   'css.character',
   'css.comment',
   'css.string',
@@ -61,10 +63,14 @@ export const OUTPUT_ISSUE_CODES = Object.freeze([
 ] as const);
 export type OutputIssueCode = (typeof OUTPUT_ISSUE_CODES)[number];
 
-/** Chyba výstupu: objekt (cesta v manifeste alebo `<hash>.<typ>`) a kód. / An output issue: object and code. */
+/**
+ * Chyba výstupu: objekt (cesta v manifeste alebo `<hash>.<typ>`) a kód; pri variante dňa aj jeho deň – tlač podľa neho
+ * vyradí len tento deň. / An output issue: object, code and, for a day variant, its day.
+ */
 export interface OutputIssue {
   readonly objekt: string;
   readonly code: OutputIssueCode;
+  readonly den?: string;
 }
 
 export type OutputResult = { readonly ok: true } | { readonly ok: false; readonly issues: readonly OutputIssue[] };
@@ -83,7 +89,9 @@ const ENUMS: ReadonlyMap<string, ReadonlySet<string>> = new Map<string, Readonly
   ['aria-hidden', new Set(['true', 'false'])],
   ['aria-current', new Set(['page', 'step', 'location', 'date', 'time', 'true', 'false'])],
   ['scope', new Set(['row', 'col', 'rowgroup', 'colgroup'])],
-  ['lang', new Set(LANGUAGES)],
+  // Vnútorný text smie byť v ktoromkoľvek jazyku textov „Dnes“ (ADR-0019, bod 8), koreň len v jazyku portálu.
+  // Inner texts may be in any daily text language; the root element only in a portal language.
+  ['lang', new Set(JAZYKY_TEXTOV)],
   ['loading', new Set(['lazy', 'eager'])],
   ['decoding', new Set(['async', 'auto', 'sync'])],
   ['fetchpriority', new Set(['high', 'low', 'auto'])],
@@ -162,8 +170,8 @@ const isImage = (typ: string): typ is TypObrazka => (TYPY_OBRAZKOV as readonly s
  */
 export function checkOutput(vystup: VystupTlace, kontext: KontextBrany): OutputResult {
   const issues: OutputIssue[] = [];
-  const report = (objekt: string, code: OutputIssueCode): void => {
-    issues.push(record({ objekt, code }));
+  const report: Report = (objekt, code, den) => {
+    issues.push(record(den === undefined ? { objekt, code } : { objekt, code, den }));
   };
   try {
     // Typ zoznam vyžaduje, no volajúci z .mjs ho môže vynechať – odkazy by sa potom overili len tvarom. / JS callers.
@@ -176,32 +184,45 @@ export function checkOutput(vystup: VystupTlace, kontext: KontextBrany): OutputR
   return issues.length === 0 ? record({ ok: true }) : record({ ok: false, issues: Object.freeze(issues) });
 }
 
-type Report = (objekt: string, code: OutputIssueCode) => void;
+type Report = (objekt: string, code: OutputIssueCode, den?: string) => void;
+
+/** Objekt manifestu na kontrolu a kde sa ukazuje. / A manifest object to check and where it is shown. */
+interface Kontrolovany {
+  readonly objekt: string;
+  readonly polozka: PolozkaManifestu;
+  readonly jazyk: Language;
+  readonly nenajdene: boolean;
+  readonly den?: string;
+}
 
 function checkAll(vystup: VystupTlace, kontext: KontextBrany, report: Report): void {
   const { manifest, objekty } = vystup;
   const used = new Set<string>();
   const checked = new Set<string>();
-  const entries: [string, PolozkaManifestu, Language, boolean][] = [];
-  for (const [cesta, polozka] of Object.entries(manifest.subory)) {
+  const entries: Kontrolovany[] = [];
+  const jazykCesty = (cesta: string): Language => {
     const resolved = resolvePath(cesta, manifest);
-    entries.push([cesta, polozka, resolved.kind === 'subor' ? resolved.jazyk : manifest.predvolenyJazyk, false]);
-  }
+    return resolved.kind === 'subor' ? resolved.jazyk : manifest.predvolenyJazyk;
+  };
+  for (const [cesta, polozka] of Object.entries(manifest.subory)) entries.push({ objekt: cesta, polozka, jazyk: jazykCesty(cesta), nenajdene: false });
   for (const jazyk of manifest.jazyky) {
     const polozka = manifest.nenajdene[jazyk];
-    if (polozka) entries.push([`404:${jazyk}`, polozka, jazyk, true]);
+    if (polozka) entries.push({ objekt: `404:${jazyk}`, polozka, jazyk, nenajdene: true });
   }
-  for (const [objekt, polozka, jazyk, nenajdene] of entries) {
+  for (const [den, varianty] of manifest.schema === 2 ? Object.entries(manifest.dni) : []) {
+    for (const [cesta, polozka] of Object.entries(varianty)) entries.push({ objekt: cesta, polozka, jazyk: jazykCesty(cesta), nenajdene: false, den });
+  }
+  for (const { objekt, polozka, jazyk, nenajdene, den } of entries) {
     const key = kluc(polozka);
     used.add(key);
     const content = objekty.get(key);
     if (content === undefined || (typeof content === 'string') === isImage(polozka.typ)) {
-      report(objekt, 'output.objectMissing');
+      report(objekt, 'output.objectMissing', den);
       continue;
     }
     const size = typeof content === 'string' ? utf8Length(content) : content.length;
-    if (size !== polozka.velkost || (typeof content === 'string' && !content.isWellFormed())) report(objekt, 'output.sizeMismatch');
-    const once = `${key}\n${jazyk}\n${String(nenajdene)}`;
+    if (size !== polozka.velkost || (typeof content === 'string' && !content.isWellFormed())) report(objekt, 'output.sizeMismatch', den);
+    const once = `${key}\n${jazyk}\n${String(nenajdene)}\n${den ?? ''}`;
     if (checked.has(once)) continue;
     checked.add(once);
     if (typeof content !== 'string') {
@@ -209,7 +230,7 @@ function checkAll(vystup: VystupTlace, kontext: KontextBrany, report: Report): v
     } else if (polozka.typ === 'css') {
       for (const code of checkCss(content)) report(objekt, code);
     } else {
-      for (const code of checkHtml(content, { manifest, jazyk, nenajdene, assets: kontext.assets })) report(objekt, code);
+      for (const code of checkHtml(content, { manifest, jazyk, nenajdene, assets: kontext.assets, ...(den !== undefined && { den }) })) report(objekt, code, den);
     }
   }
   for (const key of objekty.keys()) if (!used.has(key)) report(key, 'output.objectUnused');
@@ -220,7 +241,12 @@ interface HtmlContext {
   readonly jazyk: Language;
   readonly nenajdene: boolean;
   readonly assets: ReadonlySet<string>;
+  /** deň variantu podľa manifestu; bez neho základný variant alebo 404 / the day of a day variant */
+  readonly den?: string;
 }
+
+/** Trieda prvku `<time>`, ktorým variant dňa priznáva svoj deň (ADR-0019, N2). / Marks the day a variant is for. */
+const DEN_VARIANTU = 'den-variantu';
 
 /**
  * Pravidlá jedného dokumentu HTML (stránka alebo 404 portálu); vráti kódy chýb bez opakovania.
@@ -245,6 +271,7 @@ export function checkHtml(html: string, context: HtmlContext): OutputIssueCode[]
   let title = false;
   let inTitle = false;
   let noindex = false;
+  let day = false;
   for (const [index, token] of list.entries()) {
     if (token.typ === 'text') {
       if (inTitle && token.text.trim() !== '') title = true;
@@ -281,6 +308,11 @@ export function checkHtml(html: string, context: HtmlContext): OutputIssueCode[]
       if (name === 'id') ids.add(value);
     }
     checkElement(meno, attributes, context, codes, fragments);
+    if (attributes.get('class')?.split(' ').includes(DEN_VARIANTU)) {
+      // Základný variant deň nenesie, variant len ten svoj. / Only a day variant names a day, and only its own.
+      if (context.den === undefined || meno !== 'time' || attributes.get('datetime') !== context.den) codes.add('html.dayMismatch');
+      day = true;
+    }
     if (meno === 'html') lang = attributes.get('lang');
     if (meno === 'title') inTitle = true;
     if (meno === 'meta' && attributes.get('name') === 'robots' && /(^|,\s*)noindex(\s*,|$)/.test(attributes.get('content') ?? '')) noindex = true;
@@ -290,6 +322,7 @@ export function checkHtml(html: string, context: HtmlContext): OutputIssueCode[]
   if (lang !== context.jazyk) codes.add('html.language');
   if (!title) codes.add('html.title');
   if (context.nenajdene && !noindex) codes.add('html.noindex');
+  if (context.den !== undefined && !day) codes.add('html.dayMismatch');
   for (const id of fragments) if (!ids.has(id)) codes.add('html.urlNotAllowed');
   for (const id of labelledBy) if (!ids.has(id)) codes.add('html.attributeValue');
   return [...codes];
@@ -302,6 +335,7 @@ export function checkHtml(html: string, context: HtmlContext): OutputIssueCode[]
 function validValue(meno: string, name: string, value: string, manifest: Manifest): boolean {
   const only = ONLY_ON.get(name);
   if (only && !only.has(meno)) return false;
+  if (name === 'lang' && meno === 'html') return isLanguage(value);
   const allowed = ENUMS.get(name);
   if (allowed) return allowed.has(value);
   const tokens = TOKENS.get(name);

@@ -33,7 +33,11 @@ export function placeholderNames(text: string): string[] {
  * Returns the message with placeholders filled in; a missing parameter throws instead of rendering silently.
  */
 export function message(language: Language, key: MessageKey, params: MessageParams = {}): string {
-  const template = CATALOGS[language][key];
+  return fillMessage(CATALOGS[language][key], params, key, language);
+}
+
+/** Doplní zástupné symboly textu z katalógu (aj denného, messages/dnes.ts). / Fills in a catalog text. */
+export function fillMessage(template: string, params: MessageParams, key: string, language: Language): string {
   return template.replace(PLACEHOLDER, (_whole, name: string) => {
     const value: unknown = Object.hasOwn(params, name) ? params[name] : undefined;
     if (typeof value !== 'string') {

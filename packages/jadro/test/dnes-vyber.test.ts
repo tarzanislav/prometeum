@@ -296,6 +296,15 @@ describe('vyberDna() – meniny a pamätné dni', () => {
     assert.deepEqual(vyberDna('2026-05-10', 'en', d).pamatneDni, []);
     assert.deepEqual(vyberDna('2026-05-11', 'cs', d).pamatneDni, []);
   });
+
+  it('orders memorial days by weight, then the page country, then the tie-breaker', () => {
+    const den = (id: string, krajina: string, vaha?: number): Json => ({ id, typ: 'pamatny-den', stav: 'publikovane', krajina, ...(vaha === undefined ? {} : { vaha }), vazba: { typ: 'mesiac', mesiac: 5 }, nazov: [text('sk', id)] });
+    const poradie = (...dni: Json[]): string[] => vyberDna('2026-05-10', 'sk', data(dni)).pamatneDni.map((p) => p.id);
+    assert.deepEqual(poradie(den('a', 'medzinarodny', 1), den('b', 'sk', 2), den('c', 'medzinarodny', 3), den('d', 'sk'), den('e', 'medzinarodny', 2)), ['c', 'b', 'e', 'd', 'a']);
+    // Bez poľa je váha 1. / A missing weight is 1.
+    assert.deepEqual(poradie(den('x', 'sk'), den('y', 'sk')), poradie(den('x', 'sk', 1), den('y', 'sk', 1)));
+    assert.deepEqual(Object.keys(vyberDna('2026-05-10', 'sk', data([den('a', 'sk', 3)])).pamatneDni[0] ?? {}).sort(), ['id', 'krajina', 'nazov']);
+  });
 });
 
 describe('vyberDna() – pranostiky', () => {

@@ -2,21 +2,25 @@
 // (`<slug>/manifest.json`, `<slug>/o/<sha256>.<typ>`). Bez siete a tokenov – pre CI, Laboratórium a náhľad
 // s lokálnym R2. Číta len známe mená súborov (žiadne odkazy – ani na súbor, ani na priečinok cesty –, limity
 // veľkosti), nezverejnené súbory ani neotvorí
-// a zapisuje len do prázdneho výstupného priečinka. Spustenie:
+// a zapisuje len do prázdneho výstupného priečinka. S prepínačom --dnes vytlačí aj varianty dní z priečinka dávok „Dnes“
+// (ukazky/README.md); skutočné dávky sú vždy mimo repozitára. Spustenie:
 //   node packages/tlac/scripts/tlac.ts <vstup> <vystup> [--datum RRRR-MM-DD] [--domena prometeum.app] [--register cesta]
-// Print driver: portal folder → folder of R2 keys as files. No network, no tokens; reads only known file names.
+//     [--dnes <priečinok>]
+// Print driver: portal folder → folder of R2 keys as files. No network, no tokens; reads only known file names. With
+// --dnes it also prints day variants from a folder of daily batches, which never live in the repository.
 import { lstat, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { LIMITY_TLACE, parseRegistry } from '@prometeum/jadro';
+import { LIMITY_TLACE, STROPY_DNES, TYPY_OBRAZKOV, parseDnes, parseRegistry } from '@prometeum/jadro';
 import { tlacPortal } from '../src/index.ts';
-import type { ChybaTlace, MoznostiTlace, VstupTlace } from '../src/index.ts';
+import type { ChybaTlace, MoznostiTlace, VstupDnes, VstupTlace } from '../src/index.ts';
 
 const KOREN = fileURLToPath(new URL('../../../', import.meta.url));
 const ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 const SUBOR = /^[a-z0-9][a-z0-9-]{0,63}\.(jpg|png|webp|avif)$/;
 const ZDROJ = /^[a-z][a-z0-9-]{0,31}$/;
 const KLUC = /^[a-z0-9-]+\/(?:manifest\.json|o\/[0-9a-f]{64}\.(?:html|css|avif|webp|jpg|png))$/;
+const DAVKA = /^[a-z0-9][a-z0-9-]{0,63}\.json$/;
 const DATUM = /^\d{4}-\d{2}-\d{2}$/;
 /** Najväčší vstupný súbor JSON (nezávisle od limitu manifestu). / The largest input JSON file. */
 const LIMIT_JSON = 1024 * 1024;
@@ -29,11 +33,13 @@ export interface ZadanieOvladaca extends Partial<Pick<MoznostiTlace, 'cssTemy' |
   readonly domena: string;
   /** cesta k registru portálov (JSON) / path to the portal registry */
   readonly register: string;
+  /** priečinok dávok „Dnes“ (`*.json`, `subory/`); bez neho len základné stránky / folder of daily batches */
+  readonly dnes?: string;
   /** priečinok spoločných súborov (zoznam pre bránu); predvolene site/assets / shared assets folder */
   readonly assetsPriecinok?: string;
 }
 
-export type VysledokOvladaca = { readonly ok: true; readonly subory: readonly string[] } | { readonly ok: false; readonly chyby: readonly ChybaTlace[] };
+export type VysledokOvladaca = { readonly ok: true; readonly subory: readonly string[]; readonly dni: readonly string[]; readonly upozornenia: readonly ChybaTlace[] } | { readonly ok: false; readonly chyby: readonly ChybaTlace[] };
 
 class ChybaVstupu extends Error {
   readonly subor: string;
@@ -70,6 +76,10 @@ async function json(koren: string, meno: string, povinny: boolean): Promise<unkn
     if (povinny) throw new ChybaVstupu(meno, 'input.fileMissing');
     return undefined;
   }
+  return precitajJson(meno, obsah);
+}
+
+function precitajJson(meno: string, obsah: Buffer): unknown {
   try {
     return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(obsah)) as unknown;
   } catch {
@@ -124,16 +134,70 @@ export async function nacitajVstup(koren: string): Promise<VstupTlace> {
 }
 
 /**
+ * Prečíta dávky „Dnes“: každý `*.json` v priečinku je `{ zaznamy, rozpis }`, spolu do stropu tlače, a overí ich naraz
+ * parseDnes(). Neplatný záznam sa vynechá a ohlási (dávka, miesto, kód); nečitateľná dávka či neznámy súbor je chyba.
+ * Obrázky `subory/<subor>.<typ>` sa čítajú až na požiadanie tlače, teda len pre vybrané publikované záznamy.
+ * Reads the daily batches, validated together by parseDnes(); images are only read when the printer asks for them.
+ */
+export async function nacitajDnes(koren: string): Promise<{ readonly dnes: VstupDnes; readonly upozornenia: readonly ChybaTlace[] }> {
+  const mena = (await readdir(koren).catch(() => [])).filter((meno) => meno !== 'subory').sort();
+  if (mena.length === 0) throw new ChybaVstupu('dnes', 'input.fileMissing');
+  const davky: { readonly meno: string; readonly zaznamy: readonly unknown[]; readonly rozpis: readonly unknown[] }[] = [];
+  let bajty = 0;
+  for (const meno of mena) {
+    if (!DAVKA.test(meno)) throw new ChybaVstupu(`dnes/${meno}`, 'input.sourceUnknown');
+    const obsah = await citaj(koren, meno, STROPY_DNES.tlac.bajty - bajty).catch((error: unknown) => {
+      throw error instanceof ChybaVstupu ? new ChybaVstupu(`dnes/${meno}`, error.kod) : error;
+    });
+    if (obsah === undefined) throw new ChybaVstupu(`dnes/${meno}`, 'input.fileMissing');
+    bajty += obsah.length;
+    const { zaznamy, rozpis, ...ine } = { ...(precitajJson(`dnes/${meno}`, obsah) as Record<string, unknown>) };
+    if (!Array.isArray(zaznamy) || !Array.isArray(rozpis) || Object.keys(ine).length > 0) throw new ChybaVstupu(`dnes/${meno}`, 'input.unreadable');
+    davky.push({ meno, zaznamy, rozpis });
+  }
+  const vysledok = parseDnes({ zaznamy: davky.flatMap(({ zaznamy }) => zaznamy), rozpis: davky.flatMap(({ rozpis }) => rozpis) }, { ucel: 'tlac', bajty });
+  /** Miesto v spojenom vstupe → dávka a miesto v nej. / A pointer into the merged input → the batch and its pointer. */
+  const povod = ({ path, code }: { readonly path: string; readonly code: string }): ChybaTlace => {
+    const [, pole, poradie = '', zvysok = ''] = /^\/(zaznamy|rozpis)\/(\d+)(.*)$/.exec(path) ?? [];
+    let index = Number(poradie);
+    for (const davka of pole === undefined ? [] : davky) {
+      const { length } = davka[pole as 'zaznamy' | 'rozpis'];
+      if (index < length) return { subor: `dnes/${davka.meno}`, path: `/${pole}/${index}${zvysok}`, code };
+      index -= length;
+    }
+    return { subor: 'dnes', path, code };
+  };
+  if (!vysledok.ok) throw new ChybaVstupu('dnes', vysledok.issues[0]?.code ?? 'input.unreadable');
+  const obrazok: VstupDnes['obrazok'] = async (subor) => {
+    if (!ID.test(subor)) return undefined;
+    for (const typ of TYPY_OBRAZKOV) {
+      const obsah = await citaj(koren, `subory/${subor}.${typ}`, LIMITY_TLACE.obrazok);
+      if (obsah !== undefined) return { typ, bajty: new Uint8Array(obsah) };
+    }
+    return undefined;
+  };
+  return { dnes: { data: vysledok.data, obrazok }, upozornenia: vysledok.issues.map(povod) };
+}
+
+/**
  * Vytlačí priečinok portálu do prázdneho výstupného priečinka. Pri chybe nezapíše nič.
  * Prints a portal folder into an empty output folder; writes nothing on any issue.
  */
 export async function spustiOvladac(zadanie: ZadanieOvladaca): Promise<VysledokOvladaca> {
   const chyba = (subor: string, code: string): VysledokOvladaca => ({ ok: false, chyby: [{ subor, path: '', code }] });
   if (!DATUM.test(zadanie.datum)) return chyba('zadanie', 'input.dateInvalid');
+  // Prázdna cesta by inak znamenala aktuálny priečinok. / An empty path would mean the current folder.
+  if (zadanie.dnes === '') return chyba('zadanie', 'input.folderMissing');
   let vstup: VstupTlace;
   let register: unknown;
+  let upozornenia: readonly ChybaTlace[] = [];
   try {
     vstup = await nacitajVstup(resolve(zadanie.vstup));
+    if (zadanie.dnes !== undefined) {
+      const nacitane = await nacitajDnes(resolve(zadanie.dnes));
+      vstup = { ...vstup, dnes: nacitane.dnes };
+      upozornenia = nacitane.upozornenia;
+    }
     const cestaRegistra = resolve(zadanie.register);
     register = await json(dirname(cestaRegistra), cestaRegistra.slice(dirname(cestaRegistra).length + 1), true);
   } catch (error) {
@@ -170,8 +234,11 @@ export async function spustiOvladac(zadanie: ZadanieOvladaca): Promise<VysledokO
     await writeFile(cesta, bajty, { flag: 'wx' });
     zapisane.push(kluc);
   }
-  return { ok: true, subory: zapisane };
+  return { ok: true, subory: zapisane, dni: vysledok.dni, upozornenia: [...upozornenia, ...vysledok.upozornenia] };
 }
+
+/** Toľko upozornení ovládač vypíše, ostatné len spočíta. / Warnings printed; the rest are only counted. */
+const VYPISANE_UPOZORNENIA = 50;
 
 /** Príkazový riadok. / Command line. */
 async function main(argv: readonly string[]): Promise<number> {
@@ -181,7 +248,7 @@ async function main(argv: readonly string[]): Promise<number> {
     return index === -1 ? predvolena : (volby[index + 1] ?? '');
   };
   if (!vstup || !vystup) {
-    console.error('Použitie / Usage: node packages/tlac/scripts/tlac.ts <vstup> <vystup> [--datum RRRR-MM-DD] [--domena prometeum.app] [--register portaly/register.json]');
+    console.error('Použitie / Usage: node packages/tlac/scripts/tlac.ts <vstup> <vystup> [--datum RRRR-MM-DD] [--domena prometeum.app] [--register portaly/register.json] [--dnes <priečinok>]');
     return 2;
   }
   const vysledok = await spustiOvladac({
@@ -190,12 +257,16 @@ async function main(argv: readonly string[]): Promise<number> {
     datum: volba('--datum', new Date().toISOString().slice(0, 10)),
     domena: volba('--domena', 'prometeum.app'),
     register: volba('--register', join(KOREN, 'portaly', 'register.json')),
+    ...(volby.includes('--dnes') && { dnes: volba('--dnes', '') }),
   });
   if (!vysledok.ok) {
     // Len súbor, miesto a kód – nikdy obsah vstupu. / File, pointer and code only, never input content.
     for (const { subor, path, code } of vysledok.chyby) console.error(`CHYBA: ${subor} ${path} ${code}`);
     return 1;
   }
+  for (const { subor, path, code } of vysledok.upozornenia.slice(0, VYPISANE_UPOZORNENIA)) console.error(`UPOZORNENIE: ${subor} ${path} ${code}`);
+  if (vysledok.upozornenia.length > VYPISANE_UPOZORNENIA) console.error(`UPOZORNENIE: … a ďalších ${vysledok.upozornenia.length - VYPISANE_UPOZORNENIA}. / And more.`);
+  if (volby.includes('--dnes')) console.log(`Dnes: ${vysledok.dni.length} dní${vysledok.dni.length === 0 ? '' : ` (${vysledok.dni[0]} – ${vysledok.dni.at(-1)})`}. / Days with variants.`);
   console.log(`OK – ${vysledok.subory.length} objektov. / Printed.`);
   return 0;
 }
