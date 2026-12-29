@@ -136,8 +136,9 @@ for (const f of workflows) await checkFile(f, checkWorkflow);
 await checkFile('.github/dependabot.yml', checkDependabot);
 await checkFile('.gitattributes', checkGitattributes);
 
-// 7) Verejný Worker z R2 len číta (ADR-0016, bod 8; T34) – poistka proti omylu, nie bezpečnostná hranica; čítač R2 má
-//    jediné použitie väzby a jedinú metódu; meno cache verejného Workera nepoužije iný balík (K1-N8).
+// 7) Verejný Worker R2 nemá, číta len cez službu CITAC (ADR-0016, bod 8; T34) – hranicu robí wrangler.jsonc z kroku 6,
+//    toto je poistka proti omylu; čítač R2 má jediné použitie väzby a jedinú metódu; meno cache verejného Workera
+//    nepoužije iný balík (K1-N8).
 const zdrojove = async (src) => {
   const subory = files.filter((x) => x.startsWith(src) && /\.[cm]?[jt]sx?$/.test(x));
   return Promise.all(subory.map(async (path) => ({ path, text: await readFile(join(root, path), 'utf8') })));

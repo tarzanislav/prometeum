@@ -1,4 +1,4 @@
-// T34 (ADR-0016, bod 8; P0-3): verejný Worker z R2 len číta – každé pravidlo scripts/len-citanie.mjs má prípad
+// T34 (ADR-0016, bod 8; P0-3): verejný Worker R2 nemá a číta len cez čítač – každé pravidlo scripts/len-citanie.mjs má prípad
 // „prejde“ aj „zlyhá“, dnešný kód prejde a check-policy.mjs nad dočasným repozitárom s podvrhnutým zápisom do R2 zlyhá.
 // T34: the public Worker only reads R2; every rule passes and fails, today's code passes, the wiring fails on a write.
 import assert from 'node:assert/strict';
@@ -25,25 +25,25 @@ const index = (text) => checkLenCitanie([{ path: VEREJNA_VSTUP, text }], BALIK);
 const iny = (text) => checkLenCitanie([{ path: 'packages/verejna/src/handler.ts', text }], BALIK);
 const podavanie = (text) => checkLenCitanie([{ path: VEREJNA_KES, text }], BALIK);
 
-describe('verejný Worker z R2 len číta / read-only R2 (T34)', () => {
+describe('verejný Worker číta len cez čítač / the public Worker reads through the reader (T34)', () => {
   it('dnešný kód prejde / today\'s code passes', async () => {
     const files = execFileSync('git', ['ls-files', 'packages/verejna/src'], { cwd: root, encoding: 'utf8' }).split('\n').filter(Boolean);
     const subory = await Promise.all(files.map(async (path) => ({ path, text: await readFile(join(root, path), 'utf8') })));
     assert.ok(subory.some((s) => s.path === VEREJNA_VSTUP));
     assert.deepEqual(checkLenCitanie(subory, BALIK), []);
-    assert.match(INDEX, /env\.ZVEREJNENE\.get\(kluc\)/);
+    assert.match(INDEX, /env\.CITAC\.get\(kluc\)/);
   });
 
-  it('väzba len ako env.ZVEREJNENE.get(…) vo vstupnom bode', () => {
-    const wrapper = 'env.ZVEREJNENE.get(kluc)';
+  it('služba len ako env.CITAC.get(…) vo vstupnom bode', () => {
+    const wrapper = 'env.CITAC.get(kluc)';
     for (const [podvrh, sprava] of [
-      ['env.ZVEREJNENE.put(kluc, "x")', /len ako env\.ZVEREJNENE\.get/],
-      ['env.ZVEREJNENE.delete(kluc)', /delete\(\) – zápis a mazanie len/],
-      ['env.ZVEREJNENE.list()', /list\(\)/],
-      ['env.ZVEREJNENE.createMultipartUpload(kluc)', /viacdielne nahrávanie/],
-      ['env["ZVEREJNENE"].get(kluc)', /env len ako/],
+      ['env.CITAC.put(kluc, "x")', /len ako env\.CITAC\.get/],
+      ['env.CITAC.delete(kluc)', /delete\(\) – zápis a mazanie len/],
+      ['env.CITAC.list()', /list\(\)/],
+      ['env.CITAC.createMultipartUpload(kluc)', /viacdielne nahrávanie/],
+      ['env["CITAC"].get(kluc)', /env len ako/],
       ['Object.values(env)[0].get(kluc)', /env len ako/],
-      ['(({ ZVEREJNENE }) => ZVEREJNENE.get(kluc))(env)', /len ako env\.ZVEREJNENE\.get/],
+      ['(({ CITAC }) => CITAC.get(kluc))(env)', /len ako env\.CITAC\.get/],
     ]) {
       const errors = index(replace(INDEX, wrapper, podvrh));
       assert.ok(errors.some((e) => sprava.test(e)), `${podvrh}: ${JSON.stringify(errors)}`);
@@ -56,9 +56,21 @@ describe('verejný Worker z R2 len číta / read-only R2 (T34)', () => {
     assert.ok(iny('export const f = (b) => b["list"]();').some((e) => /list\(\)/.test(e)));
   });
 
+  // Návrat väzby R2 do verejnej časti – v kóde aj v konfigurácii. / Bringing R2 back fails in the code and the config.
+  it('verejná časť nemá R2: väzba, typ ani r2_buckets sa nevrátia', () => {
+    for (const text of [
+      replace(INDEX, 'env.CITAC.get(kluc)', 'env.ZVEREJNENE.get(kluc)'), replace(INDEX, "Omit<Env, 'CITAC'> {", "Omit<Env, 'CITAC'> {\n  readonly ULOZISKO: R2Bucket;"),
+    ]) assert.ok(index(text).some((e) => /index\.ts: verejná časť nemá väzbu R2/.test(e)), JSON.stringify(index(text)));
+    assert.ok(iny('export const x = (e) => e.ZVEREJNENE;').some((e) => /verejná časť nemá väzbu R2/.test(e)));
+    const cfg = parseJsonc(VEREJNA_WRANGLER);
+    assert.equal(cfg.r2_buckets, undefined);
+    cfg.r2_buckets = [{ binding: 'ZVEREJNENE', bucket_name: 'prometeum-tlac', jurisdiction: 'eu' }];
+    assert.ok(checkWrangler(JSON.stringify(cfg), 'packages/verejna/wrangler.jsonc').some((e) => /väzbu R2 smie mať len čítač packages\/citac/.test(e)));
+  });
+
   it('mimo vstupného bodu ani väzba, ani env, ani list, viacdielne nahrávanie či tlač', () => {
     for (const [text, sprava] of [
-      ['export const x = (e) => e.ZVEREJNENE;', /len ako env\.ZVEREJNENE\.get/],
+      ['export const x = (e) => e.CITAC;', /len ako env\.CITAC\.get/],
       ['export function f(env) { return env; }', /env len ako/],
       ['export const f = (b) => b.list({ prefix: "" });', /list\(\)/],
       ['export const f = (b) => b.resumeMultipartUpload("k", "u");', /viacdielne nahrávanie/],
@@ -66,7 +78,7 @@ describe('verejný Worker z R2 len číta / read-only R2 (T34)', () => {
     ]) {
       assert.ok(iny(text).some((e) => sprava.test(e)), text);
     }
-    assert.deepEqual(iny('// env.ZVEREJNENE.put(k) v komentári\n/* ZVEREJNENE.list() */ export const a = 1;'), []);
+    assert.deepEqual(iny('// env.CITAC.put(k) v komentári\n/* CITAC.list() */ export const a = 1;'), []);
     assert.deepEqual(checkLenCitanie([{ path: 'packages/jadro/src/x.ts', text: 'env.ZVEREJNENE.put()' }], BALIK), []);
   });
 
@@ -168,21 +180,21 @@ describe('verejný Worker z R2 len číta / read-only R2 (T34)', () => {
     const vstup = parseJsonc(VEREJNA_WRANGLER);
     vstup.main = 'vstup.ts';
     assert.ok(checkWrangler(JSON.stringify(vstup), 'packages/verejna/wrangler.jsonc').some((e) => /main musí byť presne „src\/index\.ts“/.test(e)));
-    const vRetazcoch = index(replace(INDEX, 'export default', 'const a = "/*"; void env.ZVEREJNENE.put(kluc, "x"); const b = "*/";\nexport default'));
+    const vRetazcoch = index(replace(INDEX, 'export default', 'const a = "/*"; void env.CITAC.put(kluc, "x"); const b = "*/";\nexport default'));
     assert.ok(vRetazcoch.some((e) => /put\(\) – zápis a mazanie/.test(e)), JSON.stringify(vRetazcoch));
-    const globalne = iny("import * as w from 'cloudflare:workers';\nexport const f = (k) => w['e' + 'nv']['ZVEREJ' + 'NENE']['pu' + 't'](k, 'x');");
+    const globalne = iny("import * as w from 'cloudflare:workers';\nexport const f = (k) => w['e' + 'nv']['CIT' + 'AC']['pu' + 't'](k, 'x');");
     assert.ok(globalne.some((e) => /modul cloudflare:/.test(e)), JSON.stringify(globalne));
   });
 
   // Obchádzky 2. kola (R2-N1): regex po ++/-- či default s „/*“ v triede by lexer bral ako komentár a skryl zápis.
   it('obchádzky R2-N1: ++/[/*]/, --, default a escape v mene neskryjú zápis do R2', () => {
     for (const trik of ['export const n = ++/[/*]/.lastIndex;', 'export const n = --/[/*]/.lastIndex;', 'export default /[/*]/;']) {
-      const chyby = index(replace(INDEX, 'export default', `${trik}\nvoid env.ZVEREJNENE.put("k", "x"); /* */\nexport default`));
-      assert.ok(chyby.some((e) => /len ako env\.ZVEREJNENE\.get/.test(e)), `${trik}: ${JSON.stringify(chyby)}`);
+      const chyby = index(replace(INDEX, 'export default', `${trik}\nvoid env.CITAC.put("k", "x"); /* */\nexport default`));
+      assert.ok(chyby.some((e) => /len ako env\.CITAC\.get/.test(e)), `${trik}: ${JSON.stringify(chyby)}`);
     }
     // Rozvinuté meno nájde pravidlo väzby, ponechané escape pravidlo escape. / Both the unescaped name and the escape.
-    const chyby = index(replace(INDEX, 'env.ZVEREJNENE.get(kluc)', 'env.ZVEREJNEN\\u0045.put(kluc, "x")'));
-    assert.ok(chyby.some((e) => /len ako env\.ZVEREJNENE\.get/.test(e)) && chyby.some((e) => /escape/.test(e)), JSON.stringify(chyby));
+    const chyby = index(replace(INDEX, 'env.CITAC.get(kluc)', 'env.CITA\\u0043.put(kluc, "x")'));
+    assert.ok(chyby.some((e) => /len ako env\.CITAC\.get/.test(e)) && chyby.some((e) => /escape/.test(e)), JSON.stringify(chyby));
   });
 
   it('vo verejna/src ani laboratórium, dynamický import, globalThis[…] či escape (S2, L-I3)', () => {
@@ -220,7 +232,7 @@ describe('verejný Worker z R2 len číta / read-only R2 (T34)', () => {
         await mkdir(dirname(join(tmp, f)), { recursive: true });
         await copyFile(join(root, f), join(tmp, f));
       }
-      await writeFile(join(tmp, VEREJNA_VSTUP), replace(INDEX, 'env.ZVEREJNENE.get(kluc)', 'env.ZVEREJNENE.put(kluc, "podvrh")'));
+      await writeFile(join(tmp, VEREJNA_VSTUP), replace(INDEX, 'env.CITAC.get(kluc)', 'env.CITAC.put(kluc, "podvrh")'));
       git('init', '-q');
       git('add', '-A');
       // Jeden beh (audit S9): všetky chyby patria podvrhnutému súboru, teda zvyšok kópie prejde a zlyhanie spôsobil podvrh.
@@ -230,7 +242,7 @@ describe('verejný Worker z R2 len číta / read-only R2 (T34)', () => {
       const chyby = bad.stderr.split('\n').filter((riadok) => riadok.startsWith('- '));
       assert.ok(chyby.length > 0, bad.stderr);
       assert.ok(chyby.every((riadok) => riadok.startsWith(`- ${VEREJNA_VSTUP}: `)), bad.stderr);
-      assert.ok(chyby.some((riadok) => riadok.includes('väzba ZVEREJNENE len ako env.ZVEREJNENE.get')), bad.stderr);
+      assert.ok(chyby.some((riadok) => riadok.includes('služba CITAC len ako env.CITAC.get')), bad.stderr);
     } finally {
       await rm(tmp, { recursive: true, force: true });
     }

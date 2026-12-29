@@ -1,13 +1,14 @@
 // Vstup Workera Laboratória (ADR-0020, bod 5) – beží len lokálne vo workerd cez createTestHarness, nikdy sa nenasadzuje.
 // Produkčný vytvorWorker() z packages/verejna/src/index.ts s testovacím registrom (worker/register.json; produkčný
-// portaly/register.json ostáva „preparing“). Obal väzieb len tu, nie v produkčnom kóde: počíta operácie R2 (get podľa
-// druhu a kľúča) a na pokyn laboratória simuluje výpadok či oneskorenie R2 a výpadok ASSETS. Riadiaci hostiteľ
+// portaly/register.json ostáva „preparing“). Obal väzieb len tu, nie v produkčnom kóde: počíta volania čítača (jedno =
+// jedna operácia get v R2; podľa druhu a kľúča) a na pokyn laboratória simuluje výpadok či oneskorenie R2 – teda
+// výnimku alebo pomalú odpoveď služby CITAC – a výpadok ASSETS. Riadiaci hostiteľ
 // laboratorium.invalid (RFC 2606) má kľúč behu (premenná LAB_TOKEN, 32 náhodných bajtov v hex od poistky – nie je to
 // prihlasovací údaj, platí len pre tento lokálny proces): na výzvu /identita?vyzva=… odpovie HMAC-SHA-256(kľúč, výzva)
 // (Web Crypto) – tak poistka overí, že hovorí s workerd, ktorý sama spustila, bez toho, aby kľúč poslala; ostatné
 // riadiace cesty prijme len s hlavičkou s kľúčom behu.
-// Laboratory Worker entry, local only: the production factory with a test registry; counts R2 reads and injects
-// R2/ASSETS faults on request. The control host answers the identity challenge with an HMAC of the per-run key and
+// Laboratory Worker entry, local only: the production factory with a test registry; counts calls of the R2 reader (one
+// call is one R2 read) and injects R2/ASSETS faults on request. The control host answers the identity challenge with an HMAC of the per-run key and
 // accepts other control requests only with the key header.
 import register from './register.json' with { type: 'json' };
 import { vytvorWorker } from '../../verejna/src/index.ts';
@@ -19,8 +20,8 @@ const worker = vytvorWorker(register);
 const nastavenie = { vypadokR2: false, oneskorenieR2Ms: 0, vypadokAssets: false };
 const pocty = { get: 0, manifest: 0, objekty: 0, chyby: 0, kluce: new Map() };
 
-/** Obal väzby R2 len s get – počíta a na pokyn spomalí či zlyhá. / A counting, fault-injecting R2 wrapper. */
-function obalR2(env) {
+/** Obal služby CITAC – počíta a na pokyn spomalí či zlyhá. / A counting, fault-injecting wrapper of the reader. */
+function obalCitaca(env) {
   return {
     async get(kluc) {
       pocty.get += 1;
@@ -32,7 +33,7 @@ function obalR2(env) {
         pocty.chyby += 1;
         throw new Error('laboratorium: R2 vypadok');
       }
-      return env.ZVEREJNENE.get(kluc);
+      return env.CITAC.get(kluc);
     },
   };
 }
@@ -92,7 +93,7 @@ export default {
       if (!jeKlucBehu(request.headers.get(HLAVICKA), env.LAB_TOKEN)) return new Response(null, { status: 403 });
       return riadenie(url);
     }
-    const obalene = { ...env, ZVEREJNENE: obalR2(env), ASSETS: nastavenie.vypadokAssets ? zlyhaneAssets : env.ASSETS };
+    const obalene = { ...env, CITAC: obalCitaca(env), ASSETS: nastavenie.vypadokAssets ? zlyhaneAssets : env.ASSETS };
     return worker.fetch(request, obalene, ctx);
   },
 };

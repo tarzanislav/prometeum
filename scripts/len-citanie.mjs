@@ -1,11 +1,11 @@
-// NIE JE TO BEZPEČNOSTNÁ HRANICA. Kontrola chráni pred omylom, zámerný zápis nezastaví: väzba R2 stále vie zapisovať
-// a meno poskladané za behu (premenná, `join`, `Reflect.ownKeys`) zo zdroja nevyčíta. Zámer má zastaviť revízia R3;
-// skutočné len-čítanie (verejný Worker bez väzby so zápisom) musí byť hotové v M1-6 pred prvým zápisom do R2
-// (ADR-0016, bod 8). Zelený výsledok teda neznamená „verejný Worker nevie zapisovať“.
+// NIE JE TO BEZPEČNOSTNÁ HRANICA. Tú robí platforma: verejný Worker nemá väzbu na úložisko a číta cez Worker-čítač s jedinou
+// metódou get (ADR-0016, bod 8); že väzbu R2 nikto iný nedostane, stráži zoznam vo scripts/retazec.mjs. Kontrola kódu
+// chráni pred omylom: meno poskladané za behu (premenná, `join`, `Reflect.ownKeys`) zo zdroja nevyčíta, zámer má
+// zastaviť revízia R3.
 //
-// Verejný Worker z R2 len číta (ADR-0016, bod 8; P0-3; T34; K3-N9) – čisté funkcie pre scripts/check-policy.mjs:
-// - väzba ZVEREJNENE len v src/index.ts a len ako env.ZVEREJNENE.get(…); `env` odtiaľ inak neodíde než po poliach
-//   ASSETS, PLATFORM_DOMAIN a ZVEREJNENE.get; obsluha je len fetch(request, env, ctx) a `arguments` nikde;
+// Verejný Worker (ADR-0016, bod 8; P0-3; T34; K3-N9) – čisté funkcie pre scripts/check-policy.mjs:
+// - väzba R2 nikde; služba CITAC len v src/index.ts a len ako env.CITAC.get(…); `env` odtiaľ inak neodíde než po poliach
+//   ASSETS, PLATFORM_DOMAIN a CITAC.get; obsluha je len fetch(request, env, ctx) a `arguments` nikde;
 // - index.ts vyváža len vytvorWorker a predvolené vytvorWorker(registerData) – iný či opätovný vývoz by dostal väzby;
 // - put a delete v žiadnom súbore okrem src/podavanie.ts, kde patria Cache API a pamäti izolátu (vymenované mená);
 // - importy len zo src/, z portaly/register.json (index.ts) a z balíkov @prometeum okrem tlače a laboratória;
@@ -15,9 +15,10 @@
 // Worker tej istej zóny by mu ho mohol podstrčiť.
 // Čítač R2 (packages/citac) má prísnejšie pravidlá: jediný súbor, jediné použitie väzby a dve metódy (checkCitac).
 // Zmena tohto súboru je trieda R3.
-// NOT A SECURITY BOUNDARY: guards against mistakes only. The public Worker only reads R2: the binding appears only as
-// env.ZVEREJNENE.get(…) in src/index.ts, put/delete only on the Cache API and in-memory maps in src/podavanie.ts,
-// imports stay inside src/, and only the public Worker may use its Cache API name. Real read-only access comes in M1-6.
+// NOT A SECURITY BOUNDARY: the platform is – the public Worker has no storage binding and reads through the reader Worker
+// (the allow-list is in scripts/retazec.mjs). These source rules guard against mistakes: no R2 in the public Worker, the
+// service only as env.CITAC.get(…) in src/index.ts, put/delete only on the Cache API and in-memory maps, imports stay
+// inside src/, and only the public Worker may use its Cache API name.
 import { posix } from 'node:path';
 import { bezKomentarov, spojRetazce, tokeny } from './lexer.mjs';
 
@@ -46,6 +47,8 @@ const ZAPIS = new Map([
 ]);
 // Metódy R2 v hranatých zátvorkách (aj poskladané z konštánt) nikde. / R2 methods as computed keys – nowhere.
 const METODY_R2 = new Set(['put', 'delete', 'list', 'createMultipartUpload', 'resumeMultipartUpload', 'uploadPart']);
+// Služba čítača vo vstupnom bode: volanie a dve miesta v type väzieb. / The reader service: its call and its type.
+const TVARY_SLUZBY = [['env.', '.get('], ["Omit<Env, '", "'>"], ['readonly ', ': CitacR2;']];
 // Ďalšie obsluhy udalostí Workera tiež dostanú väzby. / Other Worker handlers would receive the bindings too.
 const OBSLUHY = new Set(['scheduled', 'queue', 'email', 'tail', 'tailStream', 'trace']);
 
@@ -127,15 +130,16 @@ export function checkLenCitanie(subory, balik) {
     }
     for (const popis of pravidlaTokenov(path, zoznam)) chyby.push(`${path}: ${popis} (ADR-0016, bod 8)`);
     if (ESCAPE[0].test(sEscape)) chyby.push(`${path}: ${ESCAPE[1]} (ADR-0016, bod 8)`);
-    for (const m of kod.matchAll(/ZVEREJNENE/g)) {
-      const ok = vstup && kod.startsWith('env.ZVEREJNENE.get(', m.index - 4);
-      if (!ok) chyby.push(`${path}: väzba ZVEREJNENE len ako env.ZVEREJNENE.get(…) v src/index.ts (ADR-0016, bod 8)`);
+    if (/ZVEREJNENE|\bR2Bucket\b/.test(kod)) chyby.push(`${path}: verejná časť nemá väzbu R2 – číta len cez službu CITAC (ADR-0016, bod 8)`);
+    for (const m of kod.matchAll(/\bCITAC\b/g)) {
+      const ok = vstup && TVARY_SLUZBY.some(([pred, po]) => kod.startsWith(`${pred}CITAC${po}`, m.index - pred.length));
+      if (!ok) chyby.push(`${path}: služba CITAC len ako env.CITAC.get(…) v src/index.ts (ADR-0016, bod 8)`);
     }
     for (const m of kod.matchAll(/\benv\b/g)) {
       const zvysok = kod.slice(m.index);
       const parameter = /\(\s*request\s*,\s*$/.test(kod.slice(Math.max(0, m.index - 40), m.index)) && /^env\s*,\s*ctx\s*\)/.test(zvysok);
-      const pole = /^env\.(?:ASSETS|PLATFORM_DOMAIN)\b/.test(zvysok) || zvysok.startsWith('env.ZVEREJNENE.get(');
-      if (!vstup || !(parameter || pole)) chyby.push(`${path}: env len ako env.ASSETS, env.PLATFORM_DOMAIN či env.ZVEREJNENE.get(…) v src/index.ts (ADR-0016, bod 8)`);
+      const pole = /^env\.(?:ASSETS|PLATFORM_DOMAIN)\b/.test(zvysok) || zvysok.startsWith('env.CITAC.get(');
+      if (!vstup || !(parameter || pole)) chyby.push(`${path}: env len ako env.ASSETS, env.PLATFORM_DOMAIN či env.CITAC.get(…) v src/index.ts (ADR-0016, bod 8)`);
     }
   }
   for (const pole of ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies']) {

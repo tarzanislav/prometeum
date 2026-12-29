@@ -47,13 +47,16 @@ describe('dokumentácia / documentation (S11)', () => {
     for (const vzor of [/\b[0-9a-f]{32}\b/i, /[\w.+-]+@[\w-]+\.[a-z]{2,}/i]) assert.doesNotMatch(text, vzor);
   });
 
-  it('popis verejného Workera nepopiera väzbu R2 / the description matches the R2 binding', async () => {
-    const { description } = JSON.parse(await citaj('packages/verejna/package.json'));
-    const { r2_buckets: r2 } = parseJsonc(await citaj('packages/verejna/wrangler.jsonc'));
-    assert.ok(r2.length > 0);
-    assert.doesNotMatch(description, /no storage/i);
-    assert.match(description, /R2/);
-    // Väzba R2 vie zapisovať – README sľubuje „nemení“ (kód), nie „nemôže“ (konštrukcia) (Strážca I2).
+  it('popis Workerov sedí s väzbami: R2 má len čítač / the descriptions match the bindings', async () => {
+    const popis = async (balik) => JSON.parse(await citaj(`packages/${balik}/package.json`)).description;
+    const vazby = async (balik) => parseJsonc(await citaj(`packages/${balik}/wrangler.jsonc`));
+    const [verejna, citac] = await Promise.all([vazby('verejna'), vazby('citac')]);
+    assert.equal(verejna.r2_buckets, undefined);
+    assert.deepEqual(verejna.services.map(({ service }) => service), [citac.name]);
+    assert.match(await popis('verejna'), /R2 through the reader Worker \(packages\/citac\); no storage binding/);
+    assert.equal(citac.r2_buckets.length, 1);
+    assert.match(await popis('citac'), /the only Worker with the R2 binding/);
+    // Verejný Worker sa dá nasadiť s inou konfiguráciou – README sľubuje „nemení“, nie „nemôže“ (Strážca I2).
     const [en, sk] = await Promise.all([citaj('README.md'), citaj('README.sk.md')]);
     assert.match(en, /public site does not change content/);
     assert.doesNotMatch(en, /cannot change content/);
