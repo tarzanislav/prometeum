@@ -31,6 +31,7 @@ import type {
   ColumnSection,
   ColumnsSection,
   ContactSection,
+  DailySection,
   Fact,
   FactsSection,
   FeatureSection,
@@ -157,6 +158,13 @@ const uvod = define<IntroSection>({
 });
 
 const pasDnes = define<TodaySection>({
+  fields: ['zdroje'],
+  parse(f) {
+    return { zdroje: f.need('zdroje', options(DAILY_SOURCES, 1, PAGE_LIMITS.stripSources)) };
+  },
+});
+
+const dnes = define<DailySection>({
   fields: ['zdroje'],
   parse(f) {
     return { zdroje: f.need('zdroje', options(DAILY_SOURCES, 1, DAILY_SOURCES.length)) };
@@ -452,6 +460,7 @@ const kviz = define<QuizSection>({
 export const SECTIONS: Registry = Object.freeze({
   uvod,
   'pas-dnes': pasDnes,
+  dnes,
   mriezka,
   zoznam,
   zvyraznene,

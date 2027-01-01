@@ -66,6 +66,7 @@ export type {
   ColumnsSection,
   Contact,
   ContactSection,
+  DailySection,
   Fact,
   FactsSection,
   FeatureSection,

@@ -3,16 +3,18 @@
 // Rendering completeness: every section type and variant of the model has an entry in the rendering tables.
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { DENNE_BLOKY } from '../src/portal/dnes.ts';
 import { VRCH_KARTY } from '../src/portal/karty.ts';
 import { FAKTY } from '../src/portal/obsahove-sekcie.ts';
 import { KROKY, MEDZERY_MRIEZKY, ROZVRHNUTIA, TABULKY as TABULKY_VARIANTY, UVODY, VYKRESLENIE, ZOZNAMY, ZVYRAZNENIA } from '../src/portal/sekcie.ts';
 import {
-  FACTS_VARIANTS, FEATURE_VARIANTS, GRID_CARDS, GRID_GAPS, GRID_LAYOUTS, INTRO_VARIANTS, LIST_VARIANTS, SECTION_TYPES, STEPS_VARIANTS, TABLE_VARIANTS,
+  DAILY_SOURCES, FACTS_VARIANTS, FEATURE_VARIANTS, GRID_CARDS, GRID_GAPS, GRID_LAYOUTS, INTRO_VARIANTS, LIST_VARIANTS, SECTION_TYPES, STEPS_VARIANTS, TABLE_VARIANTS,
 } from '../src/stranky/model.ts';
 import type { SectionType, StepsVariant } from '../src/stranky/model.ts';
 
 const TABULKY: readonly (readonly [string, object, readonly string[]])[] = [
-  ['typy sekcií', VYKRESLENIE, SECTION_TYPES.filter((typ) => typ !== 'pas-dnes')],
+  ['typy sekcií', VYKRESLENIE, SECTION_TYPES],
+  ['denné zdroje', DENNE_BLOKY, DAILY_SOURCES],
   ['uvod', UVODY, INTRO_VARIANTS],
   ['mriezka – karta', VRCH_KARTY, GRID_CARDS],
   ['mriezka – rozvrhnutie', ROZVRHNUTIA, GRID_LAYOUTS],
@@ -36,7 +38,7 @@ describe('tabuľky vykreslenia / rendering tables', () => {
 // Kontrola typov: neúplná tabuľka musí zlyhať pri `pnpm run typecheck`. / An incomplete table must fail type checking.
 const { text: _text, ...bezTextu } = VYKRESLENIE;
 // @ts-expect-error – chýba vykreslenie typu `text` / the renderer of `text` is missing
-bezTextu satisfies Readonly<Record<Exclude<SectionType, 'pas-dnes'>, unknown>>;
+bezTextu satisfies Readonly<Record<SectionType, unknown>>;
 const { rebricek: _rebricek, ...bezRebricka } = KROKY;
 // @ts-expect-error – chýba variant `rebricek` / the variant `rebricek` is missing
 bezRebricka satisfies Readonly<Record<StepsVariant, unknown>>;
