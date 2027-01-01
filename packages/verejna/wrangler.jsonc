@@ -1,9 +1,10 @@
 // Verejný Worker „prometeum-verejna“ (M1-4, ADR-0013; krok 3 ADR-0016): subdomény *.prometeum.app – presmerovanie
 // www, portály z registra (portaly/register.json, pribalený k Workeru) – „preparing“ ako zástupná stránka,
-// „published“ z tlače v R2 – a všeobecná 404. Bránu prometeum.app podáva statický Worker z koreňového wrangler.jsonc.
-// Jediná väzba na úložisko je ZVEREJNENE (R2 prometeum-tlac, EU) a kód z nej len číta (get v src/index.ts, ADR-0016
-// bod 8). Bez Workers Cache (kľúč nepozná hostiteľa). Zmena tohto súboru je trieda R3.
-// Public Worker for *.prometeum.app; the apex stays static. One read-only R2 binding, no Workers Cache. Risk class R3.
+// „published“ z tlače – a všeobecná 404. Bránu prometeum.app podáva statický Worker z koreňového wrangler.jsonc.
+// Žiadna väzba na úložisko: vytlačené portály číta cez službu CITAC (Worker prometeum-citac, jediná metóda get), takže
+// nedrží nič, čím sa dá zapisovať (ADR-0016, bod 8). Bez Workers Cache (kľúč nepozná hostiteľa). Trieda R3.
+// Public Worker for *.prometeum.app; the apex stays static. No storage binding: printed portals come from the reader
+// Worker over a service binding. No Workers Cache. Risk class R3.
 // Po zmene väzieb či premenných znova vygeneruj typy (pozri CLAUDE.md, kap. 6).
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
@@ -23,9 +24,9 @@
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "404-page"
   },
-  // Vytlačené portály (ADR-0016): súkromný bucket v EÚ; kód z neho len číta. Vlastník ho vytvorí vopred (Wrangler by
-  // chýbajúci bucket pri nasadení vytvoril sám). / Printed portals: a private EU bucket, read-only in code.
-  "r2_buckets": [{ "binding": "ZVEREJNENE", "bucket_name": "prometeum-tlac", "jurisdiction": "eu" }],
+  // Vytlačené portály (ADR-0016) cez čítač; musí byť nasadený skôr (docs/prevadzka/zona.md, kap. 2).
+  // Printed portals through the reader Worker, which must be deployed first.
+  "services": [{ "binding": "CITAC", "service": "prometeum-citac" }],
   // Strop CPU na požiadavku (P0-11); platí len vo Workers Paid – vlastník ho kúpi pred zlúčením (ADR-0017).
   "limits": { "cpu_ms": 50 },
   // Workers Logs (OWASP A09): ukladajú sa hlásenia kódu (console.error – len kódy chýb, bez adries a obsahu). Záznam

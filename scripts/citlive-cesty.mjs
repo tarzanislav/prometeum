@@ -17,6 +17,7 @@ export const SKUPINY = Object.freeze([
   ['závislosti a pnpm', /(?:^|\/)(?:package\.json|pnpm-[^/]*|\.?pnpmfile[^/]*|\.npmrc)$/],
   ['konfigurácie', /(?:^|\/)(?:tsconfig[^/]*\.json|wrangler\.[^/]*|\.gitattributes|\.gitignore|\.editorconfig|worker-configuration\.d\.ts)$/],
   ['pravidlá', /^(?:CLAUDE\.md|SECURITY\.md|docs\/(?:adr|prevadzka)\/)/],
+  ['čítač R2', /^packages\/citac\/src\//],
   ['hlavičky a portály', /^(?:site\/(?:_|\.)|portaly\/)/],
 ]);
 const NAJVIAC = 40;

@@ -1,0 +1,14 @@
+{
+  "name": "@prometeum/citac",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Prometeum reader Worker: the only Worker with the R2 binding of the printed portals. No address, no writes, no listing – a single get(key) for the public Worker over a service binding.",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "dependencies": {
+    "@prometeum/jadro": "workspace:*"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json"
+  }
+}

@@ -433,7 +433,7 @@ describe('routeRequest()', () => {
   it('serves shared files on every subdomain, without traversal', () => {
     for (const host of ['kniznica.prometeum.app', 'neznamy.prometeum.app', 'sprava.prometeum.app']) {
       assert.equal(kind(host, '/favicon.svg'), 'shared', host);
-      assert.equal(kind(host, '/assets/pripravujeme.17618b48be397c0c.css'), 'shared', host);
+      assert.equal(kind(host, '/assets/pripravujeme.8cd65e44aa038371.css'), 'shared', host);
       assert.equal(kind(host, '/assets/font-1.v2.woff2'), 'shared', host);
     }
     const blocked = ['/assets/', '/assets/x', '/assets/.css', '/assets/a..css', '/assets/../index.html', '/assets/%2e%2e/index.html', '/assets/a/b.css', '/assets/A.css', '/assets/a.css/', '/favicon.svg/', '/favicon.ico', '/site/assets/x.css'];

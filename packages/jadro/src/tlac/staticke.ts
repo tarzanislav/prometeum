@@ -246,6 +246,37 @@ export function checkStaticHtml(rel: string, html: string, assets?: ReadonlySet<
   return [...errors];
 }
 
+// Mená zátvoriek v HTML; číselné odkazy sa dekódujú zvlášť. / Named bracket references.
+const BRACKET_NAMES: ReadonlyMap<string, string> = new Map([
+  ['lsqb', '['], ['lbrack', '['], ['rsqb', ']'], ['rbrack', ']'], ['lcub', '{'], ['lbrace', '{'], ['rcub', '}'], ['rbrace', '}'],
+]);
+/** Text tak, ako ho uvidí čitateľ: dekódované odkazy na znaky a NFKC („［“ → „[“). / Text as a reader sees it. */
+function visibleText(text: string): string {
+  return text
+    .replace(/&#(?:x([0-9a-f]+)|([0-9]+));?/gi, (_, hex: string | undefined, decimal: string | undefined) => {
+      const code = hex === undefined ? Number(decimal) : Number.parseInt(hex, 16);
+      return code <= 0x10ffff ? String.fromCodePoint(code) : '\uFFFD';
+    })
+    .replace(/&([a-z]{4,6});/g, (whole, name: string) => BRACKET_NAMES.get(name) ?? whole)
+    .normalize('NFKC');
+}
+// Zátvorky okrem okrúhlych; „ a ‚ sú v Unicode tiež otváracia interpunkcia. / Brackets except (), without „ and ‚.
+const PLACEHOLDER = /(?![()„‚])\p{Ps}[^\p{Ps}\p{Pe}\n]{0,80}(?:(?!\))\p{Pe})?|(?!\))\p{Pe}/gu;
+// Údaje vlastníka zapísané veľkými písmenami aj bez zátvoriek. / The owner's items in capitals, even without brackets.
+const OWNER_WORDS = /PREVÁDZKOVATEĽ|LEHOTA|KONTAKTNÝ E-MAIL|ZODPOVEDNÝ ZA SÚHLASY/g;
+
+/**
+ * Zástupný text (napr. „[PREVÁDZKOVATEĽ]“), ktorý má pred zverejnením nahradiť údaj vlastníka. Chybou je každá
+ * zátvorka okrem okrúhlej, aj osamotená, zapísaná entitou či v inej podobe, a meno údaja veľkými písmenami –
+ * v súboroch site/ (okrem assets/) nemajú čo robiť.
+ * A placeholder must never be published; any bracket but the round one and the item names in capitals are errors.
+ */
+export function checkPlaceholders(rel: string, text: string): string[] {
+  const visible = visibleText(text);
+  const found = new Set([...(visible.match(PLACEHOLDER) ?? []), ...(visible.replace(PLACEHOLDER, ' ').match(OWNER_WORDS) ?? [])]);
+  return [...found].map((item) => `${rel}: zástupný text ${item} – pred zverejnením ho nahraď skutočným údajom`);
+}
+
 function titleText(tokens: readonly HtmlToken[], index: number): boolean {
   const text = tokens[index + 1];
   const close = tokens[index + 2];

@@ -1,10 +1,12 @@
 // Lokálny cieľ Laboratória (ADR-0020, bod 5): skutočný verejný Worker s produkčnou konfiguráciou
 // (packages/verejna/wrangler.jsonc – väzby, assets, run_worker_first, Cache API) vo workerd cez createTestHarness,
-// so vstupom worker/vstup.mjs (testovací register, obal R2 s počítadlom a poruchami). R2 (Miniflare) naplní tlač
+// so vstupom worker/vstup.mjs (testovací register, obal čítača s počítadlom a poruchami), a za ním skutočný čítač
+// packages/citac so svojou produkčnou konfiguráciou – jediný s väzbou R2. R2 (Miniflare) naplní tlač
 // ukážky ukazky/kniznica a testovacieho portálu galeria – v pamäti, bez dočasných súborov – plus kópie pre izolované
 // scenáre a zámerne pokazené manifesty (T22). workerd spúšťa a overuje len poistka (spustiWorkerd, zostavWorkera);
 // všetka sieť ide cez ňu. Bez siete von, bez tokenov.
-// The local target: the real public Worker in workerd with the production config, R2 filled by the printer in memory.
+// The local target: the real public Worker and the real R2 reader in workerd with their production configs, R2 filled
+// by the printer in memory.
 import { createHash } from 'node:crypto';
 import { readFile, readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -84,19 +86,24 @@ interface R2Zapis {
 const sha256 = (bajty: Uint8Array): string => createHash('sha256').update(bajty).digest('hex');
 const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text);
 
-/** Produkčná konfigurácia verejného Workera, prečítaná čítačom politiky (ADR-0018). / The production config. */
-async function produkcnaKonfiguracia(): Promise<Record<string, unknown>> {
+/** Produkčná konfigurácia Workera, prečítaná čítačom politiky (ADR-0018). / A Worker's production config. */
+async function produkcnaKonfiguracia(balik: 'verejna' | 'citac'): Promise<Record<string, unknown>> {
   const { parseJsonc } = (await import(String(new URL('../../../scripts/retazec.mjs', import.meta.url)))) as { parseJsonc(text: string): unknown };
-  const { $schema: _schema, ...konfiguracia } = parseJsonc(await readFile(join(KOREN, 'packages/verejna/wrangler.jsonc'), 'utf8')) as Record<string, unknown>;
+  const { $schema: _schema, ...konfiguracia } = parseJsonc(await readFile(join(KOREN, `packages/${balik}/wrangler.jsonc`), 'utf8')) as Record<string, unknown>;
   return konfiguracia;
 }
 
 /**
- * Konfigurácia workerd pre poistku: produkčná konfigurácia verejného Workera s iným vstupom (main). Koreň je priečinok
- * laboratória (rovnaká hĺbka ako verejna – relatívne cesty konfigurácie platia bez zmeny). / Config for the guard.
+ * Konfigurácia workerd pre poistku: produkčná konfigurácia verejného Workera s iným vstupom (main) a produkčný čítač R2.
+ * Koreň je priečinok laboratória (rovnaká hĺbka ako verejna – relatívne cesty konfigurácie platia bez zmeny).
+ * Config for the guard: the public Worker with another entry point, and the production reader behind it.
  */
 export async function konfiguraciaWorkerd(main: string): Promise<KonfiguraciaWorkerd> {
-  return { koren: BALIK, konfiguracia: { ...(await produkcnaKonfiguracia()), main } };
+  return {
+    koren: BALIK,
+    konfiguracia: { ...(await produkcnaKonfiguracia('verejna')), main },
+    sluzba: { ...(await produkcnaKonfiguracia('citac')), main: '../citac/src/index.ts' },
+  };
 }
 
 /** Register laboratória (worker/register.json). / The Laboratory registry. */
@@ -256,7 +263,7 @@ export async function spustiProstredie(): Promise<Prostredie> {
   const workerd = await spustiWorkerd(await konfiguraciaWorkerd('worker/vstup.mjs'));
   const { ciel } = workerd;
   try {
-    const env = (await workerd.prostredie()) as { ZVEREJNENE: R2Zapis };
+    const env = (await workerd.prostredie('prometeum-citac')) as { ZVEREJNENE: R2Zapis };
     // Manifesty až po objektoch (ako tlač v M1-6). / Manifests after objects, as the real print does.
     const poradie = [...obsah.objekty.keys()].sort((a, b) => Number(a.endsWith('/manifest.json')) - Number(b.endsWith('/manifest.json')));
     for (const kluc of poradie) await env.ZVEREJNENE.put(kluc, obsah.objekty.get(kluc) as Uint8Array);
@@ -311,7 +318,9 @@ export interface VelkostBalika {
  */
 export async function velkostBalika(): Promise<VelkostBalika> {
   const zaciatok = Date.now() - 1000;
-  return zostavWorkera(await konfiguraciaWorkerd('../verejna/src/index.ts'), async () => {
+  // Len verejný Worker: s čítačom by v priečinku pribudol druhý index.js. / Without the reader, whose bundle is another one.
+  const { sluzba: _sluzba, ...lenVerejna } = await konfiguraciaWorkerd('../verejna/src/index.ts');
+  return zostavWorkera(lenVerejna, async () => {
     const tmp = join(BALIK, '.wrangler/tmp');
     let najdeny: Buffer | null = null;
     for (const priecinok of await readdir(tmp)) {

@@ -23,7 +23,7 @@ Analýza v3 (kap. 5) navrhla trvalé Laboratórium, rešerš R4 katalóg T01 –
 
 **4. Nástroje – tri kruhy.** *Kruh 1:* generátor s otvorenou slučkou (pevná frekvencia, latencia od naplánovaného času – bez „coordinated omission“, strop súbežnosti, histogram s krokom 1 %), poistka, T09, model nákladov. *Kruh 2:* Node.js (`node:http`, `node:net`, `/proc`), workerd/Miniflare cez `createTestHarness` z Wranglera, ktorý už máme. *Kruh 3 len mimo repozitára:* `oha`, `autocannon` na kalibráciu, `zizmor`. Bežné nástroje nepošlú naše vstupy, nemerajú v jednotkách faktúry a pridali by závislosti.
 
-**5. Cieľ lokálne.** Produkčný `packages/verejna/wrangler.jsonc` (väzby, assets, `run_worker_first`, Cache API) so vstupom `worker/vstup.mjs`: produkčný `vytvorWorker()` s testovacím registrom (`worker/register.json`; produkčný ostáva `preparing`) a obalom väzieb – počítadlo `get` R2 podľa kľúča, výpadok a oneskorenie R2, výpadok `ASSETS`, riadiaci hostiteľ `laboratorium.invalid` s kľúčom behu (výzva identity HMAC cez Web Crypto, riadenie len s hlavičkou kľúča). R2 (Miniflare) naplní tlač `ukazky/kniznica` a testovacieho portálu v pamäti, kópie pre izolované scenáre a zámerne pokazené manifesty. Produkčný kód sa kvôli laboratóriu nemení.
+**5. Cieľ lokálne.** Produkčný `packages/verejna/wrangler.jsonc` (väzby, assets, `run_worker_first`, Cache API) so vstupom `worker/vstup.mjs`: produkčný `vytvorWorker()` s testovacím registrom (`worker/register.json`; produkčný ostáva `preparing`) a obalom väzieb – počítadlo volaní čítača (jedno volanie = jeden `get` v R2) podľa kľúča, výpadok a oneskorenie R2 ako výnimka či pomalá odpoveď služby `CITAC`, výpadok `ASSETS`, riadiaci hostiteľ `laboratorium.invalid` s kľúčom behu (výzva identity HMAC cez Web Crypto, riadenie len s hlavičkou kľúča). R2 (Miniflare) naplní tlač `ukazky/kniznica` a testovacieho portálu v pamäti, kópie pre izolované scenáre a zámerne pokazené manifesty. Za ním beží skutočný čítač `packages/citac` so svojou produkčnou konfiguráciou – jediný s väzbou R2; kľúč behu nedostane (ADR-0016, spresnenie bodov 1 a 8). CPU a pamäť zahŕňajú oba Workery, lokálne bežia v jednom procese. Produkčný kód sa kvôli laboratóriu nemení.
 
 **6. Metriky a kritériá.**
 - **CPU** = Δ času na procesore všetkých vlákien procesu workerd s naším izolátom (`/proc/<pid>/task/*/schedstat`; proces nájde pevná práca vo Workeri, vstupný proces Miniflare sa zaznamená zvlášť) / počet odpovedí. Obsahuje aj parsovanie HTTP, vstup Miniflare a simuláciu R2 a Cache API a workerd limity CPU nevynucuje – číslo je **relatívne**. Kalibrácia T00 (prázdna požiadavka cez ten istý zásobník): **CPU Workera ≈ scenár − T00** (horná hranica produkcie), **index = scenár / T00** (rýchlosť stroja sa vykráti). `process.cpuUsage()` meria len generátor.
@@ -44,6 +44,19 @@ Analýza v3 (kap. 5) navrhla trvalé Laboratórium, rešerš R4 katalóg T01 –
 | neskôr | T05, T08, T10 – T12, T14, T17, T18, T23 – T33; T19 a T34 kontroluje `check-policy` (ADR-0018) | | |
 
 **8. CI a vydania.** Rýchla sada (`packages/laboratorium/test/`) beží v `pnpm run test` pri každom PR, ≤ 60 s, a stráži aj veľkosť balíka Workera. Záťaž `pnpm --filter @prometeum/laboratorium run lab` týždenne a pred vydaním; výsledok JSON je artefakt CI, v repozitári je len `zaklad.json` (veľkosť balíka, indexy CPU T01 – T04, informatívne latencie). Zhoršenie indexu CPU či veľkosti balíka o **> 10 %** = chyba; základ aj prah mení len PR so Strážcom (`--navrh-zakladu` vypíše návrh). Skript `lab` pribudol do `ALLOWED_SCRIPTS` v `scripts/check-policy.mjs` – ako `generuj` (ADR-0012) ho pnpm ani npm samy nespustia (nie je to skript životného cyklu), spustí ho len človek alebo CI menom. Živé testy nikdy automaticky.
+
+*Porovnanie so základom* platí len s nastavením, akým základ vznikol (`--trvanie 45 --rychlost 150 --subeznost 128`), a bez iných úloh na stroji; iný beh je len informatívny. Prekročenie prahu v jednom behu sa potvrdzuje priemerom troch, rovnako ako vznikol základ.
+
+*Meranie 22. 12. 2026* (po jednom behu s týmto nastavením, oproti základu zo 4. 12.):
+
+| | bez čítača R2 | s čítačom R2 |
+|---|---|---|
+| T01 | +9,4 % | +11,7 % |
+| T02 | +3,6 % | +2,2 % |
+| T03 | +8,7 % | +7,1 % |
+| T35 | 4,087 USD | 4,080 USD |
+
+T01 s čítačom prah v tomto behu prekročil. V T01 a T02 sa však čítač nevolá, rozdiel medzi stĺpcami je rozptyl merania (medzi behmi až ±9 %) a posun oproti základu bol už predtým; jeho príčinu nepoznáme. T35 je nad 4 USD od prvého merania (4,06 – 4,11 USD). Zlúčenie neblokuje: po zverejnení sa CPU zmeria naživo (T33) a o strope potom rozhodne vlastník. Základ, prah ani kritérium sa nemenia.
 
 **9. Etika a zákonnosť.** Len vlastné systémy – nič proti GitHubu, Google, iným zákazníkom Cloudflaru ani izolácii platformy, žiadne údaje žiakov. Poistka je technická aj právna ochrana (§ 247 – 247d TZ). Simulácia na vlastnej zóne sa Cloudflaru nehlási (R4 #13), vždy však so súhlasom vlastníka.
 
