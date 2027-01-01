@@ -59,7 +59,7 @@ Skôr nič z tabuľky nerobte. Worker, ktorý volá iný Worker, sa nasadí, len
 | Krok | Pred zlúčením PR | Po zlúčení PR |
 |---|---|---|
 | 4 – kostra správy | nastaviť Access (kap. 5), upraviť dve pravidlá WAF | pripojiť `prometeum-sprava`, zadať dve nastavenia, **až potom** pridať DNS |
-| 4a – kľúče | **vlastná identita Clauda na GitHube a povinné schválenie**; databáza `prometeum-kluce` (kap. 6); token (kap. 4) | pripojiť `prometeum-kluce`, počkať na zelené nasadenie, potom mu **vypnúť automatické buildy** |
+| 4a – kľúče | **vlastná identita Clauda na GitHube a povinné schválenie**; skontrolovať firmvér oboch kľúčov, aspoň 5.6 (ADR-0024); databáza `prometeum-kluce` (kap. 6); token (kap. 4) | pripojiť `prometeum-kluce`, počkať na zelené nasadenie, potom mu **vypnúť automatické buildy** |
 | 4b – vlastník | skontrolovať, že 4a je nasadený; databáza `prometeum-platforma` | prvé prihlásenie (kap. 7) |
 | 5 – obsah | databáza portálu a bucket `prometeum-subory` (EÚ, bez verejného prístupu) | napísať a uložiť článok; s koordinátorom vyskúšať obnovu databázy |
 | 6a – zverejnenie | podpisový kľúč (kap. 8) | zverejniť, stiahnuť zálohu, vyskúšať obnovu |
@@ -102,7 +102,7 @@ Vždy ten istý postup. **Zruší všetky doterajšie kľúče v správe**, pret
 ## 8. Podpisový kľúč (raz; znova len pri podozrení)
 
 Poradie je dôležité. Opačne by portál do dňa zhasol.
-1. Na PC spustite nástroj od koordinátora. Vypíše **verejný** a **súkromný** kľúč (v každom sú dva podpisy naraz, ADR-0024). Okno nechajte otvorené.
+1. Na PC spustite nástroj od koordinátora. Vypíše **verejný** a **súkromný** kľúč (každý je dvojica kľúčov, skopírujte ho celý; ADR-0024). Okno nechajte otvorené.
 2. **Verejný** pošlite koordinátorovi. Zlúčte jeho PR.
 3. Nasaďte ho: verejná časť sa nasadí sama, `prometeum-kluce` spustite ručne. Počkajte na obe zelené.
 4. Až teraz vložte **súkromný** do **prometeum-kluce → Secrets** ako `PODPIS_KLUC`. Potom okno zavrite, nikam si ho neukladajte.
@@ -115,9 +115,9 @@ Poradie je dôležité. Opačne by portál do dňa zhasol.
 
 ## 10. Keď sa niečo stane
 
-**Stratil sa kľúč.** V ten istý deň ho odoberte na **štyroch miestach**: Cloudflare, GitHub, Google a správa (Kľúče → odstrániť, potvrdíte druhým). Keď kúpite náhradný, zopakujte kap. 7.
+**Stratil sa kľúč.** V ten istý deň ho odoberte na **štyroch miestach**: Cloudflare, GitHub, Google a správa (Kľúče → odstrániť, potvrdíte druhým). Keď kúpite náhradný, skontrolujte firmvér (aspoň 5.6) a zopakujte kap. 7.
 
-**Stratili sa oba kľúče.** Do účtu Cloudflare sa dostanete kódom obnovy. Kúpte nové, zaregistrujte ich (kap. 1) a zopakujte kap. 7.
+**Stratili sa oba kľúče.** Do účtu Cloudflare sa dostanete kódom obnovy. Kúpte nové (firmvér aspoň 5.6), zaregistrujte ich (kap. 1) a zopakujte kap. 7.
 
 **Google nejde alebo mi zablokoval účet.** Portály bežia. Ak správu súrne potrebujete, napíšte koordinátorovi: v Zero Trust dočasne zapnete prihlásenie kódom z e-mailu, potom ho vypnete. Kľúč si správa vypýta aj tak.
 

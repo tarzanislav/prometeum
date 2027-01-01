@@ -239,8 +239,8 @@ CREATE TABLE kluc (
   id          TEXT PRIMARY KEY CHECK (length(id) BETWEEN 16 AND 1364 AND id NOT GLOB '*[^A-Za-z0-9_-]*'),  -- credential id
   spravca     TEXT NOT NULL CHECK (length(spravca) = 22),
   nazov       TEXT NOT NULL CHECK (length(nazov) BETWEEN 1 AND 40),  -- napr. „kľúč 2 – trezor“
-  algoritmus  TEXT NOT NULL CHECK (algoritmus IN ('es384')),        -- ADR-0024; nový druh kľúča pridá migrácia
-  spki        BLOB NOT NULL UNIQUE CHECK (length(spki) = 120),      -- verejný kľúč P-384; ten istý dvakrát neprejde
+  algoritmus  TEXT NOT NULL CHECK (algoritmus IN ('es384')),        -- ADR-0024; nový druh = prestavba tabuľky
+  spki        BLOB NOT NULL UNIQUE CHECK (length(spki) = CASE algoritmus WHEN 'es384' THEN 120 ELSE -1 END),  -- ten istý kľúč dvakrát neprejde
   pocitadlo   INTEGER NOT NULL DEFAULT 0 CHECK (pocitadlo >= 0),
   stav        TEXT NOT NULL CHECK (stav IN ('aktivny', 'odobraty')),
   vytvoreny   INTEGER NOT NULL
