@@ -7,6 +7,7 @@ import type { Language } from '../languages.ts';
 import { message } from '../messages.ts';
 import type { MessageKey } from '../messages.ts';
 import type { LinkItem } from '../stranky/model.ts';
+import { denListy } from './dnes.ts';
 import type { PortalRenderContext } from './kontext.ts';
 import { checkContext } from './overenie.ts';
 import { Stav, cls, homePath } from './stav.ts';
@@ -179,6 +180,7 @@ function header(s: Stav): void {
   if (vzhlad.lista !== null) {
     out.open('div', [cls('lista'), ['data-povrch', vzhlad.lista]]);
     out.open('div', [cls('obal', 'lista-obsah')]);
+    if (vzhlad.den === true) denListy(s);
     languages(s);
     out.close('div');
     out.close('div');

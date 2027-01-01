@@ -15,6 +15,7 @@ import type { PageIssueCode } from '../stranky/model.ts';
 import { Fields, bool, compact, list, oneOf, plainText } from '../stranky/slots.ts';
 import type { Slot } from '../stranky/slots.ts';
 import { citajDen, dniMesiaca, pondelokTyzdna } from './kalendar.ts';
+import { udajLicencie } from './licencie.ts';
 import {
   DRUHY_PREKLADU,
   DRUHY_ROTACIE,
@@ -379,6 +380,8 @@ type Citac = (f: Fields, c: Checker, path: string) => object | undefined;
 
 const menoOsoby = objekt<MenoOsoby>(['jazyk', 'text'], (f) => ({ jazyk: f.need('jazyk', jazykTextu), text: f.need('text', meno) }));
 const kategoria = oneOf(KATEGORIE);
+/** Váha osoby, udalosti a pamätného dňa. / The weight of a person, an event or a memorial day. */
+const vaha = cislo(1, 3, 'option.invalid');
 
 /** Polia výročia (osoba aj udalosť). / Anniversary fields. */
 function vyrocie(f: Fields): object {
@@ -386,7 +389,7 @@ function vyrocie(f: Fields): object {
     povolania: f.may('povolania', list(qid, 0, LIMITY_DNES.povolania)),
     kategorie: f.need('kategorie', list(kategoria, 1, LIMITY_DNES.kategorie)),
     slovensko: f.need('slovensko', oneOf(VZTAHY_K_SLOVENSKU)),
-    vaha: f.need('vaha', cislo(1, 3, 'option.invalid')),
+    vaha: f.need('vaha', vaha),
     popis: f.may('popis', dlhy(LIMITY_DNES.popis)),
     obrazok: f.may('obrazok', odkaz),
   };
@@ -425,6 +428,7 @@ const pamatnyDen: Citac = (f, c, path) => ({
   ...spolocne(f, c, path),
   typ: 'pamatny-den',
   krajina: f.need('krajina', oneOf(KRAJINY)),
+  vaha: f.may('vaha', vaha),
   vazba: f.need('vazba', vazba),
   nazov: f.need('nazov', kratky(LIMITY_DNES.nazov)),
 });
@@ -553,16 +557,28 @@ const citat: Citac = (f, c, path) => ({
 });
 
 const kratkaOtazka = riadok(LIMITY_DNES.otazka);
-const znenie = objekt<ZnenieOtazky>(['jazyk', 'stav', 'povod', 'metoda', 'zadanie', 'odpoved', 'nespravne', 'vysvetlenie'], (f) => ({
-  jazyk: f.need('jazyk', jazykTextu),
-  stav: f.need('stav', stav),
-  povod: f.need('povod', oneOf(VLASTNE as readonly ('vlastny' | 'preklad')[])),
-  metoda: f.need('metoda', metoda),
-  zadanie: f.need('zadanie', kratkaOtazka),
-  odpoved: f.need('odpoved', kratkaOtazka),
-  nespravne: f.may('nespravne', list(kratkaOtazka, 2, 3)),
-  vysvetlenie: f.may('vysvetlenie', vnutorny(LIMITY_DNES.popis)),
-}));
+/** Možnosť tak, ako sa zobrazí: biele znaky sa zlúčia (ako v kvíze, ADR-0015). / An option as displayed. */
+const zobrazena = (moznost: string): string => moznost.replace(/\s+/g, ' ').trim();
+const znenie = objekt<ZnenieOtazky>(['jazyk', 'stav', 'povod', 'metoda', 'zadanie', 'odpoved', 'nespravne', 'vysvetlenie'], (f, c, path) => {
+  const odpoved = f.need('odpoved', kratkaOtazka);
+  const nespravne = f.may('nespravne', list(kratkaOtazka, 2, 3));
+  // Zhodné možnosti by na stránke vyzerali rovnako a správna by bola len jedna. / Equal options would look the same.
+  const videne = new Set(odpoved === undefined ? [] : [zobrazena(odpoved)]);
+  nespravne?.forEach((moznost, index) => {
+    if (videne.has(zobrazena(moznost))) c.report(`${path}/nespravne/${index}`, 'option.duplicate');
+    videne.add(zobrazena(moznost));
+  });
+  return {
+    jazyk: f.need('jazyk', jazykTextu),
+    stav: f.need('stav', stav),
+    povod: f.need('povod', oneOf(VLASTNE as readonly ('vlastny' | 'preklad')[])),
+    metoda: f.need('metoda', metoda),
+    zadanie: f.need('zadanie', kratkaOtazka),
+    odpoved,
+    nespravne,
+    vysvetlenie: f.may('vysvetlenie', vnutorny(LIMITY_DNES.popis)),
+  };
+});
 
 const otazka: Citac = (f, c, path) => ({
   ...spolocne(f, c, path),
@@ -581,8 +597,9 @@ const zaklad = objekt<NonNullable<LicenciaObrazkaInfo['zaklad']>>(['druh', 'rok'
 });
 
 /**
- * Licencia obrázka (bod 6): CC0 1.0; CC BY a CC BY-SA 2.0 – 4.0 (port len 2.0 – 3.0); PD a PDM len so základom.
- * An image licence: CC0 1.0, CC BY / BY-SA 2.0 – 4.0 (ports up to 3.0), PD and PDM only with a basis.
+ * Licencia obrázka (bod 6): CC0 1.0; CC BY a CC BY-SA 2.0 – 4.0 (port len 2.0 – 3.0 a len z tabuľky licencie.ts, inak
+ * by popis nemal kam odkázať); PD a PDM len so základom.
+ * An image licence: CC0 1.0, CC BY / BY-SA 2.0 – 4.0 (only the ports of the core table), PD and PDM with a basis.
  */
 const licencia = objekt<LicenciaObrazkaInfo>(['kod', 'verzia', 'port', 'zaklad'], (f, c, path) => {
   const before = c.count;
@@ -597,8 +614,9 @@ const licencia = objekt<LicenciaObrazkaInfo>(['kod', 'verzia', 'port', 'zaklad']
   const cc = kod === 'CC-BY' || kod === 'CC-BY-SA';
   const verziaOk = kod === 'CC0' ? verzia === '1.0' : cc ? verzia !== undefined && verzia !== '1.0' : verzia === undefined;
   const portOk = port === undefined || (cc && verzia !== '4.0');
-  if (!verziaOk || !portOk) return chyba(c, path, 'license.versionInvalid');
-  return { kod, verzia, port, zaklad: z };
+  const udaj = { kod, verzia, port, zaklad: z } as LicenciaObrazkaInfo;
+  if (!verziaOk || !portOk || udajLicencie(udaj) === undefined) return chyba(c, path, 'license.versionInvalid');
+  return udaj;
 });
 
 const ID_SUBORU = 240;
@@ -652,7 +670,7 @@ const dielo: Citac = (f, c, path) => ({
 const TYPY: Readonly<Record<string, readonly [readonly string[], Citac]>> = Object.freeze({
   osoba: [['mena', ...VYROCIE, 'narodenie', 'umrtie', 'politik', 'schvalenie'], osoba],
   udalost: [['druh', 'nazov', ...VYROCIE, 'datum', 'denVyrocia'], udalost],
-  'pamatny-den': [['krajina', 'vazba', 'nazov'], pamatnyDen],
+  'pamatny-den': [['krajina', 'vaha', 'vazba', 'nazov'], pamatnyDen],
   meniny: [['kalendar', 'mesiac', 'den', 'mena', 'sviatok', 'platnost', 'zdroj'], meniny],
   meno: [['meno', 'povod'], menoZaznam],
   svaty: [['meno', 'dni'], svaty],

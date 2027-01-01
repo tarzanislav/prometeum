@@ -6,7 +6,7 @@ import { ISSUE_CODES } from '../src/blocks/issues.ts';
 import { LIMITS } from '../src/blocks/model.ts';
 import { readContext } from '../src/stranky/checker.ts';
 import * as pageModel from '../src/stranky/model.ts';
-import { COLUMN_TYPES, PAGE_ISSUE_CODES, PAGE_LIMITS, SECTION_TYPES, SURFACES } from '../src/stranky/model.ts';
+import { COLUMN_TYPES, DAILY_SOURCES, PAGE_ISSUE_CODES, PAGE_LIMITS, SECTION_TYPES, SURFACES } from '../src/stranky/model.ts';
 import type { Page, PageContext, PageIssue, PageIssueCode, Section, SectionType, Web } from '../src/stranky/model.ts';
 import { parsePage, parseWeb } from '../src/stranky/parse.ts';
 import { SECTIONS } from '../src/stranky/sections.ts';
@@ -456,6 +456,10 @@ const PAGE_CASES: readonly Case[] = [
   ['daily sources', () => pageOf({ typ: 'pas-dnes', zdroje: ['meniny', 'kviz', 'meniny'] }), [at(`${s1}/zdroje/1`, 'option.invalid')]],
   ['duplicate daily source', () => pageOf({ typ: 'pas-dnes', zdroje: ['meniny', 'citat-dna', 'meniny'] }), [at(`${s1}/zdroje/2`, 'option.duplicate')]],
   ['no daily source', () => pageOf({ typ: 'pas-dnes', zdroje: [] }), [at(`${s1}/zdroje`, 'items.countInvalid')]],
+  ['five sources in the daily strip', () => pageOf({ typ: 'pas-dnes', zdroje: DAILY_SOURCES.slice(0, 5) }), [at(`${s1}/zdroje`, 'items.countInvalid')]],
+  ['daily section without a source', () => pageOf({ typ: 'dnes', zdroje: [] }), [at(`${s1}/zdroje`, 'items.countInvalid')]],
+  ['daily section with a repeated source', () => pageOf({ typ: 'dnes', zdroje: ['meniny', 'meniny'] }), [at(`${s1}/zdroje/1`, 'option.duplicate')]],
+  ['daily section with an unknown source and field', () => pageOf({ typ: 'dnes', zdroje: ['meniny', 'pocasie'], datum: '2026-12-22' }), [at(`${s1}/datum`, 'field.unknown'), at(`${s1}/zdroje/1`, 'option.invalid')]],
   // Dotazy / queries
   ['missing query', () => pageOf(list({ dotaz: undefined })), [at(`${s1}/dotaz`, 'field.missing')]],
   ['unknown query source', () => pageOf(list({ dotaz: { zdroj: 'najcitanejsie' } })), [at(`${s1}/dotaz/zdroj`, 'option.invalid')]],

@@ -4,6 +4,7 @@
 // Rendering interface of a portal: the printer supplies a context with validated data evaluated with public rights;
 // the renderer turns a parsed page into a whole HTML document. The core never imports the design package.
 import { RenderError } from '../blocks/issues.ts';
+import type { DenneUdaje } from '../dnes/model.ts';
 import type { Language } from '../languages.ts';
 import { message } from '../messages.ts';
 import type { IntroSection, Page, Query, Surface, Web } from '../stranky/model.ts';
@@ -90,6 +91,8 @@ export interface VzhladPortalu {
   readonly hlavicka: Surface;
   /** povrch hornej lišty (jazyky; dátum a meniny s dennými údajmi), `null` = bez lišty / top bar surface or none */
   readonly lista: Surface | null;
+  /** `lista.den` témy: deň v lište (bez poľa nie) / whether the bar shows the day, off when missing */
+  readonly den?: boolean;
   /** povrch päty / footer surface */
   readonly pata: Surface;
   /** počet kategórií témy (0 – 8) / the theme's category count */
@@ -140,8 +143,22 @@ export interface PortalRenderContext {
   readonly dotaz: (dotaz: Query) => readonly PolozkaDotazu[];
   /** rubriky, strany a mesiac pre dotaz tejto varianty stránky; `null` = bez navigácie / navigation of a query */
   readonly navigacia: (dotaz: Query) => NavigaciaDotazu | null;
-  /** denné údaje (dátum, meniny, `pas-dnes`); v M1-5 vždy `null` – sekcia `pas-dnes` sa nevykreslí / daily data */
-  readonly denne: null;
+  /**
+   * Denné údaje z `vyberDna()` pre `datum` a `jazyk` tejto stránky (variant dňa, ADR-0019), alebo `null` = základný
+   * variant: sekcie `dnes` a `pas-dnes` sa nevykreslia. Iný objekt je `context.invalid`.
+   * Daily data from vyberDna() for this very day and language, or null for the base variant.
+   */
+  readonly denne: DenneUdaje | null;
+  /**
+   * Obrázok „Dnes“ podľa id súboru zo súkromného úložiska „Dnes“ (iné id než `resolveFile`), už ako objekt portálu
+   * `/o/<sha256>.<typ>` s rozmermi záznamu. / Resolves a daily image id to an object of this portal.
+   */
+  readonly suborDna?: (id: string) => SuborObrazka;
+  /**
+   * Prvá stránka portálu so sekciou `dnes` v jazyku stránky – cesta, prípadne s kotvou `#s-<id>`; bez poľa alebo
+   * `null` portál takú stránku nemá. / The portal's first page with a `dnes` section, if any.
+   */
+  readonly odkazDnes?: string | null;
   readonly vzhlad: VzhladPortalu;
 }
 
@@ -167,6 +184,8 @@ export function renderPortalPage(stranka: Page, kontext: PortalRenderContext): s
  */
 export function renderPortalNotFound(jazyk: Language, kontext: PortalRenderContext): string {
   if (typeof kontext !== 'object' || kontext === null || jazyk !== kontext.jazyk) throw new RenderError('context.invalid', '/jazyk');
+  // Variant dňa má len stránka, nikdy 404 (ADR-0019, bod 3). / Only pages have day variants, never the 404.
+  if (kontext.denne !== null) throw new RenderError('context.invalid', '/denne');
   const title = message(jazyk, 'error.notFound.title');
   return renderDocument(kontext, { title: { text: title, lang: undefined }, description: undefined, notFound: true }, (s) => {
     const { out } = s;

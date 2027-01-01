@@ -1,7 +1,7 @@
 // Vykreslenie sekcií stránky (ADR-0015); fakty, galéria, kvíz a rozvrh hodín sú v obsahove-sekcie.ts. Vzhľad určuje
 // téma cez CSS: renderer zapisuje len štruktúru, triedy z hodnôt enumov a povrchy (`data-povrch`). Interaktivita bez
 // JS (katalóg C2): ponuka a podrobnosti cez <details>, filtre, strany a mesiace kalendára ako odkazy na vytlačené
-// stránky. `pas-dnes` bez denných údajov (M1-5) sa nevykreslí – nič sa nevymýšľa.
+// stránky. `dnes` a `pas-dnes` (dnes.ts) sa bez denných údajov nevykreslia – nič sa nevymýšľa.
 // Section renderers: structure, enum-derived classes and surfaces only; the theme stylesheet decides the look.
 import { writeDocument } from '../blocks/document.ts';
 import { RenderError } from '../blocks/issues.ts';
@@ -31,10 +31,10 @@ import type {
   TableSection,
   TableVariant,
   TextSection,
-  TodaySection,
 } from '../stranky/model.ts';
 import { cardDate, cardImage, cardText, cardTitle, category, fromItem, fromResult, generatedCover, renderCard } from './karty.ts';
 import type { Card } from './karty.ts';
+import { dnes, maDenne, pasDnes } from './dnes.ts';
 import type { NavigaciaDotazu, PolozkaDotazu } from './kontext.ts';
 import { fakty, galeria, kviz, rozvrh } from './obsahove-sekcie.ts';
 import { checkItems, checkNavigation } from './overenie.ts';
@@ -646,10 +646,12 @@ interface SectionRenderer<S extends Section> {
 
 /**
  * Telo sekcie podľa typu (bez rámu) – ako register SECTIONS: typ bez vykreslenia neprejde kontrolou typov (audit S8).
- * `pas-dnes` vynecháva sectionAt(), kým nie sú denné údaje. / Section bodies by type; exhaustive over SectionType.
+ * `dnes` a `pas-dnes` bez údajov dňa vynechá sectionAt(). / Section bodies by type; exhaustive over SectionType.
  */
 export const VYKRESLENIE = Object.freeze({
   uvod: { hlavicka: false, vykresli: uvod },
+  'pas-dnes': { hlavicka: true, vykresli: pasDnes },
+  dnes: { hlavicka: true, vykresli: dnes },
   mriezka: { hlavicka: true, vykresli: mriezka },
   zoznam: { hlavicka: true, vykresli: zoznam },
   zvyraznene: { hlavicka: false, vykresli: zvyraznene },
@@ -663,9 +665,9 @@ export const VYKRESLENIE = Object.freeze({
   fakty: { hlavicka: true, vykresli: fakty },
   galeria: { hlavicka: true, vykresli: galeria },
   kviz: { hlavicka: true, vykresli: kviz },
-} satisfies { readonly [T in Exclude<SectionType, 'pas-dnes'>]: SectionRenderer<Extract<Section, { readonly typ: T }>> });
+} satisfies { readonly [T in SectionType]: SectionRenderer<Extract<Section, { readonly typ: T }>> });
 
-function body(s: Stav, section: Exclude<Section, TodaySection>, path: string): void {
+function body(s: Stav, section: Section, path: string): void {
   const renderer: SectionRenderer<Section> = VYKRESLENIE[section.typ];
   renderer.vykresli(s, section, path, renderer.hlavicka ? sectionHeader(s, section, path) : 'h2');
 }
@@ -695,15 +697,15 @@ function columns(s: Stav, section: ColumnsSection, path: string): void {
 }
 
 /** Sekcia bez rámu (v skupine). / A section without its own frame (inside a group). */
-function bare(s: Stav, section: Exclude<Section, TodaySection>, path: string): void {
+function bare(s: Stav, section: Section, path: string): void {
   s.out.open('section', [cls('sekcia', `s-${section.typ}`, ...switches(section)), ...idAttrs(section)]);
   body(s, section, path);
   s.out.close('section');
 }
 
 function sectionAt(s: Stav, section: Section, path: string, place: Place): void {
-  if (section.typ === 'pas-dnes') {
-    // Bez denných údajov (M1-5) sa nevykreslí; kotva ostane pre odkazy „#s-<id>“. / Not rendered without daily data.
+  if ((section.typ === 'pas-dnes' || section.typ === 'dnes') && !maDenne(s, section)) {
+    // Bez údajov dňa sa nevykreslí; kotva ostane pre odkazy „#s-<id>“. / Not rendered without daily data.
     if (section.id !== undefined) {
       s.out.open('div', idAttrs(section));
       s.out.close('div');
