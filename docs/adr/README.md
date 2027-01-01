@@ -28,6 +28,7 @@ Each significant decision has one short record, written in Slovak with an Englis
 | [0021](0021-sprava-a-prihlasenie.md) | Správa a prihlásenie (samostatný Worker za Accessom, vlastné overenie JWT, hardvérové kľúče v oddelenom Workeri, dotyk viazaný na akciu, nový kľúč len s kódom obnovy, same-site a CSRF, jedna rola a jedna brána práv) | navrhnuté |
 | [0022](0022-databazy-zverejnenie-zalohy.md) | Databázy, zverejnenie a zálohy (D1 platformy a každého portálu, verzie a súbeh, čítač R2 pred prvým zápisom, podpísaný manifest s kľúčmi správy, stiahnutý obsah sa nevráti, zálohy a skúška obnovy, plán PR) | navrhnuté |
 | [0023](0023-casopis-na-webe.md) | Prvé zverejnenie knižnice a časopis na webe (ručné zverejnenie pred správou, PDF časopisu na webe školy, u nás len odkaz, žiadne fotky ani mená žiakov) | navrhnuté |
+| [0024](0024-silnejsie-podpisy.md) | Silnejšie podpisy v správe a pravidlo o krivkách (hardvérové kľúče ES384, manifest s dvoma podpismi P-384 a ML-DSA-65; mení 0021 a 0022) | navrhnuté |
 
 ## Šablóna
 ```

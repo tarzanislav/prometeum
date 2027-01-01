@@ -239,13 +239,14 @@ CREATE TABLE kluc (
   id          TEXT PRIMARY KEY CHECK (length(id) BETWEEN 16 AND 1364 AND id NOT GLOB '*[^A-Za-z0-9_-]*'),  -- credential id
   spravca     TEXT NOT NULL CHECK (length(spravca) = 22),
   nazov       TEXT NOT NULL CHECK (length(nazov) BETWEEN 1 AND 40),  -- napr. „kľúč 2 – trezor“
-  spki        BLOB NOT NULL UNIQUE CHECK (length(spki) = 91),       -- verejný kľúč P-256; ten istý dvakrát neprejde
+  algoritmus  TEXT NOT NULL CHECK (algoritmus IN ('es384')),        -- ADR-0024; nový druh = prestavba tabuľky
+  spki        BLOB NOT NULL UNIQUE CHECK (length(spki) = CASE algoritmus WHEN 'es384' THEN 120 ELSE -1 END),  -- ten istý kľúč dvakrát neprejde
   pocitadlo   INTEGER NOT NULL DEFAULT 0 CHECK (pocitadlo >= 0),
   stav        TEXT NOT NULL CHECK (stav IN ('aktivny', 'odobraty')),
   vytvoreny   INTEGER NOT NULL
 ) STRICT;
-CREATE TRIGGER kluc_odobraty_ostava BEFORE UPDATE OF stav, spki, spravca ON kluc
-WHEN OLD.stav = 'odobraty' OR NEW.spki <> OLD.spki OR NEW.spravca <> OLD.spravca
+CREATE TRIGGER kluc_odobraty_ostava BEFORE UPDATE OF stav, spki, algoritmus, spravca ON kluc
+WHEN OLD.stav = 'odobraty' OR NEW.spki <> OLD.spki OR NEW.algoritmus <> OLD.algoritmus OR NEW.spravca <> OLD.spravca
 BEGIN
   SELECT RAISE(ABORT, 'key.immutable');
 END;
