@@ -102,7 +102,7 @@ Vždy ten istý postup. **Zruší všetky doterajšie kľúče v správe**, pret
 ## 8. Podpisový kľúč (raz; znova len pri podozrení)
 
 Poradie je dôležité. Opačne by portál do dňa zhasol.
-1. Na PC spustite nástroj od koordinátora. Vypíše **verejný** a **súkromný** kľúč. Okno nechajte otvorené.
+1. Na PC spustite nástroj od koordinátora. Vypíše **verejný** a **súkromný** kľúč (v každom sú dva podpisy naraz, ADR-0024). Okno nechajte otvorené.
 2. **Verejný** pošlite koordinátorovi. Zlúčte jeho PR.
 3. Nasaďte ho: verejná časť sa nasadí sama, `prometeum-kluce` spustite ručne. Počkajte na obe zelené.
 4. Až teraz vložte **súkromný** do **prometeum-kluce → Secrets** ako `PODPIS_KLUC`. Potom okno zavrite, nikam si ho neukladajte.
